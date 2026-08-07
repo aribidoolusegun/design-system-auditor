@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.base.json",
+  "// ": "types/, bridge/, utils/ — imported by every layer. No DOM and no Figma, so anything placed here is provably environment-agnostic.",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": [],
+    "rootDir": "./src",
+    "outDir": "./.tsbuild/shared",
+    "tsBuildInfoFile": "./.tsbuild/shared.tsbuildinfo"
+  },
+  "include": ["src/types/**/*.ts", "src/bridge/**/*.ts", "src/utils/**/*.ts"]
+}

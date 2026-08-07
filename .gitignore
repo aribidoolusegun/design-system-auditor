@@ -33,3 +33,6 @@ desktop.ini
 npm-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+
+# TypeScript incremental build output (declarations + .tsbuildinfo)
+.tsbuild/

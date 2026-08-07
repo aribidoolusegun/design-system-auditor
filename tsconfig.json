@@ -1,0 +1,10 @@
+{
+  "// ": "Solution file. Holds no source of its own — `tsc --build` walks the references and checks every project in dependency order. Editors read this to resolve which project a file belongs to.",
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.shared.json" },
+    { "path": "./tsconfig.analysis.json" },
+    { "path": "./tsconfig.main.json" },
+    { "path": "./tsconfig.ui.json" }
+  ]
+}

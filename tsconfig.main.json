@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.base.json",
+  "// ": "The Figma sandbox. QuickJS, no DOM, no fetch. ARCHITECTURE.md §1.1. The absent DOM lib is what makes a stray document.querySelector a compile error rather than a runtime one.",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": ["@figma/plugin-typings"],
+    "rootDir": "./src",
+    "outDir": "./.tsbuild/main",
+    "tsBuildInfoFile": "./.tsbuild/main.tsbuildinfo"
+  },
+  "include": ["src/main/**/*.ts"],
+  "references": [
+    { "path": "./tsconfig.shared.json" },
+    { "path": "./tsconfig.analysis.json" }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.base.json",
+  "// ": "The iframe. DOM and React, no Figma API. Deliberately does NOT reference analysis — the UI renders results, it never computes them (ARCHITECTURE.md §4).",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "jsx": "react-jsx",
+    "rootDir": "./src",
+    "outDir": "./.tsbuild/ui",
+    "tsBuildInfoFile": "./.tsbuild/ui.tsbuildinfo"
+  },
+  "include": ["src/ui/**/*.ts", "src/ui/**/*.tsx"],
+  "references": [{ "path": "./tsconfig.shared.json" }]
+}
