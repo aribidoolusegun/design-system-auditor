@@ -28,9 +28,9 @@ Four questions, all of which must pass:
 |                                        | Count   |
 | -------------------------------------- | ------- |
 | Runtime dependencies                   | **2**   |
-| Development dependencies               | **14**  |
-| **Direct total**                       | **16**  |
-| Installed packages                     | **235** |
+| Development dependencies               | **15**  |
+| **Direct total**                       | **17**  |
+| Installed packages                     | **202** |
 | Runtime dependencies in `dist/main.js` | **0**   |
 
 ---
@@ -48,7 +48,7 @@ These ship inside `dist/ui.html`.
 
 ---
 
-## 4. Development dependencies — 14
+## 4. Development dependencies — 15
 
 ### Language and types — 5
 
@@ -74,11 +74,12 @@ These ship inside `dist/ui.html`.
 | `vitest`              | Shares Vite's transform pipeline, so tests and builds cannot disagree about how a module resolves.                                   |
 | `@vitest/coverage-v8` | Coverage thresholds are a CI gate — 90% for `analysis/`. Uses V8's built-in coverage; no instrumentation step. Required at task 7.2. |
 
-### Linting and formatting — 4
+### Linting and formatting — 5
 
 | Package                  | Why                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `eslint`                 | Named in `PROJECT.md`.                                                                                                                                                                                                                                                                                                                                                                                                |
+| `@eslint/js`             | `eslint:recommended` for flat config; ESLint 10 does not bundle it. One package, zero dependencies, 15 KB, from the ESLint team. Supplies ~50 baseline correctness rules `typescript-eslint` does not — `no-debugger`, `no-empty`, `no-constant-condition`. Added at task 1.4.                                                                                                                                        |
 | `typescript-eslint`      | **ESLint cannot parse `.ts` at all without it.** Beyond that, its type-aware rules — `no-floating-promises`, `no-misused-promises`, `require-await` — cover a bug class that matters disproportionately here, because the sandbox layer is almost entirely async (`loadAllPagesAsync`, `setBoundVariable`, chunked traversal). A dropped promise in a traversal is a silent wrong answer. See the correction in §6.2. |
 | `eslint-config-prettier` | Disables ESLint rules that fight Prettier. Pure configuration, zero code, one package.                                                                                                                                                                                                                                                                                                                                |
 | `prettier`               | Named in `PROJECT.md`. Formatting is not a thing to have opinions about in review.                                                                                                                                                                                                                                                                                                                                    |

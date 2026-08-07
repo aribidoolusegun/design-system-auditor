@@ -61,6 +61,34 @@ Fifteen probes, each written, compiled and deleted. Build timings: cold 0.38 s, 
 
 **Flags deliberately omitted** — `noUnusedLocals` / `noUnusedParameters` (ESLint handles these with better ergonomics at task 1.4), `noImplicitOverride` (no inheritance in the design), `forceConsistentCasingInFileNames` (default since TS 5). `tsconfig.node.json` deferred to task 2.1, when there are config files to check.
 
+### Tasks 1.4 – 1.6 — Linting, boundary enforcement, CI ✅
+
+Done as one unit: enforcement without a CI gate is advice, not a rule.
+
+- Added `eslint.config.js` — flat config, `strictTypeChecked` + `stylisticTypeChecked`, type-aware on `src/**`
+- Added `.prettierrc.json`, `.prettierignore`
+- Added `scripts/verify-boundaries.mjs` — 22 cases asserting the guards are live
+- Added `.github/workflows/ci.yml`
+- Added `@eslint/js` (1 package, 0 dependencies) — ESLint 10 does not bundle `eslint:recommended`
+- Applied Prettier across the repository; documentation reformat committed separately
+
+**Boundaries are build failures.** 22 of 22 enforced, verified by writing each violation, linting it, and asserting the outcome.
+
+| Layer                       | Blocked from                                                                                                                       |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `analysis/`                 | React · Figma (including **type-only** imports) · `main/` · `ui/` · `bridge/` · `figma` `document` `window` `fetch` `localStorage` |
+| `types/` `bridge/` `utils/` | React · Figma · `main/` · `ui/` · `analysis/` · DOM and `figma` globals                                                            |
+| `main/`                     | React · `ui/` · `document` `window`                                                                                                |
+| `ui/`                       | Figma · `analysis/` · `utils/colour` `utils/scale` · `figma`                                                                       |
+
+**`@typescript-eslint/no-restricted-imports`, not the core rule.** The core rule does not see `import type`, and a type-only Figma import into `analysis/` erases at compile time — it would pass silently. Both cases are in the verification suite.
+
+**Two overlapping mechanisms.** `tsconfig` stops globals and cross-layer path imports (task 1.3); ESLint stops npm package imports and type-only imports. Neither alone is sufficient.
+
+**The guard is itself guarded.** `verify:boundaries` runs first in CI and fails if a rule has been deleted, downgraded or disabled. Tamper-tested: switching the `analysis/` import rule off drops the count to 17/22 and exits 1. The realistic failure mode is not someone importing React into the pure layer — it is someone removing a config block at 6pm to make CI green.
+
+**Partially mechanisable.** "The UI must never implement business rules" is enforced as far as imports allow: `ui/` cannot import analysers or domain maths. A hand-written ΔE calculation inside a component is not detectable by a linter, and stays a review concern — `COLOUR_SIMILARITY.md` §1 naming `utils/colour` the sole owner is what makes a duplicate visible.
+
 ---
 
 ### Not yet done
@@ -78,7 +106,7 @@ Listed so the entries above are not read as more than they are.
 | Four spikes                                        | 4       |
 | Types module, bridge contract, test infrastructure | 5–7     |
 
-`npm run ci` fails until tasks 1.3–1.6 and 2.1–2.2 land. Expected.
+`npm run build` fails until tasks 2.1–2.2 land. Every other CI step passes.
 
 ---
 
