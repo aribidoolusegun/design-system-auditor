@@ -16,146 +16,183 @@ Four questions, all of which must pass:
 
 1. **Does it ship?** Anything in `dependencies` lands in the bundle the user downloads. `UI_SPEC.md` budgets 300 KB gzipped and `SPEC.md` §6.1 budgets a 500 ms UI load. Runtime dependencies are spent from a fixed allowance.
 2. **Could we write the part we need in under ~150 lines?** If yes, write it. A 150-line utility we understand beats a 40 KB library we half-understand, and it never has a breaking change.
-3. **Does it constrain the architecture?** Anything that would need importing inside `src/analysis/` is suspect on principle — that layer must stay free of anything but `types/` and `utils/`.
-4. **Is it maintained, and does it match our peer versions?** Checked against the registry, not assumed.
+3. **Is it needed *now*?** A dependency added for a milestone that has not started is speculative. Defer it to the task that uses it.
+4. **Does it constrain the architecture?** Anything that would need importing inside `src/analysis/` is suspect on principle — that layer must stay free of anything but `types/` and `utils/`.
 
-**Transitive weight counts.** A one-line package that drags in twelve others is twelve packages.
+**Transitive weight counts, and it is measured, not estimated.** Question 3 was added after the first draft of this file failed it four times.
 
 ---
 
-## 2. Runtime dependencies — 2
+## 2. Current totals
+
+| | Count |
+|---|---|
+| Runtime dependencies | **2** |
+| Development dependencies | **14** |
+| **Direct total** | **16** |
+| Installed packages | **235** |
+| Runtime dependencies in `dist/main.js` | **0** |
+
+---
+
+## 3. Runtime dependencies — 2
 
 These ship inside `dist/ui.html`.
 
 | Package | Why |
 |---|---|
-| `react` | The UI framework named in `PROJECT.md`. The issue list is a stateful, virtualised, keyboard-navigable surface with thousands of rows; hand-rolling reconciliation for that is not a defensible use of time. |
+| `react` | The UI framework named in `PROJECT.md`. The issue list is a stateful, virtualised, keyboard-navigable surface with thousands of rows; hand-rolling reconciliation for that is not a defensible use of time. Used from M1 task 3.2. |
 | `react-dom` | React's renderer. Not separable. |
 
 **Nothing else ships.** No state library, no utility library, no date library, no HTTP client. The sandbox bundle (`dist/main.js`) has **zero** runtime dependencies — it talks to `figma` and to our own code, nothing more.
 
 ---
 
-## 3. Development dependencies — 18
+## 4. Development dependencies — 14
 
-### Language and types
+### Language and types — 5
 
 | Package | Why |
 |---|---|
-| `typescript` | Strict typing throughout. Pinned to `~6.0.3` — see §5.1. |
+| `typescript` | Strict typing throughout. Pinned to `~6.0.3` — see §6.1. |
 | `@types/node` | Type-checking build configs, which use `path` and `process`. |
 | `@types/react`, `@types/react-dom` | React ships no types of its own. |
 | `@figma/plugin-typings` | The Figma API surface. Importable **only** from `src/main/`; the boundary rule in task 1.5 enforces that. This package is the reason `analysis/` can stay pure — the temptation to reach for a Figma type is real, and it has to fail the build. |
 
-### Build
+### Build — 3
 
 | Package | Why |
 |---|---|
 | `vite` | Two build targets from one repo, per `ARCHITECTURE.md` §3. Named in `PROJECT.md`. |
-| `vite-plugin-singlefile` | Figma requires the UI as **one HTML file** with CSS and JS inlined; it will not load external assets. This inlines them. One transitive dependency (`micromatch`). Writing it ourselves means reimplementing asset inlining against Vite's manifest — more than 150 lines and it breaks on every Vite major. |
-| `tailwindcss` | Named in `PROJECT.md`. Declared directly rather than relied on transitively, because we import it in CSS and configure it. |
-| `@tailwindcss/vite` | Tailwind 4's first-party Vite integration. **Replaces `postcss`, `autoprefixer` and `postcss.config.js` outright** — three fewer moving parts than the Tailwind 3 setup. |
+| `tailwindcss` | Named in `PROJECT.md`. **Under review — see §6.3.** |
+| `@tailwindcss/vite` | Tailwind 4's first-party Vite integration. Replaces `postcss`, `autoprefixer` and `postcss.config.js` outright. **Under review — see §6.3.** |
 
-### Testing
+### Testing — 2
 
 | Package | Why |
 |---|---|
-| `vitest` | Shares Vite's transform pipeline, so tests and builds cannot disagree about how a module resolves. Two environments in one runner, per M1 task 7.1. |
-| `@vitest/coverage-v8` | Coverage thresholds are a CI gate — 90% for `analysis/`. Uses V8's built-in coverage; no instrumentation step. |
-| `jsdom` | DOM for `ui/` tests. `analysis/` tests run in plain node and need none. |
-| `fast-check` | Property-based testing. `HEALTH_SCORE.md` §11 states nine invariants that are genuinely *properties* — "adding a violation never increases the score", "score is always 0–100" — not examples. Hand-rolling generators for those would be worse code than the library. One transitive dependency (`pure-rand`). First used at task 7.5. |
+| `vitest` | Shares Vite's transform pipeline, so tests and builds cannot disagree about how a module resolves. |
+| `@vitest/coverage-v8` | Coverage thresholds are a CI gate — 90% for `analysis/`. Uses V8's built-in coverage; no instrumentation step. Required at task 7.2. |
 
-### Linting and formatting
+### Linting and formatting — 4
 
 | Package | Why |
 |---|---|
 | `eslint` | Named in `PROJECT.md`. |
-| `typescript-eslint` | Type-aware linting. **This is why TypeScript is pinned to 6.x** — see §5.1. Non-negotiable: the architectural boundary rule and every type-aware check depend on it. |
-| `eslint-plugin-react-hooks` | The hooks rules catch a class of bug that is invisible in review and painful in a virtualised list — stale closures over row data. Cheap, no transitive dependencies. |
-| `eslint-config-prettier` | Disables ESLint rules that fight Prettier. Pure configuration, zero code. |
+| `typescript-eslint` | **ESLint cannot parse `.ts` at all without it.** Beyond that, its type-aware rules — `no-floating-promises`, `no-misused-promises`, `require-await` — cover a bug class that matters disproportionately here, because the sandbox layer is almost entirely async (`loadAllPagesAsync`, `setBoundVariable`, chunked traversal). A dropped promise in a traversal is a silent wrong answer. See the correction in §6.2. |
+| `eslint-config-prettier` | Disables ESLint rules that fight Prettier. Pure configuration, zero code, one package. |
 | `prettier` | Named in `PROJECT.md`. Formatting is not a thing to have opinions about in review. |
 
 ---
 
-## 4. Rejected
+## 5. Not installed
 
-Each of these is a real library that would work. Each is rejected for a stated reason.
+### 5.1 Removed after measurement
+
+Four packages were in the first draft of `package.json` and were removed the same day. Each failed question 3 — needed by a later milestone, not by M1. Measured as *exclusive* packages: reachable only through that dependency.
+
+| Removed | Exclusive packages | Reinstate at | Note |
+|---|---|---|---|
+| `eslint-plugin-react-hooks` | **27** | M4 | 27 packages to lint components that do not exist. The single largest avoidable cost in the tree. |
+| `vite-plugin-singlefile` | **6** | never | Replaced by ~50 lines of our own — see §5.2 |
+| `fast-check` | 2 | M3 | Property tests begin with the scoring engine, not the skeleton |
+| `jsdom` | — | M4 | No DOM tests exist until there are components |
+
+**40 packages removed. Direct dependencies 20 → 16.**
+
+### 5.2 Written instead of installed
+
+**Single-file HTML inlining.** Figma requires the UI as one HTML file with CSS and JS inlined; it will not load external assets. `vite-plugin-singlefile` does this and brings `micromatch` and its tree — 6 packages.
+
+A Vite `generateBundle` hook that reads the emitted JS and CSS chunks and injects them into the HTML is roughly 50 lines. It fails question 2, so we write it. Owning it is arguably better regardless: this is on the critical path — if inlining breaks, the plugin does not load at all — and a Vite major bumping a third-party plugin's compatibility is a failure mode we do not need. **Task 2.2.**
+
+### 5.3 Rejected outright
+
+Each is a real library that would work. Each is rejected for a stated reason.
 
 | Rejected | Reason |
 |---|---|
-| `@vitejs/plugin-react` | See §5.2 — a real trade-off, not a trivial cut. |
-| `zod`, `valibot` | `SETTINGS.md` §12 requires **per-key** validation where an invalid value falls back individually and never discards the whole object. Schema libraries are all-or-nothing per parse unless fought. Our validators are ~120 lines, give exactly the semantics specified, and live in `analysis/` where the purity rule applies. |
-| `chroma-js`, `colord`, `culori` | `COLOUR_SIMILARITY.md` specifies the exact pipeline — sRGB → linear → XYZ → LAB at D65, then CIEDE2000 with all weighting terms. `HEALTH_SCORE.md` §11.8 requires bit-identical determinism, and `COLOUR_SIMILARITY.md` §1 names `utils/colour` the sole owner of normalisation. Most of these default ΔE to CIE76 — the metric §5.2 of that document rejects with measured evidence. We need our own regardless; a library would be a second, disagreeing implementation. |
-| `lodash`, `ramda` | Everything we need is in the standard library. `Object.groupBy`, `structuredClone` and `Map` cover it. |
-| `dayjs`, `date-fns` | `DATA_MODEL.md` §1 mandates ISO 8601 strings for structured-clone safety. Formatting is `Intl.DateTimeFormat`. |
-| `uuid`, `nanoid` | `crypto.randomUUID()` exists in both runtimes. `Issue.id` is per-run and a counter suffices. |
-| `axios`, `ky` | **The manifest declares no network access.** `SPEC.md` §6.4 — no file content leaves the device in v1.0 or v1.1. |
-| `papaparse` | We *write* CSV, never parse it. Correct RFC 4180 quoting is about 30 lines. |
-| `zustand`, `redux`, `jotai` | `useState` and `useReducer` are sufficient for three tabs and a list. The report is one immutable object handed down from the bridge; there is no cross-cutting mutable state to manage. |
-| `eslint-plugin-boundaries`, `eslint-plugin-import` | ESLint's built-in `no-restricted-imports` with path patterns enforces the `analysis/` boundary with **zero** dependencies. Task 1.5. |
-| `postcss`, `autoprefixer` | Superseded by `@tailwindcss/vite`. |
-| `husky`, `lint-staged` | CI already gates every rule. Local hooks add setup friction and are routinely bypassed with `--no-verify`. |
+| `@vitejs/plugin-react` | See §6.2 — a real trade-off, not a trivial cut |
+| `zod`, `valibot` | `SETTINGS.md` §12 requires **per-key** validation where an invalid value falls back individually and never discards the whole object. Schema libraries are all-or-nothing per parse unless fought. Our validators are ~120 lines and give exactly the specified semantics. |
+| `chroma-js`, `colord`, `culori` | `COLOUR_SIMILARITY.md` specifies the exact pipeline and `HEALTH_SCORE.md` §11.8 requires bit-identical determinism. Most of these default ΔE to CIE76 — the metric `COLOUR_SIMILARITY.md` §5.2 rejects with measured evidence. We need our own regardless; a library would be a second, disagreeing implementation. |
+| `lodash`, `ramda` | `Object.groupBy`, `structuredClone` and `Map` cover everything we need |
+| `dayjs`, `date-fns` | `DATA_MODEL.md` §1 mandates ISO 8601 strings. Formatting is `Intl.DateTimeFormat`. |
+| `uuid`, `nanoid` | `crypto.randomUUID()` exists in both runtimes; `Issue.id` is per-run and a counter suffices |
+| `axios`, `ky` | **The manifest declares no network access.** `SPEC.md` §6.4 |
+| `papaparse` | We *write* CSV, never parse it. RFC 4180 quoting is ~30 lines. |
+| `zustand`, `redux`, `jotai` | The report is one immutable object handed down from the bridge. There is no cross-cutting mutable state to manage. |
+| `eslint-plugin-boundaries`, `eslint-plugin-import` | ESLint's built-in `no-restricted-imports` enforces the `analysis/` boundary with **zero** dependencies — §6.2 |
+| `postcss`, `autoprefixer` | Superseded by `@tailwindcss/vite` |
+| `husky`, `lint-staged` | CI gates every rule already. Local hooks add setup friction and are routinely bypassed with `--no-verify`. |
 
-### Deferred, not rejected
+### 5.4 Deferred
 
-Genuinely needed later; adding them now would be speculative.
+Genuinely needed later. Adding them now would fail question 3.
 
 | Package | Needed at | For |
 |---|---|---|
-| `@tanstack/react-virtual` | **M4** | The virtualised issue list. `UI_SPEC.md` §6.5 requires virtualisation from the first commit of that component, and §14.3's roving tabindex constrains the choice — evaluate against a hand-rolled windowing implementation then. |
-| `clsx` | M4 | Conditional class composition. ~300 bytes. Judge when there are components to judge it against. |
-| `@testing-library/react` | M4 | Component tests. Nothing to test until there are components. |
+| `@tanstack/react-virtual` | M4 | The virtualised issue list. Evaluate against hand-rolled windowing then — `UI_SPEC.md` §14.3's roving tabindex constrains the choice. |
+| `@testing-library/react`, `jsdom` | M4 | Component tests |
+| `eslint-plugin-react-hooks` | M4 | Hooks rules — worth its 27 packages once components exist |
+| `fast-check` | M3 | Property tests for `HEALTH_SCORE.md` §11's nine invariants |
+| `clsx` | M4 | ~300 bytes. Judge when there are components to judge it against. |
 
 ---
 
-## 5. Trade-offs taken
+## 6. Trade-offs and corrections
 
-### 5.1 TypeScript pinned to 6.x, not 7
+### 6.1 TypeScript pinned to 6.x, not 7
 
 TypeScript 7.0.2 is the current stable release — the native port, and dramatically faster.
 
-**We are on `~6.0.3` instead**, because `typescript-eslint@8.66.0` — the latest stable — declares `typescript: ">=4.8.4 <6.1.0"`. No stable release supports TypeScript 7.
+**We are on `~6.0.3`**, because `typescript-eslint@8.66.0` — the latest stable — declares `typescript: ">=4.8.4 <6.1.0"`. No stable release supports TypeScript 7.
 
-The choice is compiler speed versus type-aware linting, and linting wins without much argument. Task 1.5's architectural boundary rule is the constraint everything in `ARCHITECTURE.md` rests on; every claim about `analysis/` being pure, testable and portable is enforced by lint or is enforced by nothing. Trading that for faster `tsc` on a codebase this size would be a poor bargain.
+The choice is compiler speed versus linting TypeScript at all. ESLint cannot parse `.ts` without `@typescript-eslint/parser`, so dropping it means no linting of any kind, not merely weaker linting. That settles it.
 
-The pin is `~6.0.3` — patch updates only — so a minor release cannot silently cross the peer boundary.
+The pin is `~6.0.3` — patch updates only — so a minor release cannot silently cross the peer boundary. **Revisit when `typescript-eslint` ships TypeScript 7 support;** it is a one-line change.
 
-**Revisit when `typescript-eslint` ships TypeScript 7 support.** It is a one-line change and worth taking promptly.
+### 6.2 Correction to an earlier justification
 
-### 5.2 No React plugin — no Fast Refresh
+The first draft of this document claimed the TypeScript 6 pin was justified because "the architectural boundary rule depends on typescript-eslint". **That was wrong.**
 
-`@vitejs/plugin-react@6` requires `@rolldown/plugin-babel` and `babel-plugin-react-compiler` as peers, pulling a Babel toolchain in for two features: Fast Refresh and the React Compiler.
+The boundary rule uses `no-restricted-imports`, which is a **core ESLint rule requiring no type information whatsoever**. It would work with any parser.
 
-Vite transforms `.tsx` natively via its own pipeline with `jsx: "react-jsx"` in tsconfig. The plugin is not required to *build* React.
+The correct justification is the one now in §4: without `typescript-eslint` there is no TypeScript parsing, and its type-aware async rules matter here because the sandbox layer is almost entirely async. The conclusion is unchanged; the reasoning was overstated and is corrected.
+
+### 6.3 Tailwind is under review — decision required
+
+**Measured cost: 21 exclusive packages, 13 of them platform-specific native binaries** (`@tailwindcss/oxide-*` for nine architectures, plus `lightningcss` variants). By some distance the largest single contributor to the tree.
+
+**The case for keeping it.** Named in `PROJECT.md` and in the project's standing instructions. `UI_SPEC.md` §3's token system maps cleanly onto Tailwind 4's `@theme`.
+
+**The case against.** The surface is one 480 px panel, not an application. `UI_SPEC.md` §3 already specifies every token explicitly — eleven colours, a six-step type scale, a 4 px spacing base — which is a CSS custom property block of about 40 lines. Total stylesheet for the whole plugin is plausibly under 400 lines. Native binaries also complicate CI, since the correct architecture must be present on every runner.
+
+**Recommendation: keep for now, decide at M4** when there are real components to judge against. Removing it is a documented stack change and should not be made on a guess about a UI that does not exist yet. If the decision is to drop it, M4 is the cheapest moment — before there is any markup to rewrite.
+
+This is flagged rather than acted on because it contradicts `PROJECT.md`, and specification changes need approval.
+
+### 6.4 No React plugin — no Fast Refresh
+
+`@vitejs/plugin-react@6` requires `@rolldown/plugin-babel` and `babel-plugin-react-compiler` as peers, pulling a Babel toolchain in for two features. Vite transforms `.tsx` natively with `jsx: "react-jsx"` in tsconfig; the plugin is not required to *build* React.
 
 **What we give up:** Fast Refresh. Editing a component reloads the panel rather than hot-swapping, so component state is lost on save.
 
-**Why that is acceptable here:** the surface is a 480 px panel, the reload budget is under two seconds (task 3.4), and the state most worth preserving during development — a scan result — will be recoverable from a fixture long before the UI is complex enough to miss it.
+**Why that is acceptable:** a 480 px panel, a sub-two-second reload budget, and the state most worth preserving during development — a scan result — will be loadable from a fixture long before the UI is complex enough to miss it.
 
-**Revisit at M4** if iteration on the issue list proves painful. `@vitejs/plugin-react-swc@4.3.3` is the lighter alternative and is a drop-in.
+**Revisit at M4** if iterating on the issue list proves painful. `@vitejs/plugin-react-swc` is a lighter drop-in.
 
-### 5.3 npm, not pnpm
+### 6.5 npm, not pnpm
 
-pnpm is faster and uses less disk. npm ships with Node, so a new contributor needs no additional install — which is task 9 of M1's definition of done. For a project this size the difference is measured in seconds.
-
----
-
-## 6. Totals
-
-| | Count |
-|---|---|
-| Runtime dependencies | **2** |
-| Development dependencies | **18** |
-| **Direct total** | **20** |
-| Runtime dependencies in `dist/main.js` | **0** |
+pnpm is faster and uses less disk. npm ships with Node, so a new contributor needs no additional install — task 9 of M1's definition of done. For a project this size the difference is seconds.
 
 ---
 
 ## 7. Adding a dependency
 
-1. Add a row to §3 or §4 of this document **first**, with the justification.
-2. Verify the version and peer dependencies against the registry.
-3. Install with an exact or caret range; never `*` or `latest`.
-4. If it is a runtime dependency, re-check the bundle budget in CI.
+1. Add a row to §4 or §5 of this document **first**, with the justification.
+2. Verify version and peer dependencies against the registry.
+3. **Measure the exclusive subtree** before installing, not after.
+4. Install with a caret or tilde range; never `*` or `latest`.
+5. If it is a runtime dependency, re-check the bundle budget in CI.
 
 A pull request that adds a package without touching this file should be rejected on that basis alone.
