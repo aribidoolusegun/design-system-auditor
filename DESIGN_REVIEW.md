@@ -16,36 +16,36 @@ The specification is substantially complete and, in the areas it covers, unusual
 2. **The five original documents were never reconciled.** M0.6 was skipped in favour of new specs. PROJECT.md, TODO.md, SPEC.md and ARCHITECTURE.md still describe a different product from the one now specified — and ARCHITECTURE.md, the document a new engineer reads first, is the most wrong of the four.
 3. **I reintroduced the exact bug the data model was written to prevent.** Cluster fingerprints depend on the ΔE threshold, so changing a setting silently breaks every suppression. Finding **F1**. This is mine, and it needs fixing in the spec before it becomes a fixing exercise in the code.
 
-Beyond correctness, the two largest *engineering* risks are the `postMessage` payload size (**C1**) and the quadratic complexity hiding inside `DSA-CMP-001` and `DSA-COL-002` (**E1**, **E2**). None of the three is addressed anywhere in the current documentation.
+Beyond correctness, the two largest _engineering_ risks are the `postMessage` payload size (**C1**) and the quadratic complexity hiding inside `DSA-CMP-001` and `DSA-COL-002` (**E1**, **E2**). None of the three is addressed anywhere in the current documentation.
 
 ---
 
 ## 1. Findings index
 
-| # | Finding | Severity |
-|---|---|---|
-| **A1** | `IGNORE_HEURISTICS.md` and `COLOUR_SIMILARITY.md` do not exist | **Blocking** |
-| **A2** | The five original documents were never reconciled | **Blocking** |
-| **A3** | Filename convention is inconsistent; four links are broken | High |
-| **A4** | `DATA_MODEL.md` §4 `Settings` is stale and contradicts `SETTINGS.md` | **Blocking** |
-| **B1** | `view.groupBy` default disagrees between two documents | Medium |
-| **B2** | Heuristic toggle is both an instant filter and a rescan trigger | **Blocking** |
-| **B3** | Heuristic toggle described as controlling 5 rules; only 2 can score | Low |
-| **B4** | Analyser signature predates the two-object settings split | High |
-| **C1** | `postMessage` payload size is unbounded | **Blocking** |
-| **C2** | Snapshot memory ceiling is untested and may be unreachable | High |
-| **C3** | Scoring cannot currently be recomputed without re-analysis | **Blocking** |
-| **C4** | `deepScanInstances` is user-scoped but affects the score | Medium |
-| **C5** | No specified behaviour for `documentchange` during a scan | Medium |
-| **C6** | Free-versus-paid boundary is undefined | High |
-| **D1** | "Ignore" logic is specified in three places with no pipeline order | High |
-| **D2** | Colour normalisation is specified in three places | Medium |
-| **D3** | Scale-membership logic is duplicated across five rules | Low |
-| **E1** | `DSA-CMP-001/002` structural matching is quadratic | **Blocking** |
-| **E2** | `DSA-COL-002` clustering is quadratic with an expensive kernel | High |
-| **E3** | Grouped virtualised list has a mutable index space | Medium |
-| **F1** | Cluster fingerprints are threshold-dependent — suppressions break | **Blocking** |
-| **G1–G7** | Seven missing secondary specifications | Medium |
+| #         | Finding                                                              | Severity     |
+| --------- | -------------------------------------------------------------------- | ------------ |
+| **A1**    | `IGNORE_HEURISTICS.md` and `COLOUR_SIMILARITY.md` do not exist       | **Blocking** |
+| **A2**    | The five original documents were never reconciled                    | **Blocking** |
+| **A3**    | Filename convention is inconsistent; four links are broken           | High         |
+| **A4**    | `DATA_MODEL.md` §4 `Settings` is stale and contradicts `SETTINGS.md` | **Blocking** |
+| **B1**    | `view.groupBy` default disagrees between two documents               | Medium       |
+| **B2**    | Heuristic toggle is both an instant filter and a rescan trigger      | **Blocking** |
+| **B3**    | Heuristic toggle described as controlling 5 rules; only 2 can score  | Low          |
+| **B4**    | Analyser signature predates the two-object settings split            | High         |
+| **C1**    | `postMessage` payload size is unbounded                              | **Blocking** |
+| **C2**    | Snapshot memory ceiling is untested and may be unreachable           | High         |
+| **C3**    | Scoring cannot currently be recomputed without re-analysis           | **Blocking** |
+| **C4**    | `deepScanInstances` is user-scoped but affects the score             | Medium       |
+| **C5**    | No specified behaviour for `documentchange` during a scan            | Medium       |
+| **C6**    | Free-versus-paid boundary is undefined                               | High         |
+| **D1**    | "Ignore" logic is specified in three places with no pipeline order   | High         |
+| **D2**    | Colour normalisation is specified in three places                    | Medium       |
+| **D3**    | Scale-membership logic is duplicated across five rules               | Low          |
+| **E1**    | `DSA-CMP-001/002` structural matching is quadratic                   | **Blocking** |
+| **E2**    | `DSA-COL-002` clustering is quadratic with an expensive kernel       | High         |
+| **E3**    | Grouped virtualised list has a mutable index space                   | Medium       |
+| **F1**    | Cluster fingerprints are threshold-dependent — suppressions break    | **Blocking** |
+| **G1–G7** | Seven missing secondary specifications                               | Medium       |
 
 ---
 
@@ -57,7 +57,7 @@ Beyond correctness, the two largest *engineering* risks are the `postMessage` pa
 
 Neither is optional filler:
 
-- **Ignore heuristics** gate every single analyser. SPEC.md's original "ignore icons and simple illustrations" was flagged in the first review as unimplementable as written, and it is *still* unimplementable. This document determines the false-positive rate of the entire product, which is the quality metric the review named as primary.
+- **Ignore heuristics** gate every single analyser. SPEC.md's original "ignore icons and simple illustrations" was flagged in the first review as unimplementable as written, and it is _still_ unimplementable. This document determines the false-positive rate of the entire product, which is the quality metric the review named as primary.
 - **Colour similarity** is the whole substance of `DSA-COL-002`, the rule I argued is the most valuable in the colour category, plus the nearest-variable hint on `DSA-VAR-002` and the normalisation that `DSA-COL-001` and `DSA-VAR-001` depend on.
 
 Writing analysers before these exist means inventing the answers in code, where they will be undiscoverable and untested.
@@ -66,12 +66,12 @@ Writing analysers before these exist means inventing the answers in code, where 
 
 M0.6 was defined in `REVIEW_AND_PLAN.md` §8 and never ran. Current state:
 
-| Document | Still says | Should say |
-|---|---|---|
-| **PROJECT.md** | Variables and WCAG are "Future" | Variables in v1; accessibility v1.1 |
-| **README.md** | Same | Same |
-| **TODO.md** | Phase 2 = 4 scanners; health score Phase 3; components absent | M0–M8 as planned |
-| **SPEC.md** | 8pt grid hardcoded; "unused colour styles" unqualified; a11y as core | Configurable scale; guarded rule; a11y deferred |
+| Document            | Still says                                                                                                    | Should say                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| **PROJECT.md**      | Variables and WCAG are "Future"                                                                               | Variables in v1; accessibility v1.1                       |
+| **README.md**       | Same                                                                                                          | Same                                                      |
+| **TODO.md**         | Phase 2 = 4 scanners; health score Phase 3; components absent                                                 | M0–M8 as planned                                          |
+| **SPEC.md**         | 8pt grid hardcoded; "unused colour styles" unqualified; a11y as core                                          | Configurable scale; guarded rule; a11y deferred           |
 | **ARCHITECTURE.md** | `scan()`/`validate()`/`report()`; single vertical stack; Export Engine as a core service; no process boundary | Collector/analyser split; two build targets; Export in UI |
 
 **ARCHITECTURE.md is the most damaging.** It is the document a new engineer opens first, it describes an architecture that was explicitly rejected, and nothing in it warns the reader. If code gets written from it, we get the seven-traversal design the first review rejected on performance grounds.
@@ -92,7 +92,7 @@ Both cannot be true, and the rescan reading is much the worse user experience �
 
 > Analysers **always** evaluate heuristic rules and tag each issue with its `confidence`. The toggle is applied downstream, at scoring and display. Toggling therefore requires re-running `score()` — pure, in-memory, sub-millisecond — and never re-running `analyse()`.
 
-This is strictly better than either current reading, and it generalises: any setting that only *selects among findings already computed* becomes instant, while only settings that change *what gets computed* force a rescan.
+This is strictly better than either current reading, and it generalises: any setting that only _selects among findings already computed_ becomes instant, while only settings that change _what gets computed_ force a rescan.
 
 ### C1 · `postMessage` payload size is unbounded
 
@@ -102,11 +102,11 @@ That rationale is correct, and its consequence was not followed through. A large
 
 Structured clone of a payload that size **blocks both the sandbox and the iframe** for a noticeable period, on the very files where the user has already waited longest. It also lands in the iframe as a single retained object, competing with the virtualised list for memory.
 
-`performance.maxOccurrenceDetails` (default 500) caps refs *per issue*, but 8,000 issues × 500 is not a bound in any useful sense.
+`performance.maxOccurrenceDetails` (default 500) caps refs _per issue_, but 8,000 issues × 500 is not a bound in any useful sense.
 
 **Recommended resolution:**
 
-1. Send a **summary payload** on completion — score, stats, recommendations, and issue *headers* (id, fingerprint, ruleId, severity, confidence, occurrence **count**, one representative ref).
+1. Send a **summary payload** on completion — score, stats, recommendations, and issue _headers_ (id, fingerprint, ruleId, severity, confidence, occurrence **count**, one representative ref).
 2. Fetch occurrence detail **on demand**, windowed, when a group is expanded or the detail panel opens.
 3. **Intern strings** across the payload — page names, layer names and rule IDs repeat heavily; a shared string table typically cuts this by 60–80%.
 
@@ -137,7 +137,7 @@ The naive reading is every candidate frame compared against every component defi
 
 For `DSA-COL-002` in particular, cluster membership is a **function of `detection.colour.similarityThreshold`**. Raise ΔE from 2.0 to 2.5 and two clusters merge; the canonical cluster key changes; the fingerprint changes; every suppression on it stops matching. This is precisely the failure mode §2 was written to prevent, reintroduced one document later.
 
-It is worse than the node-set example that motivated §2, because there the trigger was a designer adding a layer. Here the trigger is *the user adjusting a setting the UI encourages them to adjust*.
+It is worse than the node-set example that motivated §2, because there the trigger was a designer adding a layer. Here the trigger is _the user adjusting a setting the UI encourages them to adjust_.
 
 **Recommended resolution:** cluster-scoped suppressions are stored as **pairwise or member-wise records**, not cluster-wise. Suppressing a near-duplicate finding records "these two specific colour values are intentionally distinct" — threshold-independent, and correct under merge and split. The UI still presents a single cluster-level action; the persistence layer expands it. `DATA_MODEL.md` §2 and §5 both need amending, and `SuppressionRecord` gains a `members` field.
 
@@ -173,7 +173,7 @@ Recommend standardising on `UPPER_SNAKE`, which matches the two most recent docu
 
 ### C4 · `deepScanInstances`
 
-User-scoped but score-affecting, already flagged in `SETTINGS.md` §7. Now resolvable cleanly: it is a **collection** parameter, not an analysis parameter. It changes the snapshot, not the interpretation. Record it *in the snapshot* and fold it into `settingsHash` from there. The rule stays intact — analysis depends only on `ProjectSettings` plus the snapshot it was given.
+User-scoped but score-affecting, already flagged in `SETTINGS.md` §7. Now resolvable cleanly: it is a **collection** parameter, not an analysis parameter. It changes the snapshot, not the interpretation. Record it _in the snapshot_ and fold it into `settingsHash` from there. The rule stays intact — analysis depends only on `ProjectSettings` plus the snapshot it was given.
 
 ### C5 · `documentchange` during a scan
 
@@ -185,7 +185,7 @@ Undefined everywhere. A user editing mid-scan can invalidate node IDs already co
 
 Monetisation is decided (`figma.payments`), but **nothing states what is free**. This is not an M8 detail: it determines locked-state UI throughout `UI_SPEC.md`, the trial logic in M1's manifest, and the product's whole commercial shape.
 
-A defensible split, offered for decision: **free** = unlimited scanning, full issue list, health score, page and selection scope. **Paid** = auto-fix, file-wide scope, export, suppressions, custom settings presets. The logic being that detection is commoditised by free plugins, so charging for it invites unfavourable comparison — whereas *acting* on findings is the differentiator, and it is where sustained value sits.
+A defensible split, offered for decision: **free** = unlimited scanning, full issue list, health score, page and selection scope. **Paid** = auto-fix, file-wide scope, export, suppressions, custom settings presets. The logic being that detection is commoditised by free plugins, so charging for it invites unfavourable comparison — whereas _acting_ on findings is the differentiator, and it is where sustained value sits.
 
 ### D1 · Three separate "ignore" mechanisms
 
@@ -203,7 +203,7 @@ Exclusion logic now lives in `SETTINGS.md` §4 (user-configured), the unwritten 
 7. Structural   — icon / illustration heuristics
 ```
 
-Everything surviving all seven is eligible, and **eligibility is computed once**. This matters beyond tidiness: `HEALTH_SCORE.md` §4 requires numerator and denominator to describe the same population, and three independently-evaluated exclusion mechanisms are how that invariant quietly breaks. Rule-level guards (`COL-003`, `SPC-003`) stay inside their rules — they are semantic, not structural — but must be documented as a distinct eighth stage that does *not* affect denominators.
+Everything surviving all seven is eligible, and **eligibility is computed once**. This matters beyond tidiness: `HEALTH_SCORE.md` §4 requires numerator and denominator to describe the same population, and three independently-evaluated exclusion mechanisms are how that invariant quietly breaks. Rule-level guards (`COL-003`, `SPC-003`) stay inside their rules — they are semantic, not structural — but must be documented as a distinct eighth stage that does _not_ affect denominators.
 
 ### D2 · Colour normalisation specified three times
 
@@ -225,15 +225,15 @@ Everything surviving all seven is eligible, and **eligibility is computed once**
 
 ### G1–G7 · Missing secondary specifications
 
-| | Gap | Needed by |
-|---|---|---|
-| G1 | Test fixture strategy — how `FileSnapshot` fixtures get authored. A recorder that dumps a real file's snapshot to JSON is the only practical answer, and it is also a debugging tool. | M2 |
-| G2 | Telemetry event schema — the setting exists, no events are defined | M8 |
-| G3 | Diagnostics payload format — `UI_SPEC.md` §12.4 offers "Copy diagnostics" with no definition | M4 |
-| G4 | i18n mechanism — `RULES.md` §1 claims localisation "for free"; no mechanism exists | v1.2 |
-| G5 | `AuditReport` persistence for v1.2 trend tracking | v1.2 |
-| G6 | Undo semantics for bulk fix — M7's exit criterion states the requirement, nothing states the mechanism | M7 |
-| G7 | `RuleId` as a literal union versus a branded string | M1 |
+|     | Gap                                                                                                                                                                                   | Needed by |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| G1  | Test fixture strategy — how `FileSnapshot` fixtures get authored. A recorder that dumps a real file's snapshot to JSON is the only practical answer, and it is also a debugging tool. | M2        |
+| G2  | Telemetry event schema — the setting exists, no events are defined                                                                                                                    | M8        |
+| G3  | Diagnostics payload format — `UI_SPEC.md` §12.4 offers "Copy diagnostics" with no definition                                                                                          | M4        |
+| G4  | i18n mechanism — `RULES.md` §1 claims localisation "for free"; no mechanism exists                                                                                                    | v1.2      |
+| G5  | `AuditReport` persistence for v1.2 trend tracking                                                                                                                                     | v1.2      |
+| G6  | Undo semantics for bulk fix — M7's exit criterion states the requirement, nothing states the mechanism                                                                                | M7        |
+| G7  | `RuleId` as a literal union versus a branded string                                                                                                                                   | M1        |
 
 ---
 
@@ -259,7 +259,7 @@ Revised from `REVIEW_AND_PLAN.md` §6 with the above folded in. The most signifi
 
 Every milestone ends at a demonstrable exit criterion. Nothing proceeds without approval.
 
-### M0 · Complete the specification — *no code*
+### M0 · Complete the specification — _no code_
 
 - Write `IGNORE_HEURISTICS.md` and `COLOUR_SIMILARITY.md` (A1)
 - Amend `DATA_MODEL.md`: member-wise cluster suppressions (F1), stale `Settings` interface (A4), `eligibleNodes` in `AuditReport` (C3), bridge payload shape (C1)
@@ -278,12 +278,12 @@ Vite dual-target build, single-file inlined UI, manifest with `documentAccess: "
 
 **Four spikes, all cheap, all capable of invalidating a later design:**
 
-| Spike | Invalidates if it fails |
-|---|---|
-| `⌘K` reaches the plugin iframe | `UI_SPEC.md` §14.1 command palette |
-| Blob-anchor download inside the iframe | Export mechanism (M7) |
-| `setBoundVariable` surface for text properties | `DSA-VAR-005` auto-fix |
-| Single-undo wrapping of a batched mutation | The entire fix feature (M7) |
+| Spike                                          | Invalidates if it fails            |
+| ---------------------------------------------- | ---------------------------------- |
+| `⌘K` reaches the plugin iframe                 | `UI_SPEC.md` §14.1 command palette |
+| Blob-anchor download inside the iframe         | Export mechanism (M7)              |
+| `setBoundVariable` surface for text properties | `DSA-VAR-005` auto-fix             |
+| Single-undo wrapping of a batched mutation     | The entire fix feature (M7)        |
 
 **Exit:** plugin loads, message round-trips, tests run in CI, all four spikes answered in writing.
 
@@ -339,25 +339,25 @@ Effective-background resolution spike **first**. Build only if the spike yields 
 
 ## 6. Decisions — locked 7 August 2026
 
-| # | Finding | Decision | Consequence |
-|---|---|---|---|
-| C6 | Free-versus-paid | **Free detect, paid act.** Free: unlimited scanning, full issue list, health score, page and selection scope. Paid: auto-fix, file scope, export, suppressions, presets. | Locked-state UI required throughout `UI_SPEC.md`; `figma.payments` trial logic moves into M1's manifest work. |
-| F1 | Cluster suppressions | **Member-wise records.** Suppression stores pairwise statements, not cluster keys. UI presents one cluster-level action; persistence expands it. | `DATA_MODEL.md` §2 and §5 amended; `SuppressionRecord` gains `members`. |
-| A3 | Filenames | **`UPPER_SNAKE`.** | `DATA_MODEL.md` → `DATA_MODEL.md`; `REVIEW_AND_PLAN.md` → `REVIEW_AND_PLAN.md`; four dead links fixed. |
-| — | Sequencing | **Scoring moves to M3.** | Nine `HEALTH_SCORE.md` §11 invariants become property tests at M3. M6 keeps calibration only. |
+| #   | Finding              | Decision                                                                                                                                                                 | Consequence                                                                                                   |
+| --- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| C6  | Free-versus-paid     | **Free detect, paid act.** Free: unlimited scanning, full issue list, health score, page and selection scope. Paid: auto-fix, file scope, export, suppressions, presets. | Locked-state UI required throughout `UI_SPEC.md`; `figma.payments` trial logic moves into M1's manifest work. |
+| F1  | Cluster suppressions | **Member-wise records.** Suppression stores pairwise statements, not cluster keys. UI presents one cluster-level action; persistence expands it.                         | `DATA_MODEL.md` §2 and §5 amended; `SuppressionRecord` gains `members`.                                       |
+| A3  | Filenames            | **`UPPER_SNAKE`.**                                                                                                                                                       | `DATA_MODEL.md` → `DATA_MODEL.md`; `REVIEW_AND_PLAN.md` → `REVIEW_AND_PLAN.md`; four dead links fixed.        |
+| —   | Sequencing           | **Scoring moves to M3.**                                                                                                                                                 | Nine `HEALTH_SCORE.md` §11 invariants become property tests at M3. M6 keeps calibration only.                 |
 
 ### 6.1 Consequence of C6 that needs resolving in M0
 
 Gating **suppressions** behind payment has a failure mode worth naming before it reaches the UI spec.
 
-A free user scans, sees forty findings they consider intentional, and cannot dismiss any of them. Their score stays low for reasons they disagree with and cannot act on. The intended reading is upgrade pressure; the likelier reading is *the tool is wrong about my work* — and a user who concludes that does not convert, they uninstall. This is the one place where the free tier could actively damage trust rather than merely withholding value.
+A free user scans, sees forty findings they consider intentional, and cannot dismiss any of them. Their score stays low for reasons they disagree with and cannot act on. The intended reading is upgrade pressure; the likelier reading is _the tool is wrong about my work_ — and a user who concludes that does not convert, they uninstall. This is the one place where the free tier could actively damage trust rather than merely withholding value.
 
 **Proposed refinement, for decision during M0:** split suppression along the same axis as everything else in `SETTINGS.md` §1.1.
 
 - **Session dismissal — free.** Hide a finding for this session. Costs nothing, and it is really a view control.
 - **Persistent suppression — paid.** Written to document plugin data, shared with the team, survives reloads. This is the durable value and the genuinely team-scoped feature.
 
-The free user can always clear their view and see an honest score; the paid user gets a decision that sticks. It preserves the "free detect, paid act" line — persisting a team-wide judgement *is* acting — without a free-tier experience that feels like an accusation.
+The free user can always clear their view and see an honest score; the paid user gets a decision that sticks. It preserves the "free detect, paid act" line — persisting a team-wide judgement _is_ acting — without a free-tier experience that feels like an accusation.
 
 Note this also interacts with F1: only persistent suppressions need member-wise records, so session dismissal can key on the ephemeral `Issue.id` and stay trivial.
 
@@ -369,30 +369,30 @@ Note this also interacts with F1: only persistent suppressions need member-wise 
 
 Status of all 23 findings as of the close of the reconciliation pass.
 
-| # | Finding | Status | Where |
-|---|---|---|---|
-| A1 | Two documents missing | ✅ Fixed | `IGNORE_HEURISTICS.md` and `COLOUR_SIMILARITY.md` both written |
-| A2 | Originals never reconciled | ✅ Fixed | `ARCHITECTURE.md` rewritten; `PROJECT` `README` `TODO` `SPEC` rewritten |
-| A3 | Filenames and dead links | ✅ Fixed | `UPPER_SNAKE` throughout; all references resolve |
-| A4 | Stale `Settings` interface | ✅ Fixed | `DATA_MODEL.md` §4 now defers to `SETTINGS.md` §2 |
-| B1 | `groupBy` default | ✅ Fixed | `SETTINGS.md` §9 → `'rule'` |
-| B2 | Heuristic toggle contradiction | ✅ Fixed | Always detect, tag confidence, filter at scoring — `SETTINGS.md` §6, `UI_SPEC.md` §7 |
-| B3 | Toggle scope wording | ✅ Fixed | `SETTINGS.md` §6 |
-| B4 | Stale analyser signature | ✅ Fixed | `ARCHITECTURE.md` §4.2, §8 — `ProjectSettings` only |
-| C1 | Unbounded payload | ✅ Fixed | `DATA_MODEL.md` §8, `ARCHITECTURE.md` §6.2 — summary + window + interning |
-| C2 | Snapshot memory | 📌 Deferred to M2 | `ARCHITECTURE.md` §6.4 — benchmark gates the milestone |
-| C3 | Scoring not independent | ✅ Fixed | `ARCHITECTURE.md` §4.1, `DATA_MODEL.md` §7 — `eligibleNodes` first-class |
-| C4 | `deepScanInstances` scope | ✅ Fixed | `ARCHITECTURE.md` §4.2 — a collection parameter |
-| C5 | `documentchange` during scan | ✅ Fixed | §3 — mark dirty, don't abort |
-| C6 | Free/paid undefined | ✅ Fixed | `MONETISATION.md` |
-| D1 | Three ignore mechanisms | ✅ Fixed | `ARCHITECTURE.md` §5, `IGNORE_HEURISTICS.md` §2 — seven stages, fixed order |
-| D2 | Colour normalisation ×3 | ✅ Fixed | `DATA_MODEL.md` §2 — single owner in `utils/colour` |
-| D3 | Scale membership ×5 | ✅ Fixed | `ARCHITECTURE.md` §3 — single predicate in `utils/scale` |
-| E1 | Quadratic component match | ✅ Fixed | `ARCHITECTURE.md` §6.3 — signature bucketing |
-| E2 | Quadratic colour clustering | ✅ Fixed | `COLOUR_SIMILARITY.md` §9 — and the `ARCHITECTURE.md` §6.3 pre-filter radius was found **unsound** and corrected |
-| E3 | Grouped virtualised list | 📌 Deferred to M4 | Named as the milestone's primary risk |
-| F1 | Cluster fingerprints | ✅ Fixed | `DATA_MODEL.md` §2.1 — member-wise records |
-| G1–G7 | Missing secondary specs | 📌 Deferred | G1→M2, G3→M4, G6→M7, G2→M8, G4/G5→v1.2, G7→M1 |
+| #     | Finding                        | Status            | Where                                                                                                            |
+| ----- | ------------------------------ | ----------------- | ---------------------------------------------------------------------------------------------------------------- |
+| A1    | Two documents missing          | ✅ Fixed          | `IGNORE_HEURISTICS.md` and `COLOUR_SIMILARITY.md` both written                                                   |
+| A2    | Originals never reconciled     | ✅ Fixed          | `ARCHITECTURE.md` rewritten; `PROJECT` `README` `TODO` `SPEC` rewritten                                          |
+| A3    | Filenames and dead links       | ✅ Fixed          | `UPPER_SNAKE` throughout; all references resolve                                                                 |
+| A4    | Stale `Settings` interface     | ✅ Fixed          | `DATA_MODEL.md` §4 now defers to `SETTINGS.md` §2                                                                |
+| B1    | `groupBy` default              | ✅ Fixed          | `SETTINGS.md` §9 → `'rule'`                                                                                      |
+| B2    | Heuristic toggle contradiction | ✅ Fixed          | Always detect, tag confidence, filter at scoring — `SETTINGS.md` §6, `UI_SPEC.md` §7                             |
+| B3    | Toggle scope wording           | ✅ Fixed          | `SETTINGS.md` §6                                                                                                 |
+| B4    | Stale analyser signature       | ✅ Fixed          | `ARCHITECTURE.md` §4.2, §8 — `ProjectSettings` only                                                              |
+| C1    | Unbounded payload              | ✅ Fixed          | `DATA_MODEL.md` §8, `ARCHITECTURE.md` §6.2 — summary + window + interning                                        |
+| C2    | Snapshot memory                | 📌 Deferred to M2 | `ARCHITECTURE.md` §6.4 — benchmark gates the milestone                                                           |
+| C3    | Scoring not independent        | ✅ Fixed          | `ARCHITECTURE.md` §4.1, `DATA_MODEL.md` §7 — `eligibleNodes` first-class                                         |
+| C4    | `deepScanInstances` scope      | ✅ Fixed          | `ARCHITECTURE.md` §4.2 — a collection parameter                                                                  |
+| C5    | `documentchange` during scan   | ✅ Fixed          | §3 — mark dirty, don't abort                                                                                     |
+| C6    | Free/paid undefined            | ✅ Fixed          | `MONETISATION.md`                                                                                                |
+| D1    | Three ignore mechanisms        | ✅ Fixed          | `ARCHITECTURE.md` §5, `IGNORE_HEURISTICS.md` §2 — seven stages, fixed order                                      |
+| D2    | Colour normalisation ×3        | ✅ Fixed          | `DATA_MODEL.md` §2 — single owner in `utils/colour`                                                              |
+| D3    | Scale membership ×5            | ✅ Fixed          | `ARCHITECTURE.md` §3 — single predicate in `utils/scale`                                                         |
+| E1    | Quadratic component match      | ✅ Fixed          | `ARCHITECTURE.md` §6.3 — signature bucketing                                                                     |
+| E2    | Quadratic colour clustering    | ✅ Fixed          | `COLOUR_SIMILARITY.md` §9 — and the `ARCHITECTURE.md` §6.3 pre-filter radius was found **unsound** and corrected |
+| E3    | Grouped virtualised list       | 📌 Deferred to M4 | Named as the milestone's primary risk                                                                            |
+| F1    | Cluster fingerprints           | ✅ Fixed          | `DATA_MODEL.md` §2.1 — member-wise records                                                                       |
+| G1–G7 | Missing secondary specs        | 📌 Deferred       | G1→M2, G3→M4, G6→M7, G2→M8, G4/G5→v1.2, G7→M1                                                                    |
 
 **Summary:** 19 fixed, 4 deliberately deferred to the milestone that can answer them. No finding remains open.
 
@@ -400,7 +400,7 @@ Status of all 23 findings as of the close of the reconciliation pass.
 
 **H1 · The colour grid pre-filter radius was unsound.** `ARCHITECTURE.md` §6.3 specified LAB grid bucketing "at threshold edge length" with a Euclidean pre-filter at radius `T`.
 
-For such a pre-filter to be sound, every pair with `ΔE₀₀ ≤ T` must satisfy `CIE76 ≤ k·T`. Measured over 60,000 sampled near-pairs, the ratio `CIE76 / ΔE₀₀` reaches **7.0** in the saturated blue region. A radius of `T` would therefore discard genuine near-duplicates *before measuring them* — silently, with no error, in exactly the region where the rule matters most, since design-system accent colours are very often saturated blues.
+For such a pre-filter to be sound, every pair with `ΔE₀₀ ≤ T` must satisfy `CIE76 ≤ k·T`. Measured over 60,000 sampled near-pairs, the ratio `CIE76 / ΔE₀₀` reaches **7.0** in the saturated blue region. A radius of `T` would therefore discard genuine near-duplicates _before measuring them_ — silently, with no error, in exactly the region where the rule matters most, since design-system accent colours are very often saturated blues.
 
 Corrected to `8 × T` in `COLOUR_SIMILARITY.md` §9.3, with the L\* pruning bound at `1.75 × T` proven sound rather than assumed. Severity had it shipped: a permanent, invisible under-report on the product's most valuable colour rule.
 

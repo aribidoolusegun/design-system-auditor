@@ -4,7 +4,7 @@ Milestones are specified in `DESIGN_REVIEW.md` §5. Each ends at a demonstrable 
 
 ---
 
-## M0 · Specification — *no code*
+## M0 · Specification — _no code_
 
 - [x] `DATA_MODEL.md`
 - [x] `RULES.md` — 31 rules

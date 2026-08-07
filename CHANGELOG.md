@@ -6,7 +6,7 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ---
 
-## M1 — Foundation and spikes · *in progress*
+## M1 — Foundation and spikes · _in progress_
 
 ### Task 1.1 — Repository initialisation ✅
 
@@ -25,7 +25,7 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 - Added `DEPENDENCIES.md` — the dependency policy: four admission questions, per-package justification, rejections with reasons, and a procedure for additions
 - **Installed** TypeScript 6.0.3, Vite 8.2.1, ESLint 10.8.0, Prettier 3.9.6, Vitest 4.1.10, React 19.2.8, Tailwind 4.3.3 and their type packages
 - **Removed 4 dependencies after measuring the tree** — `eslint-plugin-react-hooks` (27 exclusive packages), `vite-plugin-singlefile` (6), `fast-check` (2), `jsdom`. Direct dependencies 20 → 16; 40 packages removed.
-- Added a fourth admission question to the policy — *"is it needed now?"* — after the first draft failed it four times
+- Added a fourth admission question to the policy — _"is it needed now?"_ — after the first draft failed it four times
 - Verified the install resolves cleanly: `npm ls` exits 0, no unmet required dependencies
 
 **Decisions recorded**
@@ -49,13 +49,13 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 **The architecture is now enforced by the compiler, not by convention**
 
-| Constraint | Mechanism | Verified |
-|---|---|---|
-| Sandbox has no DOM | `lib` omits `DOM` in `main` | `document.querySelector` → TS2584 |
-| Iframe has no Figma API | `types: []` in `ui` | `figma` → TS2304 |
-| `analysis/` is pure | `types: []`, no `DOM` | both rejected |
-| `analysis/` cannot import `main/` | reference DAG | TS6307 |
-| The UI cannot import an analyser | `ui` does not reference `analysis` | TS6307 |
+| Constraint                        | Mechanism                          | Verified                          |
+| --------------------------------- | ---------------------------------- | --------------------------------- |
+| Sandbox has no DOM                | `lib` omits `DOM` in `main`        | `document.querySelector` → TS2584 |
+| Iframe has no Figma API           | `types: []` in `ui`                | `figma` → TS2304                  |
+| `analysis/` is pure               | `types: []`, no `DOM`              | both rejected                     |
+| `analysis/` cannot import `main/` | reference DAG                      | TS6307                            |
+| The UI cannot import an analyser  | `ui` does not reference `analysis` | TS6307                            |
 
 Fifteen probes, each written, compiled and deleted. Build timings: cold 0.38 s, no-op 0.11 s; touching `ui` rebuilds `ui` alone and reports the other three up to date.
 
@@ -67,16 +67,16 @@ Fifteen probes, each written, compiled and deleted. Build timings: cold 0.38 s, 
 
 Listed so the entries above are not read as more than they are.
 
-| | Task |
-|---|---|
-| ESLint and Prettier **configured** | 1.4 |
-| The `analysis/` import boundary rule | 1.5 |
-| CI pipeline | 1.6 |
-| Vite **configured** — dual build targets | 2.1–2.2 |
-| `manifest.json` | 2.4 |
-| Plugin skeleton, message round trip | 3.1–3.4 |
-| Four spikes | 4 |
-| Types module, bridge contract, test infrastructure | 5–7 |
+|                                                    | Task    |
+| -------------------------------------------------- | ------- |
+| ESLint and Prettier **configured**                 | 1.4     |
+| The `analysis/` import boundary rule               | 1.5     |
+| CI pipeline                                        | 1.6     |
+| Vite **configured** — dual build targets           | 2.1–2.2 |
+| `manifest.json`                                    | 2.4     |
+| Plugin skeleton, message round trip                | 3.1–3.4 |
+| Four spikes                                        | 4       |
+| Types module, bridge contract, test infrastructure | 5–7     |
 
 `npm run ci` fails until tasks 1.3–1.6 and 2.1–2.2 land. Expected.
 

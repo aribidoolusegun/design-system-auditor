@@ -26,22 +26,22 @@ Three consequences run through the whole document:
 
 ### 2.1 Dimensions
 
-| | Value |
-|---|---|
-| Default | 480 × 640 |
-| Minimum | 380 × 440 |
-| Maximum | 900 × 900 |
-| Resize | User-draggable, persisted to `clientStorage` |
+|         | Value                                        |
+| ------- | -------------------------------------------- |
+| Default | 480 × 640                                    |
+| Minimum | 380 × 440                                    |
+| Maximum | 900 × 900                                    |
+| Resize  | User-draggable, persisted to `clientStorage` |
 
 480 is wider than the typical Figma plugin because the issue row carries a severity marker, a title, a value, a count and an action. At 340 those collapse into two lines and scanning the list becomes reading it.
 
 ### 2.2 Responsive breakpoints
 
-| Width | Behaviour |
-|---|---|
-| **< 420** | Compact density. Row height 44 → 38. Value column hidden; revealed in detail. |
-| **420 – 719** | Default. Single column. Issue detail is a slide-over covering the list. |
-| **≥ 720** | Two-column. List left (fixed 400), detail pinned right. No slide-over. |
+| Width         | Behaviour                                                                     |
+| ------------- | ----------------------------------------------------------------------------- |
+| **< 420**     | Compact density. Row height 44 → 38. Value column hidden; revealed in detail. |
+| **420 – 719** | Default. Single column. Issue detail is a slide-over covering the list.       |
+| **≥ 720**     | Two-column. List left (fixed 400), detail pinned right. No slide-over.        |
 
 The 720 breakpoint is worth building even though most users stay at default. Anyone doing a serious audit pass will widen the panel, and side-by-side list-plus-detail removes an open/close cycle from every single issue. It's the difference between triaging 30 issues and triaging 300.
 
@@ -77,23 +77,23 @@ Figma exposes its own theme CSS variables (`--figma-color-bg`, `--figma-color-te
 
 Native-looking is the wrong target for a commercial product. Figma's plugin chrome is intentionally neutral and slightly utilitarian; a paid tool that looks exactly like every free plugin has given away its only free signal of quality before the user reads a word. The brief names Linear, Raycast and Stripe — all of which are recognisable at a glance, and none of which look like their host.
 
-The cost is maintaining two themes ourselves and losing automatic adaptation if Figma restyles. Both are acceptable. We still read Figma's theme to decide *which* of our themes to show, so a user in light mode never gets a dark panel.
+The cost is maintaining two themes ourselves and losing automatic adaptation if Figma restyles. Both are acceptable. We still read Figma's theme to decide _which_ of our themes to show, so a user in light mode never gets a dark panel.
 
 ### 3.2 Colour — dark theme (primary)
 
-| Token | Value | Use |
-|---|---|---|
-| `bg/base` | `#0C0D0F` | Window background |
-| `bg/raised` | `#141619` | Cards, group headers |
-| `bg/hover` | `#1B1E22` | Row hover |
-| `bg/active` | `#22262B` | Row selected |
-| `border/subtle` | `#1F2226` | Dividers |
-| `border/strong` | `#2E3339` | Inputs, focus containers |
-| `text/primary` | `#E8EAED` | Titles, values |
-| `text/secondary` | `#9BA1A9` | Descriptions, metadata |
-| `text/tertiary` | `#5F666E` | Counts, timestamps |
-| `accent` | `#5B8DEF` | Primary actions, focus ring |
-| `accent/subtle` | `#1A2740` | Accent-tinted surfaces |
+| Token            | Value     | Use                         |
+| ---------------- | --------- | --------------------------- |
+| `bg/base`        | `#0C0D0F` | Window background           |
+| `bg/raised`      | `#141619` | Cards, group headers        |
+| `bg/hover`       | `#1B1E22` | Row hover                   |
+| `bg/active`      | `#22262B` | Row selected                |
+| `border/subtle`  | `#1F2226` | Dividers                    |
+| `border/strong`  | `#2E3339` | Inputs, focus containers    |
+| `text/primary`   | `#E8EAED` | Titles, values              |
+| `text/secondary` | `#9BA1A9` | Descriptions, metadata      |
+| `text/tertiary`  | `#5F666E` | Counts, timestamps          |
+| `accent`         | `#5B8DEF` | Primary actions, focus ring |
+| `accent/subtle`  | `#1A2740` | Accent-tinted surfaces      |
 
 Not pure black. `#0C0D0F` sits slightly above it because pure black beside Figma's canvas reads as a hole rather than a panel, and it makes the border between plugin and canvas disappear on OLED displays.
 
@@ -101,12 +101,12 @@ Elevation is expressed by **lightness, not shadow**. Shadows in a 480px panel pr
 
 ### 3.3 Severity encoding
 
-| Severity | Dot | Label |
-|---|---|---|
+| Severity   | Dot       | Label    |
+| ---------- | --------- | -------- |
 | `critical` | `#E5484D` | CRITICAL |
-| `high` | `#E5944D` | HIGH |
-| `medium` | `#5B8DEF` | MEDIUM |
-| `low` | `#6E7681` | LOW |
+| `high`     | `#E5944D` | HIGH     |
+| `medium`   | `#5B8DEF` | MEDIUM   |
+| `low`      | `#6E7681` | LOW      |
 
 **Severity is never encoded by colour alone.** Every severity indicator pairs a coloured dot with a text label and a consistent position. This is a WCAG 1.4.1 requirement, and it would be indefensible to ship an accessibility-auditing product that fails it — but it is also just better here, because a designer's eye is already colour-saturated from the canvas.
 
@@ -114,14 +114,14 @@ Elevation is expressed by **lightness, not shadow**. Shadows in a 480px panel pr
 
 ### 3.4 Typography
 
-| Role | Family | Size / line | Weight |
-|---|---|---|---|
-| Score numeral | Inter | 48 / 48 | 600, tabular |
-| Section heading | Inter | 11 / 16 | 600, `0.06em`, uppercase |
-| Row title | Inter | 13 / 18 | 500 |
-| Row description | Inter | 12 / 16 | 400 |
-| Metadata | Inter | 11 / 14 | 400 |
-| **Values** | **JetBrains Mono** | **12 / 16** | **400** |
+| Role            | Family             | Size / line | Weight                   |
+| --------------- | ------------------ | ----------- | ------------------------ |
+| Score numeral   | Inter              | 48 / 48     | 600, tabular             |
+| Section heading | Inter              | 11 / 16     | 600, `0.06em`, uppercase |
+| Row title       | Inter              | 13 / 18     | 500                      |
+| Row description | Inter              | 12 / 16     | 400                      |
+| Metadata        | Inter              | 11 / 14     | 400                      |
+| **Values**      | **JetBrains Mono** | **12 / 16** | **400**                  |
 
 Every literal design value — `#E5484D`, `14px`, `1.4285`, `4.5:1` — is monospaced with tabular figures. In a tool whose entire purpose is spotting that two values differ, proportional digits actively work against the user: `#1A1A1A` and `#1B1B1B` are far easier to distinguish in a column that aligns.
 
@@ -145,7 +145,7 @@ We audit spacing scales for a living. Ours is consistent.
 └─────────────────────────────────────────────┘
 ```
 
-**Three tabs, not six.** Health score belongs *on* the overview, not beside it — a score with no context is a number, and separating them means every user makes two navigations to learn one thing. Filters belong in the issues tab, not alongside it. Export and settings are overlays because they are momentary tasks that shouldn't cost you your place.
+**Three tabs, not six.** Health score belongs _on_ the overview, not beside it — a score with no context is a number, and separating them means every user makes two navigations to learn one thing. Filters belong in the issues tab, not alongside it. Export and settings are overlays because they are momentary tasks that shouldn't cost you your place.
 
 **Tab selection persists** across scans and sessions. First run lands on Overview; after that, wherever you were. Someone deep in a triage pass should not be returned to a summary they've already read.
 
@@ -254,7 +254,7 @@ Users will challenge the number — the first time a designer sees 69 on work th
 
 **Default grouping is by rule.** `SETTINGS.md` §9 said category; that's wrong, and here's why.
 
-A rule is the unit of *action*. "Apply text styles to these 18 nodes" is one decision the user makes once and executes 18 times. A category is a unit of *reporting* — "typography" is not something you can do. Grouping by category produces a folder called Typography containing 62 unrelated rows, which is a directory listing rather than a work queue.
+A rule is the unit of _action_. "Apply text styles to these 18 nodes" is one decision the user makes once and executes 18 times. A category is a unit of _reporting_ — "typography" is not something you can do. Grouping by category produces a folder called Typography containing 62 unrelated rows, which is a directory listing rather than a work queue.
 
 Grouping by rule also solves the node-scoped noise problem. `DSA-TYP-001` produces 18 separate `Issue` objects by design, and rendering them as 18 sibling rows would swamp a genuinely more important single-row finding. Collapsed into one group with a count, they occupy the space their importance warrants.
 
@@ -300,19 +300,19 @@ Filters are **inline, not a separate screen**. A filter panel you navigate to is
 
 **Any active filter shows a persistent banner** with the visible-versus-total count and a one-click clear. Non-dismissible while filters are active. The number on screen must never be able to masquerade as the whole truth.
 
-| Filter | Values | Notes |
-|---|---|---|
-| Text | free text | Matches rule name, value, layer name, rule ID |
-| Category | 6 chips | Multi-select |
-| Severity | 4 | `view.minimumSeverity`; never affects score |
-| Page | detected pages | File scope only |
-| Fixable | toggle | Only auto-fixable issues |
-| Suppressed | show / hide / only | Default hide |
-| Confidence | toggle | Show heuristic findings — **warns that it changes the score** |
+| Filter     | Values             | Notes                                                         |
+| ---------- | ------------------ | ------------------------------------------------------------- |
+| Text       | free text          | Matches rule name, value, layer name, rule ID                 |
+| Category   | 6 chips            | Multi-select                                                  |
+| Severity   | 4                  | `view.minimumSeverity`; never affects score                   |
+| Page       | detected pages     | File scope only                                               |
+| Fixable    | toggle             | Only auto-fixable issues                                      |
+| Suppressed | show / hide / only | Default hide                                                  |
+| Confidence | toggle             | Show heuristic findings — **warns that it changes the score** |
 
 The confidence toggle is the one filter that is not a filter. It is a detection control per `SETTINGS.md` §1.1, it moves the score, and it is presented distinctly — separated by a divider, labelled `Affects score`, with a brief inline explanation on first use.
 
-**It is nonetheless instant.** Analysers always evaluate heuristic rules and tag each finding with its confidence; the toggle applies at scoring and display. Flipping it re-runs `score()` in under 10 ms and never re-traverses. The score animates to its new value rather than the report going stale — this is the one score-affecting control that does not require a rescan, precisely because nothing about *what was computed* changes.
+**It is nonetheless instant.** Analysers always evaluate heuristic rules and tag each finding with its confidence; the toggle applies at scoring and display. Flipping it re-runs `score()` in under 10 ms and never re-traverses. The score animates to its new value rather than the report going stale — this is the one score-affecting control that does not require a rescan, precisely because nothing about _what was computed_ changes.
 
 Text search is debounced 120ms and runs against the in-memory report. No re-scan, ever.
 
@@ -357,7 +357,7 @@ Slide-over from the right below 720px; pinned right column above it.
 
 **Evidence is shown, not described.** For colour, swatches; for typography, rendered specimens at actual size; for spacing, a small diagram of the box with offending sides marked; for contrast in v1.1, the pair rendered together with the measured ratio. `IssueEvidence` in `DATA_MODEL.md` §3.3 exists precisely so this panel can render richly per rule rather than falling back to text.
 
-**"Why this matters" is the rule's `rationale` field**, surfaced verbatim. It is the difference between a linter and a teacher, and for a commercial product aimed at teams levelling up their system, the education *is* part of what's being bought.
+**"Why this matters" is the rule's `rationale` field**, surfaced verbatim. It is the difference between a linter and a teacher, and for a commercial product aimed at teams levelling up their system, the education _is_ part of what's being bought.
 
 **Partial fix applicability is stated before the user commits.** Where `FixDescriptor.applicableTo` is narrower than `occurrences`, the button reads `Bind 28 of 31` with a note naming the exclusions — locked layers, non-overridable instance properties. Silently doing less than promised is how a fix feature loses trust permanently.
 
@@ -474,7 +474,7 @@ Full-panel overlay with a back affordance. Structured to match `SETTINGS.md`.
 
 Every score-affecting control carries an `Affects score` chip. Changing one marks the current report stale (§12.6) rather than silently recomputing — recomputation would require re-analysis, and pretending otherwise would show a number that doesn't match the list.
 
-Two exceptions, both instant and neither marking the report stale, because in both cases the findings were already computed and only their *interpretation* changes: `showHeuristicFindings` (§7) and rule severity overrides, which feed the multiplier table without altering detection. Everything else — scales, thresholds, exclusions, rule enable/disable — changes what gets computed and requires a rescan.
+Two exceptions, both instant and neither marking the report stale, because in both cases the findings were already computed and only their _interpretation_ changes: `showHeuristicFindings` (§7) and rule severity overrides, which feed the multiplier table without altering detection. Everything else — scales, thresholds, exclusions, rule enable/disable — changes what gets computed and requires a rescan.
 
 **Entitlements.** Locked-state presentation is specified in `MONETISATION.md` §5. Three rules govern it: show the value then the gate (a locked bulk fix reads `Fix all 56`, not `Upgrade to unlock`); never hide a finding, since detection is free without qualification; and one upgrade surface reachable from any lock, with no interstitials and nothing on the scan-complete screen.
 
@@ -543,25 +543,25 @@ The phase label (`Analysing typography`) is not decoration. On a long scan it is
 
 ### 12.3 Empty states
 
-| Situation | Treatment |
-|---|---|
-| **No issues at all** | `Nothing to fix.` · score `100 · A+` · `Nice work.` — no illustration, no exclamation marks. Under it, plainly: `31 rules ran across 1,240 nodes`, because a clean result is only credible if you can see what was actually checked. |
-| **No issues in the active filter** | `No issues match these filters` · visible-versus-total count · `Clear filters`. Never the celebratory empty state — the difference between "you're clean" and "you're not looking" must be unmistakable. |
-| **Empty selection scope** | `Nothing selected.` · `Select layers on the canvas, or scan the whole page instead.` |
-| **Empty page** | `This page has no layers.` |
-| **Everything suppressed** | `All 34 issues are suppressed.` · `Show suppressed` — never presented as clean. |
-| **FigJam / Slides file** | `Design System Auditor works on Figma design files.` Detected at launch, before any scan. |
+| Situation                          | Treatment                                                                                                                                                                                                                            |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **No issues at all**               | `Nothing to fix.` · score `100 · A+` · `Nice work.` — no illustration, no exclamation marks. Under it, plainly: `31 rules ran across 1,240 nodes`, because a clean result is only credible if you can see what was actually checked. |
+| **No issues in the active filter** | `No issues match these filters` · visible-versus-total count · `Clear filters`. Never the celebratory empty state — the difference between "you're clean" and "you're not looking" must be unmistakable.                             |
+| **Empty selection scope**          | `Nothing selected.` · `Select layers on the canvas, or scan the whole page instead.`                                                                                                                                                 |
+| **Empty page**                     | `This page has no layers.`                                                                                                                                                                                                           |
+| **Everything suppressed**          | `All 34 issues are suppressed.` · `Show suppressed` — never presented as clean.                                                                                                                                                      |
+| **FigJam / Slides file**           | `Design System Auditor works on Figma design files.` Detected at launch, before any scan.                                                                                                                                            |
 
 ### 12.4 Error states
 
-| Error | Behaviour |
-|---|---|
-| **View-only access** | Banner: `You have view access. Fixes and settings changes are unavailable.` Scanning and export still work — read-only audit is genuinely useful and blocking it would be gratuitous. |
-| **Node budget exceeded** | Partial results shown, prominent banner: `Stopped at 250,000 nodes. Results are incomplete.` · `Scan a single page instead` · `Raise the limit`. Never presented as a completed scan. |
-| **Timeout** | As above, wall-clock framing. |
-| **Page load failure** | Scan continues; failed pages named in the status bar and excluded from denominators, so the score stays honest about what it measured. |
-| **Fix failed** | Per-node reporting: `52 applied · 4 failed`, expandable with a reason each. Never a bare "something went wrong". |
-| **Settings corrupt** | Invalid keys reset individually, non-blocking notice lists what changed. A scan never fails because of settings. |
+| Error                    | Behaviour                                                                                                                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **View-only access**     | Banner: `You have view access. Fixes and settings changes are unavailable.` Scanning and export still work — read-only audit is genuinely useful and blocking it would be gratuitous.                                           |
+| **Node budget exceeded** | Partial results shown, prominent banner: `Stopped at 250,000 nodes. Results are incomplete.` · `Scan a single page instead` · `Raise the limit`. Never presented as a completed scan.                                           |
+| **Timeout**              | As above, wall-clock framing.                                                                                                                                                                                                   |
+| **Page load failure**    | Scan continues; failed pages named in the status bar and excluded from denominators, so the score stays honest about what it measured.                                                                                          |
+| **Fix failed**           | Per-node reporting: `52 applied · 4 failed`, expandable with a reason each. Never a bare "something went wrong".                                                                                                                |
+| **Settings corrupt**     | Invalid keys reset individually, non-blocking notice lists what changed. A scan never fails because of settings.                                                                                                                |
 | **Unexpected exception** | Error boundary retains the last good report. `Something went wrong. Your results are still here.` · `Copy diagnostics` · `Rescan`. Losing a completed scan to a rendering bug is unforgivable when the data is still in memory. |
 
 The connecting principle: **a partial result is always labelled as partial.** Per the review, under-reporting that looks like a clean bill of health is this product's worst possible failure.
@@ -590,15 +590,15 @@ The report stays fully interactive — stale data beats no data, and the user ma
 
 Light theme summary — not an inversion:
 
-| Token | Light |
-|---|---|
-| `bg/base` | `#FFFFFF` |
-| `bg/raised` | `#F7F8F9` |
-| `bg/hover` | `#F0F1F3` |
-| `border/subtle` | `#E5E7EA` |
-| `text/primary` | `#16181B` |
+| Token            | Light     |
+| ---------------- | --------- |
+| `bg/base`        | `#FFFFFF` |
+| `bg/raised`      | `#F7F8F9` |
+| `bg/hover`       | `#F0F1F3` |
+| `border/subtle`  | `#E5E7EA` |
+| `text/primary`   | `#16181B` |
 | `text/secondary` | `#5F666E` |
-| `accent` | `#3B6FD4` |
+| `accent`         | `#3B6FD4` |
 
 The accent darkens in light theme; `#5B8DEF` on white fails AA for text. Severity hues shift similarly — the dark-theme values are tuned for a dark surround and desaturate visibly on white.
 
@@ -628,20 +628,20 @@ This is the Raycast influence and it is load-bearing rather than decorative. In 
 
 ### 14.2 Bindings
 
-| Key | Action |
-|---|---|
-| `⌘K` | Command palette |
-| `⌘R` | Rescan |
-| `⌥F` / `/` | Focus filter |
-| `1` `2` `3` | Overview · Issues · Actions |
-| `j` / `k` or `↓` `↑` | Move through rows |
-| `←` `→` | Collapse / expand group |
-| `Enter` | Select node on canvas |
-| `[` `]` | Previous / next occurrence |
-| `F` | Apply fix |
-| `S` | Suppress |
-| `Esc` | Close panel, clear filter, close palette |
-| `⌘Z` | Undo last fix batch |
+| Key                  | Action                                   |
+| -------------------- | ---------------------------------------- |
+| `⌘K`                 | Command palette                          |
+| `⌘R`                 | Rescan                                   |
+| `⌥F` / `/`           | Focus filter                             |
+| `1` `2` `3`          | Overview · Issues · Actions              |
+| `j` / `k` or `↓` `↑` | Move through rows                        |
+| `←` `→`              | Collapse / expand group                  |
+| `Enter`              | Select node on canvas                    |
+| `[` `]`              | Previous / next occurrence               |
+| `F`                  | Apply fix                                |
+| `S`                  | Suppress                                 |
+| `Esc`                | Close panel, clear filter, close palette |
+| `⌘Z`                 | Undo last fix batch                      |
 
 Single-letter bindings are suppressed whenever a text input holds focus.
 
@@ -682,15 +682,15 @@ All interactive targets are at least 32×32 within the panel. We flag 44px touch
 
 ## 15. Motion
 
-| Interaction | Duration | Curve |
-|---|---|---|
-| Score count-up on completion | 600ms | `ease-out` |
-| Tab change | 0 | — |
-| Detail slide-over | 180ms | `cubic-bezier(0.2, 0, 0, 1)` |
-| Group expand | 140ms | `ease-out` |
-| Row hover | 80ms | `linear` |
-| Fix success | 240ms | `ease-out` |
-| Toast | 200ms | `ease-out` |
+| Interaction                  | Duration | Curve                        |
+| ---------------------------- | -------- | ---------------------------- |
+| Score count-up on completion | 600ms    | `ease-out`                   |
+| Tab change                   | 0        | —                            |
+| Detail slide-over            | 180ms    | `cubic-bezier(0.2, 0, 0, 1)` |
+| Group expand                 | 140ms    | `ease-out`                   |
+| Row hover                    | 80ms     | `linear`                     |
+| Fix success                  | 240ms    | `ease-out`                   |
+| Toast                        | 200ms    | `ease-out`                   |
 
 The score count-up is the one indulgence, and it earns its place: it marks the transition from waiting to reading, and it's what makes the number feel like a result rather than a value that was always sitting there.
 
@@ -700,11 +700,11 @@ Everything else is fast enough to feel instantaneous. Tab changes have no transi
 
 ## 16. Open items
 
-| Item | Milestone | Risk if unresolved |
-|---|---|---|
-| `⌘K` reaches the iframe | M1 | Command palette needs rebinding |
-| Blob download in Figma's iframe | M1 | Export needs a clipboard fallback |
-| Row height at real content lengths | M4 | Two-line wrapping breaks list density |
-| Virtualised list + roving tabindex | M4 | Keyboard navigation is the hardest part of M4 |
-| Score breakdown comprehension | M6 | Users may still not trust the number |
-| Bulk fix single-undo | M7 | Blocks the fix feature entirely |
+| Item                               | Milestone | Risk if unresolved                            |
+| ---------------------------------- | --------- | --------------------------------------------- |
+| `⌘K` reaches the iframe            | M1        | Command palette needs rebinding               |
+| Blob download in Figma's iframe    | M1        | Export needs a clipboard fallback             |
+| Row height at real content lengths | M4        | Two-line wrapping breaks list density         |
+| Virtualised list + roving tabindex | M4        | Keyboard navigation is the hardest part of M4 |
+| Score breakdown comprehension      | M6        | Users may still not trust the number          |
+| Bulk fix single-undo               | M7        | Blocks the fix feature entirely               |

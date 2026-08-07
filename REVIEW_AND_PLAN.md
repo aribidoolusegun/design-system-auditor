@@ -11,9 +11,9 @@
 
 The product vision is sound and the market is real. The documentation, however, is a set of feature wish-lists rather than a specification. Three things are missing that block implementation:
 
-1. **No data model.** Nothing anywhere defines what an *Issue* is. Every layer in the architecture passes issues around, but the shape is undefined. This is the single most important missing artefact.
+1. **No data model.** Nothing anywhere defines what an _Issue_ is. Every layer in the architecture passes issues around, but the shape is undefined. This is the single most important missing artefact.
 2. **No runtime model.** ARCHITECTURE.md describes a single vertical stack. Figma plugins are two isolated processes with a message boundary between them. The current diagram cannot be built as drawn.
-3. **No definition of "correct".** Every scanner is specified as "detect X" without saying what X *is* — what counts as a duplicate colour, what "inconsistent" means, what the ignore heuristics are. These are the hard parts and they're all deferred.
+3. **No definition of "correct".** Every scanner is specified as "detect X" without saying what X _is_ — what counts as a duplicate colour, what "inconsistent" means, what the ignore heuristics are. These are the hard parts and they're all deferred.
 
 The architecture is **directionally right but needs one structural change** (see §4). I'd recommend approving a revised architecture before writing anything.
 
@@ -23,13 +23,13 @@ The architecture is **directionally right but needs one structural change** (see
 
 ### 1.1 MVP scope conflicts across four documents
 
-| Feature | PROJECT.md | TODO.md | SPEC.md | Project instructions |
-|---|---|---|---|---|
-| Health Score | MVP | Phase 3 | Specified | Core |
-| Detached Components | MVP | **absent entirely** | Specified | Core |
-| Variables | Future | Phase 3 | Fully specified | Core |
-| WCAG / Accessibility | Future | Phase 3 | Fully specified | Core |
-| Export (PDF/CSV) | Future | Phase 4 | — | — |
+| Feature              | PROJECT.md | TODO.md             | SPEC.md         | Project instructions |
+| -------------------- | ---------- | ------------------- | --------------- | -------------------- |
+| Health Score         | MVP        | Phase 3             | Specified       | Core                 |
+| Detached Components  | MVP        | **absent entirely** | Specified       | Core                 |
+| Variables            | Future     | Phase 3             | Fully specified | Core                 |
+| WCAG / Accessibility | Future     | Phase 3             | Fully specified | Core                 |
+| Export (PDF/CSV)     | Future     | Phase 4             | —               | —                    |
 
 Four documents give four different answers on what ships first. TODO.md Phase 2 lists four scanners; PROJECT.md MVP lists six features. The Component Scanner — which SPEC.md specifies in detail and PROJECT.md calls MVP — appears nowhere in the roadmap.
 
@@ -41,7 +41,7 @@ ARCHITECTURE.md lists Export Engine as a **core service**, alongside the Scanner
 
 ### 1.3 "High Performance" vs. "Each scanner is independent"
 
-ARCHITECTURE.md claims both. As written — Scanner Engine runs every scanner, each scanner independent — the natural implementation gives you **seven full traversals of the node tree**. On a 60,000-node file that's the difference between a two-second scan and a frozen editor. The two principles are in direct conflict unless independence is achieved at the *analysis* level rather than the *traversal* level. This is the structural change I'm recommending.
+ARCHITECTURE.md claims both. As written — Scanner Engine runs every scanner, each scanner independent — the natural implementation gives you **seven full traversals of the node tree**. On a 60,000-node file that's the difference between a two-second scan and a frozen editor. The two principles are in direct conflict unless independence is achieved at the _analysis_ level rather than the _traversal_ level. This is the structural change I'm recommending.
 
 ### 1.4 Configurability is inconsistent
 
@@ -67,7 +67,7 @@ SPEC.md asks the Colour Scanner to detect unused colour styles. This is only dec
 
 **No scan scope.** Whole file, current page, or selection? Users will demand selection-scoped scans immediately, and the docs assume file-wide only. Whole-file scanning requires `figma.loadAllPagesAsync()`, which Figma explicitly warns "will result in a significant delay the first time a user opens a file". Scope must be a user choice, and page-scoped should be the default.
 
-**No remediation.** The entire plugin as documented is read-only: it tells you what's wrong and leaves. The commercial value — and the thing users will pay for — is *fixing* it: bind this hardcoded colour to that variable, apply this text style, wrap this in Auto Layout. This is a significant product gap, not a nice-to-have.
+**No remediation.** The entire plugin as documented is read-only: it tells you what's wrong and leaves. The commercial value — and the thing users will pay for — is _fixing_ it: bind this hardcoded colour to that variable, apply this text style, wrap this in Auto Layout. This is a significant product gap, not a nice-to-have.
 
 **No suppression/ignore state.** Real audits produce accepted exceptions. Without persistent per-file suppression (`figma.clientStorage` or `setPluginData`), the same 400 false positives reappear on every run and users abandon the tool.
 
@@ -89,7 +89,7 @@ SPEC.md asks the Colour Scanner to detect unused colour styles. This is only dec
 
 **Export mechanics.** Plugins can't write to the filesystem. Export has to be a blob download triggered from within the sandboxed iframe. This generally works but is worth a short spike before committing to it in a milestone.
 
-**Contrast checking is much harder than SPEC.md implies.** "Text contrast" requires resolving the *effective* background behind text — which means overlapping siblings, parent fills, opacity, blend modes, gradients and images. A naive parent-fill lookup will produce confidently wrong accessibility advice, which is worse than none. Also note that "touch target size" is a mobile-context concept; applying it to a desktop design produces noise.
+**Contrast checking is much harder than SPEC.md implies.** "Text contrast" requires resolving the _effective_ background behind text — which means overlapping siblings, parent fills, opacity, blend modes, gradients and images. A naive parent-fill lookup will produce confidently wrong accessibility advice, which is worse than none. Also note that "touch target size" is a mobile-context concept; applying it to a desktop design produces noise.
 
 ### 2.3 Commercial gaps
 
@@ -187,39 +187,48 @@ Resolving §1.1, my recommendation:
 
 Each milestone has an exit criterion. Nothing proceeds without approval, per the workflow in the project instructions.
 
-### M0 — Decisions & specification *(no code)*
+### M0 — Decisions & specification _(no code)_
+
 Resolve the scope conflict. Define the Issue model, severity scale, rule registry format, health score formula, and scan scopes. Update SPEC.md, PROJECT.md and TODO.md so all documents agree.
 **Exit:** one consistent set of docs; score formula written down.
 
 ### M1 — Foundation
+
 Vite dual-target build (sandbox + inlined single-file UI), manifest with `documentAccess: "dynamic-page"`, TypeScript strict, ESLint, Prettier, Vitest, typed `bridge/` message contract, `types/` module. Hello-world round trip across the boundary.
 **Exit:** plugin loads in Figma, UI sends a message, sandbox replies, tests run in CI.
 
 ### M2 — Traversal engine
+
 Chunked, yielding traversal with cancellation and progress events. Scope selection (selection / page / file). `FileSnapshot` model. Benchmark against a synthetic 50k-node file.
 **Exit:** full scan of a large file without freezing the editor, with a live progress bar and a working cancel.
 
 ### M3 — First analyser: Colour
+
 Rule registry, LAB/CIEDE2000 similarity, configurable threshold, hardcoded-vs-variable detection. Full unit coverage against fixture snapshots.
 **Exit:** colour issues rendering in a raw list; analyser tests pass with zero Figma mocking.
 
 ### M4 — UI shell
+
 Dark-first dashboard, virtualised issue list, filters, grouping, select-node-in-canvas, empty/loading/error states. Design token layer in Tailwind.
 **Exit:** the colour scanner is genuinely usable end-to-end.
 
 ### M5 — Remaining v1 analysers
+
 Typography, Spacing, Auto Layout, Component, Variables. Each behind its own rule set, each independently togglable.
 **Exit:** all six analysers passing tests and rendering; false-positive review on three real files.
 
 ### M6 — Score, settings & suppressions
+
 Health score engine, grade bands, category breakdown, prioritised recommendations. Settings persistence, per-file suppressions, ignore lists.
 **Exit:** score defensible on real files; suppressions survive a reload.
 
 ### M7 — Remediation & export
+
 Narrow auto-fix (bind variable, apply text style) with undo safety. CSV export via UI blob download.
 **Exit:** a fix applies correctly and is undoable with a single Cmd-Z.
 
 ### M8 — Commercialisation & launch
+
 `figma.payments` integration with trial, free/paid gating, error handling, privacy policy, Community listing assets, review submission.
 **Exit:** published.
 
@@ -229,12 +238,12 @@ Narrow auto-fix (bind variable, apply text style) with undo safety. CSV export v
 
 ## 7. Decisions — locked 7 August 2026
 
-| # | Decision | Outcome | Consequence |
-|---|---|---|---|
-| 1 | **Scope** | Variables in v1; Accessibility in v1.1 | v1 ships six analysers + health score. A11y gated behind an effective-background spike. |
-| 2 | **Monetisation** | Figma native `figma.payments` | No backend, no auth, no privacy policy for launch. Trial via `getUserFirstRanSecondsAgo`, checkout via `initiateCheckoutAsync`. Payment gating lands in M1's manifest work, enforced in M8. |
-| 3 | **Remediation** | In v1, narrow scope | Bind-to-variable and apply-text-style only, with single-undo safety. M7. |
-| 4 | **Spacing grid** | Configurable scale | Settings model becomes a first-class M1 concern, not an M6 afterthought. Supports 4pt, 8pt and non-linear ramps. |
+| #   | Decision         | Outcome                                | Consequence                                                                                                                                                                                 |
+| --- | ---------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **Scope**        | Variables in v1; Accessibility in v1.1 | v1 ships six analysers + health score. A11y gated behind an effective-background spike.                                                                                                     |
+| 2   | **Monetisation** | Figma native `figma.payments`          | No backend, no auth, no privacy policy for launch. Trial via `getUserFirstRanSecondsAgo`, checkout via `initiateCheckoutAsync`. Payment gating lands in M1's manifest work, enforced in M8. |
+| 3   | **Remediation**  | In v1, narrow scope                    | Bind-to-variable and apply-text-style only, with single-undo safety. M7.                                                                                                                    |
+| 4   | **Spacing grid** | Configurable scale                     | Settings model becomes a first-class M1 concern, not an M6 afterthought. Supports 4pt, 8pt and non-linear ramps.                                                                            |
 
 **Note on decision 2:** the architecture in §4 keeps `analysis/` free of any Figma dependency regardless. That costs nothing now and preserves the SaaS path — a CI checker or web dashboard would reuse the entire rules engine and only need a new collector. Native payments is the launch mechanism, not a permanent ceiling.
 

@@ -11,16 +11,16 @@
 
 ## 1. What depends on this document
 
-| Consumer | Needs |
-|---|---|
-| `DSA-COL-001` Duplicate raw colour | Canonical normalisation (§2) |
-| `DSA-COL-002` Near-duplicate colour | Conversion (§4), metric (§5), threshold (§6), clustering (§7) |
-| `DSA-COL-004` Raw colour matches a style | Exact matching (§8.2) |
-| `DSA-VAR-001` Hardcoded colour, variable exists | Exact matching against variables (§8.3) |
-| `DSA-VAR-002` Hardcoded colour, no match | Nearest-variable search (§8.4) |
-| `DATA_MODEL.md` §2 | `canonicalValue` for value-scoped fingerprints (§2.4) |
-| `DATA_MODEL.md` §2.1 | Pairwise member keys for cluster suppression (§7.4) |
-| `IGNORE_HEURISTICS.md` §3 | Colour identity for `subtreeDistinctFills` (§2.4) |
+| Consumer                                        | Needs                                                         |
+| ----------------------------------------------- | ------------------------------------------------------------- |
+| `DSA-COL-001` Duplicate raw colour              | Canonical normalisation (§2)                                  |
+| `DSA-COL-002` Near-duplicate colour             | Conversion (§4), metric (§5), threshold (§6), clustering (§7) |
+| `DSA-COL-004` Raw colour matches a style        | Exact matching (§8.2)                                         |
+| `DSA-VAR-001` Hardcoded colour, variable exists | Exact matching against variables (§8.3)                       |
+| `DSA-VAR-002` Hardcoded colour, no match        | Nearest-variable search (§8.4)                                |
+| `DATA_MODEL.md` §2                              | `canonicalValue` for value-scoped fingerprints (§2.4)         |
+| `DATA_MODEL.md` §2.1                            | Pairwise member keys for cluster suppression (§7.4)           |
+| `IGNORE_HEURISTICS.md` §3                       | Colour identity for `subtreeDistinctFills` (§2.4)             |
 
 **`utils/colour` is the sole owner.** No other module reimplements normalisation, and no other document restates it. Three descriptions of "normalised RGBA" is three chances to disagree about alpha.
 
@@ -36,10 +36,10 @@ Comparing raw floats would therefore split one design decision into several dist
 
 ### 2.2 Quantisation
 
-| Component | Quantised to | Why |
-|---|---|---|
+| Component     | Quantised to                      | Why                                                                                                                |
+| ------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `r`, `g`, `b` | 8 bits per channel, round half up | The precision Figma's own UI exposes. A designer works in hex; anything finer is noise they cannot see or control. |
-| `opacity` | 2 decimal places (1%) | Figma's UI shows paint opacity as an integer percentage. |
+| `opacity`     | 2 decimal places (1%)             | Figma's UI shows paint opacity as an integer percentage.                                                           |
 
 Quantisation happens **once**, at collection time in `main/`, before anything enters the snapshot. Analysers never see raw floats.
 
@@ -78,12 +78,12 @@ This string is:
 
 ### 2.5 Excluded paints
 
-| Excluded | Reason |
-|---|---|
-| `visible: false` paints | Not rendering |
-| `opacity < ignoreAlphaBelow` (default 0.05) | Effectively invisible; the underlying value is arbitrary |
-| Gradient, image, video paints | Per `SPEC.md`. Gradient *stops* are a v1.1 candidate — see §12 |
-| Paints on nodes excluded by the pipeline | `ARCHITECTURE.md` §5 |
+| Excluded                                    | Reason                                                         |
+| ------------------------------------------- | -------------------------------------------------------------- |
+| `visible: false` paints                     | Not rendering                                                  |
+| `opacity < ignoreAlphaBelow` (default 0.05) | Effectively invisible; the underlying value is arbitrary       |
+| Gradient, image, video paints               | Per `SPEC.md`. Gradient _stops_ are a v1.1 candidate — see §12 |
+| Paints on nodes excluded by the pipeline    | `ARCHITECTURE.md` §5                                           |
 
 ---
 
@@ -109,7 +109,7 @@ Same-alpha bucketing is less clever and always correct.
 
 ### 3.3 Fully transparent nodes
 
-`ignoreAlphaBelow` (default 0.05) removes paints too faint to render meaningfully. This is distinct from — and complementary to — the fully-transparent *node* exclusion in `IGNORE_HEURISTICS.md` §9.2, which removes the node entirely. A node at full opacity carrying a 2%-opacity fill is scanned; the fill is not.
+`ignoreAlphaBelow` (default 0.05) removes paints too faint to render meaningfully. This is distinct from — and complementary to — the fully-transparent _node_ exclusion in `IGNORE_HEURISTICS.md` §9.2, which removes the node entirely. A node at full opacity carrying a 2%-opacity fill is scanned; the fill is not.
 
 ---
 
@@ -170,13 +170,13 @@ b* = 200·(f(Y/Yn) − f(Z/Zn))
 
 ### 4.4 Reference values
 
-| Colour | L\* | a\* | b\* |
-|---|---:|---:|---:|
-| `#FFFFFF` | 100.000 | 0.000 | 0.000 |
-| `#1A1A1A` | 9.263 | 0.000 | 0.000 |
-| `#E5484D` | 53.850 | 60.597 | 32.227 |
-| `#0A7AFF` | 53.168 | 22.768 | −73.422 |
-| `#30A46C` | 60.123 | −45.306 | 20.011 |
+| Colour    |     L\* |     a\* |     b\* |
+| --------- | ------: | ------: | ------: |
+| `#FFFFFF` | 100.000 |   0.000 |   0.000 |
+| `#1A1A1A` |   9.263 |   0.000 |   0.000 |
+| `#E5484D` |  53.850 |  60.597 |  32.227 |
+| `#0A7AFF` |  53.168 |  22.768 | −73.422 |
+| `#30A46C` |  60.123 | −45.306 |  20.011 |
 
 These are the M3 unit-test fixtures.
 
@@ -192,10 +192,10 @@ RGB distance is not a measure of perceived difference. It is a measure of numeri
 
 Two pairs, each separated by exactly **15 units in one RGB channel**:
 
-| Pair | RGB distance | ΔE₀₀ | Perceptually |
-|---|---:|---:|---|
-| `#00FF00` → `#00F000` (green) | 15 | **3.166** | Clearly different |
-| `#0000FF` → `#0000F0` (blue) | 15 | **1.911** | Near-identical |
+| Pair                          | RGB distance |      ΔE₀₀ | Perceptually      |
+| ----------------------------- | -----------: | --------: | ----------------- |
+| `#00FF00` → `#00F000` (green) |           15 | **3.166** | Clearly different |
+| `#0000FF` → `#0000F0` (blue)  |           15 | **1.911** | Near-identical    |
 
 Identical numeric distance, **1.66× difference in perceived change.** Human vision is far more sensitive to green than to blue, and RGB encodes none of that. At a threshold of 2.0 the correct answer is to cluster the blues and not the greens — a decision RGB distance is structurally incapable of making.
 
@@ -207,12 +207,12 @@ CIE76 is plain Euclidean distance in L\*a\*b\*. It is a large improvement on RGB
 
 L\*a\*b\* uniformity degrades badly at high chroma and in the blue region around hue angle 275°. CIE76 systematically **overstates** difference there, and the effect is large:
 
-| Pair | CIE76 | ΔE₀₀ | Ratio |
-|---|---:|---:|---:|
-| `#808080` → `#888888` | 3.118 | 2.947 | 1.06 |
-| `#1A1A1A` → `#1B1B1B` | 0.504 | 0.314 | 1.60 |
+| Pair                  | CIE76 |      ΔE₀₀ |    Ratio |
+| --------------------- | ----: | --------: | -------: |
+| `#808080` → `#888888` | 3.118 |     2.947 |     1.06 |
+| `#1A1A1A` → `#1B1B1B` | 0.504 |     0.314 |     1.60 |
 | `#0000FF` → `#0000F0` | 6.382 | **1.911** | **3.34** |
-| `#0A7AFF` → `#0B7BFE` | 1.342 | 0.393 | 3.41 |
+| `#0A7AFF` → `#0B7BFE` | 1.342 |     0.393 |     3.41 |
 
 Across 60,000 randomly sampled near-pairs the ratio reaches **7.0**, concentrated exactly where you would expect — saturated blues.
 
@@ -230,13 +230,13 @@ OKLab is more uniform than L\*a\*b\* and much cheaper than CIEDE2000, and it is 
 
 ### 6.1 The scale
 
-| ΔE₀₀ | Perception |
-|---|---|
-| < 1.0 | Not perceptible to the human eye |
+| ΔE₀₀      | Perception                                        |
+| --------- | ------------------------------------------------- |
+| < 1.0     | Not perceptible to the human eye                  |
 | 1.0 – 2.0 | Perceptible only on close side-by-side comparison |
-| 2.0 – 10 | Perceptible at a glance |
-| 11 – 49 | More similar than opposite |
-| 100 | Exact opposites |
+| 2.0 – 10  | Perceptible at a glance                           |
+| 11 – 49   | More similar than opposite                        |
+| 100       | Exact opposites                                   |
 
 Widely cited industry guidance rather than a single authoritative result; treated here as calibration, not physics.
 
@@ -250,13 +250,13 @@ Two colours cluster when `ΔE₀₀ ≤ T`.
 
 ### 6.3 Derived thresholds
 
-| Name | Value | Used by |
-|---|---|---|
-| `T` | `similarityThreshold` | `DSA-COL-002` clustering |
-| `T_diameter` | `3 × T` | Cluster diameter cap (§7.3) |
-| `T_nearest` | `max(2 × T, 5.0)` | `DSA-VAR-002` nearest-variable suggestion (§8.4) |
-| `T_grid` | `8 × T` | Spatial index edge length (§9.3) |
-| `T_lightness` | `1.75 × T` | L\* pruning bound (§9.2) |
+| Name          | Value                 | Used by                                          |
+| ------------- | --------------------- | ------------------------------------------------ |
+| `T`           | `similarityThreshold` | `DSA-COL-002` clustering                         |
+| `T_diameter`  | `3 × T`               | Cluster diameter cap (§7.3)                      |
+| `T_nearest`   | `max(2 × T, 5.0)`     | `DSA-VAR-002` nearest-variable suggestion (§8.4) |
+| `T_grid`      | `8 × T`               | Spatial index edge length (§9.3)                 |
+| `T_lightness` | `1.75 × T`            | L\* pruning bound (§9.2)                         |
 
 Only `T` is user-facing. The rest are derived, so a user adjusting one number cannot put the system into an inconsistent state.
 
@@ -288,23 +288,23 @@ Choosing the most-used member as representative means the recommendation aligns 
 
 ### 7.3 The chaining problem — and the guard
 
-Union-find is single-link clustering, which **chains**: if A~B and B~C, then A, B and C form one cluster even when A and C are plainly different.
+Union-find is single-link clustering, which **chains**: if A~~B and B~~C, then A, B and C form one cluster even when A and C are plainly different.
 
 This is not hypothetical. A perfectly reasonable six-step grey ramp:
 
-| Step | ΔE₀₀ to next |
-|---|---:|
-| `#F5F5F5` → `#EDEDED` | 1.666 |
-| `#EDEDED` → `#E5E5E5` | 1.720 |
-| `#E5E5E5` → `#DDDDDD` | 1.778 |
-| `#DDDDDD` → `#D5D5D5` | 1.840 |
-| `#D5D5D5` → `#CDCDCD` | 1.906 |
+| Step                  | ΔE₀₀ to next |
+| --------------------- | -----------: |
+| `#F5F5F5` → `#EDEDED` |        1.666 |
+| `#EDEDED` → `#E5E5E5` |        1.720 |
+| `#E5E5E5` → `#DDDDDD` |        1.778 |
+| `#DDDDDD` → `#D5D5D5` |        1.840 |
+| `#D5D5D5` → `#CDCDCD` |        1.906 |
 
 Every adjacent step is below the default threshold of 2.0, so naive single-link merges all six into one cluster — **with an end-to-end diameter of ΔE₀₀ 8.898.** Reporting "these six greys are visually indistinguishable, consolidate on one" would be obviously, embarrassingly wrong, and it would happen on the first scan of any file with a well-built neutral ramp.
 
 **Guard: no cluster may exceed `T_diameter = 3 × T`.** Clusters over the cap are split by repeatedly removing the member contributing the largest pairwise distance until every remaining pair is within the cap. Deterministic, and cheap because clusters are small.
 
-**The honest reading of this case.** With `T = 2.0`, adjacent ramp steps genuinely *are* below the configured threshold, so reporting the adjacent pairs is correct behaviour — the ramp is tighter than the team's own stated tolerance. The guard prevents the catastrophic output, not the finding. A team with a deliberately tight ramp should lower `T` below their step size; the settings UI surfaces this when a cluster is detected inside a monotonic ramp.
+**The honest reading of this case.** With `T = 2.0`, adjacent ramp steps genuinely _are_ below the configured threshold, so reporting the adjacent pairs is correct behaviour — the ramp is tighter than the team's own stated tolerance. The guard prevents the catastrophic output, not the finding. A team with a deliberately tight ramp should lower `T` below their step size; the settings UI surfaces this when a cluster is detected inside a monotonic ramp.
 
 ### 7.4 Suppression keys
 
@@ -316,7 +316,7 @@ Per `DATA_MODEL.md` §2.1, cluster findings carry **no cluster-level fingerprint
 
 A three-member cluster produces three records. Ordering the pair lexicographically makes the key symmetric, so the same pair produces one key regardless of which member was encountered first.
 
-This is what makes suppressions survive a threshold change. Raise `T` from 2.0 to 2.5 and the cluster may merge with another; the pairwise statements — *"`#1A1A1A` and `#1B1B1B` are intentionally distinct"* — remain true and keep matching.
+This is what makes suppressions survive a threshold change. Raise `T` from 2.0 to 2.5 and the cluster may merge with another; the pairwise statements — _"`#1A1A1A` and `#1B1B1B` are intentionally distinct"_ — remain true and keep matching.
 
 ---
 
@@ -338,9 +338,9 @@ Style paint is normalised identically (§2), including opacity and blend mode.
 
 Variables carry **a value per mode**, which is the complication.
 
-**A colour matches a variable if it equals that variable's resolved value in any mode of its collection.** Consider `colour/bg` = white in Light, `#111111` in Dark. A white layer *should* bind to it — that is the whole purpose of the variable. Restricting to the default mode would miss the majority of real bindings in any themed file.
+**A colour matches a variable if it equals that variable's resolved value in any mode of its collection.** Consider `colour/bg` = white in Light, `#111111` in Dark. A white layer _should_ bind to it — that is the whole purpose of the variable. Restricting to the default mode would miss the majority of real bindings in any themed file.
 
-The recommendation names the matching mode: *"Bind to `colour/bg` — matches its Light value."*
+The recommendation names the matching mode: _"Bind to `colour/bg` — matches its Light value."_
 
 **Alias resolution.** Variables may alias other variables. Resolve to the concrete value for comparison, but **prefer recommending the alias** when both an alias and its target match. Design systems want layers bound to `colour/danger`, not to `red/500`; binding to the primitive defeats the semantic layer the team built.
 
@@ -360,9 +360,9 @@ Where more than one variable matches after ranking, the issue reports the winner
 
 When no exact match exists, search for the nearest `COLOR` variable by ΔE₀₀ and report it when within `T_nearest = max(2 × T, 5.0)` — 5.0 at default settings.
 
-The threshold is deliberately looser than clustering because the claim is weaker. `DSA-COL-002` asserts *"these are indistinguishable"*; `DSA-VAR-002` only offers *"this looks close to an existing token — did you mean it?"* Beyond about ΔE 5 the suggestion stops being helpful and starts being noise, which is why the floor is absolute rather than proportional.
+The threshold is deliberately looser than clustering because the claim is weaker. `DSA-COL-002` asserts _"these are indistinguishable"_; `DSA-VAR-002` only offers _"this looks close to an existing token — did you mean it?"_ Beyond about ΔE 5 the suggestion stops being helpful and starts being noise, which is why the floor is absolute rather than proportional.
 
-The recommendation states the measured distance so the user can judge: *"No variable matches `#E5484D`. Closest is `colour/danger` (`#E5484E`, ΔE 0.3) — consider binding, or create a new token."*
+The recommendation states the measured distance so the user can judge: _"No variable matches `#E5484D`. Closest is `colour/danger` (`#E5484E`, ΔE 0.3) — consider binding, or create a new token."_
 
 Nearest-variable search runs over the variable set only, which is orders of magnitude smaller than the colour set, so no spatial index is needed.
 
@@ -408,14 +408,14 @@ For a Euclidean pre-filter at radius `k·T` to be sound, every pair with `ΔE₀
 
 ### 9.4 Total cost
 
-| Stage | Cost |
-|---|---|
-| Collect distinct colours | O(n) hash inserts during traversal |
-| Convert to L\*a\*b\* | O(k), k ≈ 2,000–5,000 |
-| Sort by L\* | O(k log k) |
-| L\* window + (a\*, b\*) grid | O(k + candidate pairs) |
-| Exact ΔE₀₀ | O(candidate pairs), bounded by local palette density |
-| Union-find + diameter cap | O(pairs · α) + small per-cluster work |
+| Stage                        | Cost                                                 |
+| ---------------------------- | ---------------------------------------------------- |
+| Collect distinct colours     | O(n) hash inserts during traversal                   |
+| Convert to L\*a\*b\*         | O(k), k ≈ 2,000–5,000                                |
+| Sort by L\*                  | O(k log k)                                           |
+| L\* window + (a\*, b\*) grid | O(k + candidate pairs)                               |
+| Exact ΔE₀₀                   | O(candidate pairs), bounded by local palette density |
+| Union-find + diameter cap    | O(pairs · α) + small per-cluster work                |
 
 Naive all-pairs on 3,000 distinct colours is 4.5 million CIEDE2000 evaluations. Indexed, a realistic palette yields low tens of thousands of candidate pairs — a reduction of two orders of magnitude, with no false negatives.
 
@@ -513,25 +513,25 @@ Union-find chains all six members (every adjacent step < 2.0). Diameter `#F5F5F5
 
 Every reference to this document from elsewhere in the specification.
 
-| Source | Requirement | Satisfied by |
-|---|---|---|
-| `RULES.md` `DSA-COL-001` | "normalised RGBA" | §2.2, §2.4 |
-| `RULES.md` `DSA-COL-002` | CIEDE2000 in L\*a\*b\* using `similarityThreshold` | §4, §5, §6.2 |
-| `RULES.md` `DSA-COL-002` | Clusters of ≥ 2 distinct values | §7.1 |
-| `RULES.md` `DSA-COL-002` | Representative value + per-value occurrence counts | §7.2 |
-| `RULES.md` `DSA-COL-003` | Style value identity | §8.2 |
-| `RULES.md` `DSA-COL-004` | "normalised value exactly equals a local paint style" | §8.1, §8.2 |
-| `RULES.md` `DSA-VAR-001` | "normalised value exactly equals a `COLOR` variable" | §8.1, §8.3 |
-| `RULES.md` `DSA-VAR-002` | "nearest existing variable by ΔE within a widened threshold" | §6.3, §8.4 |
-| `SETTINGS.md` §3.1 | Justification for CIEDE2000 over RGB distance | §5.1, §5.2 |
-| `SETTINGS.md` §3.1 | Default 2.0, range 0.5–10, meaning of each band | §6.1, §6.2 |
-| `SETTINGS.md` §3.1 | `ignoreAlphaBelow` semantics | §2.5, §3.3 |
-| `SETTINGS.md` §4.4 | Remote variables as valid match targets | §8.3 |
-| `ARCHITECTURE.md` §6.3 | LAB grid bucketing, Euclidean pre-filter | §9.2, §9.3 — **edge length corrected to 8·T** |
-| `DATA_MODEL.md` §2 | `canonicalValue`, single owner in `utils/colour` | §1, §2.4 |
-| `DATA_MODEL.md` §2.1 | Pairwise member keys for cluster suppression | §7.4 |
-| `HEALTH_SCORE.md` §11.8 | Deterministic output | §4.3, §7.2, §8.3 |
-| `IGNORE_HEURISTICS.md` §3 | Colour identity for `subtreeDistinctFills` | §2.4 |
+| Source                    | Requirement                                                  | Satisfied by                                  |
+| ------------------------- | ------------------------------------------------------------ | --------------------------------------------- |
+| `RULES.md` `DSA-COL-001`  | "normalised RGBA"                                            | §2.2, §2.4                                    |
+| `RULES.md` `DSA-COL-002`  | CIEDE2000 in L\*a\*b\* using `similarityThreshold`           | §4, §5, §6.2                                  |
+| `RULES.md` `DSA-COL-002`  | Clusters of ≥ 2 distinct values                              | §7.1                                          |
+| `RULES.md` `DSA-COL-002`  | Representative value + per-value occurrence counts           | §7.2                                          |
+| `RULES.md` `DSA-COL-003`  | Style value identity                                         | §8.2                                          |
+| `RULES.md` `DSA-COL-004`  | "normalised value exactly equals a local paint style"        | §8.1, §8.2                                    |
+| `RULES.md` `DSA-VAR-001`  | "normalised value exactly equals a `COLOR` variable"         | §8.1, §8.3                                    |
+| `RULES.md` `DSA-VAR-002`  | "nearest existing variable by ΔE within a widened threshold" | §6.3, §8.4                                    |
+| `SETTINGS.md` §3.1        | Justification for CIEDE2000 over RGB distance                | §5.1, §5.2                                    |
+| `SETTINGS.md` §3.1        | Default 2.0, range 0.5–10, meaning of each band              | §6.1, §6.2                                    |
+| `SETTINGS.md` §3.1        | `ignoreAlphaBelow` semantics                                 | §2.5, §3.3                                    |
+| `SETTINGS.md` §4.4        | Remote variables as valid match targets                      | §8.3                                          |
+| `ARCHITECTURE.md` §6.3    | LAB grid bucketing, Euclidean pre-filter                     | §9.2, §9.3 — **edge length corrected to 8·T** |
+| `DATA_MODEL.md` §2        | `canonicalValue`, single owner in `utils/colour`             | §1, §2.4                                      |
+| `DATA_MODEL.md` §2.1      | Pairwise member keys for cluster suppression                 | §7.4                                          |
+| `HEALTH_SCORE.md` §11.8   | Deterministic output                                         | §4.3, §7.2, §8.3                              |
+| `IGNORE_HEURISTICS.md` §3 | Colour identity for `subtreeDistinctFills`                   | §2.4                                          |
 
 ---
 
@@ -539,21 +539,21 @@ Every reference to this document from elsewhere in the specification.
 
 ### Deferred
 
-| Item | Target | Note |
-|---|---|---|
-| Gradient stop analysis | v1.1 | Stops are tokenisable colours; excluded from v1 per `SPEC.md` |
-| OKLab evaluation | v1.2 | Cheaper and more uniform; blocked on the familiarity of the CIE ΔE scale — §5.3 |
-| Perceptual sorting of the palette view | v1.2 | L\*a\*b\* ordering for the UI colour list |
-| CIECAM02 / viewing-condition modelling | Not planned | Requires ambient assumptions we cannot make |
+| Item                                   | Target      | Note                                                                            |
+| -------------------------------------- | ----------- | ------------------------------------------------------------------------------- |
+| Gradient stop analysis                 | v1.1        | Stops are tokenisable colours; excluded from v1 per `SPEC.md`                   |
+| OKLab evaluation                       | v1.2        | Cheaper and more uniform; blocked on the familiarity of the CIE ΔE scale — §5.3 |
+| Perceptual sorting of the palette view | v1.2        | L\*a\*b\* ordering for the UI colour list                                       |
+| CIECAM02 / viewing-condition modelling | Not planned | Requires ambient assumptions we cannot make                                     |
 
 ### Rejected
 
-| Approach | Why not |
-|---|---|
-| RGB Euclidean distance | Not perceptual; 1.66× error between green and blue at equal numeric distance — §5.1 |
-| CIE76 | Up to 7× overstatement in saturated blues; silently misses real duplicates — §5.2 |
-| HSL / HSV distance | Worse than RGB; hue is angular and lightness is not perceptual |
-| Compositing translucent colours over an assumed backdrop | The backdrop is unknowable and varies per node — §3.2 |
-| Comparing raw Figma floats without quantisation | Representation noise splits one design decision into several colours — §2.1 |
-| Complete-link clustering | O(k²) within clusters and merges nothing on real ramps; single-link plus a diameter cap achieves the same outcome cheaply — §7.3 |
-| Grid pre-filter at radius `T` | Unsound — discards true near-duplicates in the blue region — §9.3 |
+| Approach                                                 | Why not                                                                                                                          |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| RGB Euclidean distance                                   | Not perceptual; 1.66× error between green and blue at equal numeric distance — §5.1                                              |
+| CIE76                                                    | Up to 7× overstatement in saturated blues; silently misses real duplicates — §5.2                                                |
+| HSL / HSV distance                                       | Worse than RGB; hue is angular and lightness is not perceptual                                                                   |
+| Compositing translucent colours over an assumed backdrop | The backdrop is unknowable and varies per node — §3.2                                                                            |
+| Comparing raw Figma floats without quantisation          | Representation noise splits one design decision into several colours — §2.1                                                      |
+| Complete-link clustering                                 | O(k²) within clusters and merges nothing on real ramps; single-link plus a diameter cap achieves the same outcome cheaply — §7.3 |
+| Grid pre-filter at radius `T`                            | Unsound — discards true near-duplicates in the blue region — §9.3                                                                |

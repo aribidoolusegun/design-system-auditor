@@ -15,31 +15,30 @@ interface RuleDefinition {
   readonly id: RuleId;
   readonly name: string;
   readonly category: RuleCategory;
-  readonly description: string;        // what it detects, one sentence
-  readonly rationale: string;          // why a team should care
+  readonly description: string; // what it detects, one sentence
+  readonly rationale: string; // why a team should care
   readonly defaultSeverity: Severity;
   readonly confidence: Confidence;
   readonly scoring: ScoringPolicy;
   readonly fingerprintStrategy: 'node' | 'value' | 'cluster';
-  readonly fixKind?: FixKind;          // present iff auto-fixable
+  readonly fixKind?: FixKind; // present iff auto-fixable
   readonly enabledByDefault: boolean;
-  readonly specOrigin: string;         // traceability to SPEC.md
+  readonly specOrigin: string; // traceability to SPEC.md
 }
 
 type RuleCategory = 'colour' | 'typography' | 'layout' | 'spacing' | 'component' | 'variable';
 
 type ScoringPolicy =
-  | { readonly scores: false }
-  | { readonly scores: true; readonly weight: 1 | 2 | 3 | 4 | 5 };
+  { readonly scores: false } | { readonly scores: true; readonly weight: 1 | 2 | 3 | 4 | 5 };
 ```
 
-**Weight semantics.** `weight` is the per-violation cost within the rule's own category. It is *not* a share of the overall score — category weights and normalisation live in `HEALTH_SCORE.md`. Keeping the two separate means rebalancing a category doesn't require touching every rule in it.
+**Weight semantics.** `weight` is the per-violation cost within the rule's own category. It is _not_ a share of the overall score — category weights and normalisation live in `HEALTH_SCORE.md`. Keeping the two separate means rebalancing a category doesn't require touching every rule in it.
 
 ### 1.1 The scoring principle
 
 **Only objective defects affect the score. Opinionated advice does not.**
 
-Some rules detect things that are unambiguously wrong — a colour identical to an existing style but not using it. Others encode a *preference* — that every component should have a description. Both are worth surfacing; only the first is worth punishing.
+Some rules detect things that are unambiguously wrong — a colour identical to an existing style but not using it. Others encode a _preference_ — that every component should have a description. Both are worth surfacing; only the first is worth punishing.
 
 If the score moves because the tool disagrees with a team's conventions, the number becomes an argument rather than a measurement, and users stop trusting it. Advisory rules are marked `scores: false` and are shown in the issue list but excluded from the denominator and numerator entirely.
 
@@ -47,9 +46,9 @@ If the score moves because the tool disagrees with a team's conventions, the num
 
 Reviewing SPEC.md against itself surfaced two places where the same detection is assigned to two scanners. Both are resolved here by ownership, because duplicated detection means duplicated findings and double-counted score penalties.
 
-**Overlap 1 — "colours not using Variables" (Colour Scanner) vs "hardcoded colours" (Variable Scanner).** These are the same check. **Resolution:** the *variable* analyser owns every "this raw value should be bound to a variable" detection, for all value types. The *colour* analyser owns "these colours are redundant with each other" — a different question that has nothing to do with variables. Same for typography.
+**Overlap 1 — "colours not using Variables" (Colour Scanner) vs "hardcoded colours" (Variable Scanner).** These are the same check. **Resolution:** the _variable_ analyser owns every "this raw value should be bound to a variable" detection, for all value types. The _colour_ analyser owns "these colours are redundant with each other" — a different question that has nothing to do with variables. Same for typography.
 
-**Overlap 2 — "incorrect padding / incorrect spacing" (Auto Layout Scanner) vs the entire Spacing Scanner.** **Resolution:** the *spacing* analyser owns all numeric-value-versus-scale checks, wherever the number lives. The *layout* analyser owns structural questions only — is Auto Layout used at all, is the container strategy coherent. A padding value being off-scale is a spacing defect that happens to occur on an Auto Layout frame.
+**Overlap 2 — "incorrect padding / incorrect spacing" (Auto Layout Scanner) vs the entire Spacing Scanner.** **Resolution:** the _spacing_ analyser owns all numeric-value-versus-scale checks, wherever the number lives. The _layout_ analyser owns structural questions only — is Auto Layout used at all, is the container strategy coherent. A padding value being off-scale is a spacing defect that happens to occur on an Auto Layout frame.
 
 ---
 
@@ -57,17 +56,17 @@ Reviewing SPEC.md against itself surfaced two places where the same detection is
 
 ### DSA-COL-001 — Duplicate raw colour
 
-| | |
-|---|---|
-| **Category** | colour |
-| **Severity** | medium |
-| **Confidence** | certain |
-| **Scores** | yes, weight **2** |
-| **Fingerprint** | value |
-| **Auto-fix** | no |
+|                 |                                            |
+| --------------- | ------------------------------------------ |
+| **Category**    | colour                                     |
+| **Severity**    | medium                                     |
+| **Confidence**  | certain                                    |
+| **Scores**      | yes, weight **2**                          |
+| **Fingerprint** | value                                      |
+| **Auto-fix**    | no                                         |
 | **SPEC origin** | Colour Scanner → "Duplicate solid colours" |
 
-**Detection.** Group all solid paint fills and strokes by normalised RGBA. Flag any group where the identical colour appears on ≥ *N* nodes (default 3) and no paint style or variable is bound on any of them. Gradients, images and video fills excluded per SPEC.
+**Detection.** Group all solid paint fills and strokes by normalised RGBA. Flag any group where the identical colour appears on ≥ _N_ nodes (default 3) and no paint style or variable is bound on any of them. Gradients, images and video fills excluded per SPEC.
 
 **Recommendation.** "Create a colour style or variable for this value and apply it to all N layers."
 
@@ -77,13 +76,13 @@ Reviewing SPEC.md against itself surfaced two places where the same detection is
 
 ### DSA-COL-002 — Near-duplicate colour
 
-| | |
-|---|---|
-| **Severity** | medium |
-| **Confidence** | probable |
-| **Scores** | yes, weight **3** |
-| **Fingerprint** | cluster |
-| **Auto-fix** | no |
+|                 |                                                                       |
+| --------------- | --------------------------------------------------------------------- |
+| **Severity**    | medium                                                                |
+| **Confidence**  | probable                                                              |
+| **Scores**      | yes, weight **3**                                                     |
+| **Fingerprint** | cluster                                                               |
+| **Auto-fix**    | no                                                                    |
 | **SPEC origin** | Colour Scanner → "Colours within a configurable similarity threshold" |
 
 **Detection.** Cluster all distinct colours by CIEDE2000 distance in LAB space using `settings.colour.similarityThreshold`. Flag clusters containing ≥ 2 distinct values. Report the cluster, the representative value, and per-value occurrence counts. Full metric specification in `COLOUR_SIMILARITY.md`.
@@ -96,13 +95,13 @@ Reviewing SPEC.md against itself surfaced two places where the same detection is
 
 ### DSA-COL-003 — Unused local colour style
 
-| | |
-|---|---|
-| **Severity** | low |
-| **Confidence** | heuristic |
-| **Scores** | **no** — advisory |
-| **Fingerprint** | node |
-| **Auto-fix** | no |
+|                 |                                         |
+| --------------- | --------------------------------------- |
+| **Severity**    | low                                     |
+| **Confidence**  | heuristic                               |
+| **Scores**      | **no** — advisory                       |
+| **Fingerprint** | node                                    |
+| **Auto-fix**    | no                                      |
 | **SPEC origin** | Colour Scanner → "Unused colour styles" |
 
 **Detection.** Local paint styles with zero references in the scanned scope. **Hard guard: the rule is disabled entirely when the file is a published library**, and never runs under `selection` or `page` scope — only under `file` scope, since anything narrower cannot support the conclusion.
@@ -113,16 +112,16 @@ Reviewing SPEC.md against itself surfaced two places where the same detection is
 
 ---
 
-### DSA-COL-004 — Raw colour matches an existing style *(addition — not in SPEC.md)*
+### DSA-COL-004 — Raw colour matches an existing style _(addition — not in SPEC.md)_
 
-| | |
-|---|---|
-| **Severity** | high |
-| **Confidence** | certain |
-| **Scores** | yes, weight **3** |
-| **Fingerprint** | value |
-| **Auto-fix** | `apply-paint-style` *(v1.1 — see §8)* |
-| **SPEC origin** | — proposed addition |
+|                 |                                       |
+| --------------- | ------------------------------------- |
+| **Severity**    | high                                  |
+| **Confidence**  | certain                               |
+| **Scores**      | yes, weight **3**                     |
+| **Fingerprint** | value                                 |
+| **Auto-fix**    | `apply-paint-style` _(v1.1 — see §8)_ |
+| **SPEC origin** | — proposed addition                   |
 
 **Detection.** A raw fill or stroke whose normalised value exactly equals a local paint style that isn't applied to it.
 
@@ -136,13 +135,13 @@ Reviewing SPEC.md against itself surfaced two places where the same detection is
 
 ### DSA-TYP-001 — Text node with no text style
 
-| | |
-|---|---|
-| **Severity** | high |
-| **Confidence** | certain |
-| **Scores** | yes, weight **3** |
-| **Fingerprint** | node |
-| **Auto-fix** | no |
+|                 |                                                                    |
+| --------------- | ------------------------------------------------------------------ |
+| **Severity**    | high                                                               |
+| **Confidence**  | certain                                                            |
+| **Scores**      | yes, weight **3**                                                  |
+| **Fingerprint** | node                                                               |
+| **Auto-fix**    | no                                                                 |
 | **SPEC origin** | Typography Scanner → "Missing text styles", "Hardcoded typography" |
 
 **Detection.** `TEXT` nodes with no `textStyleId`, excluding nodes matched by the ignore heuristics.
@@ -155,13 +154,13 @@ Reviewing SPEC.md against itself surfaced two places where the same detection is
 
 ### DSA-TYP-002 — Duplicate text styles
 
-| | |
-|---|---|
-| **Severity** | medium |
-| **Confidence** | certain |
-| **Scores** | yes, weight **2** |
-| **Fingerprint** | cluster |
-| **Auto-fix** | no |
+|                 |                                              |
+| --------------- | -------------------------------------------- |
+| **Severity**    | medium                                       |
+| **Confidence**  | certain                                      |
+| **Scores**      | yes, weight **2**                            |
+| **Fingerprint** | cluster                                      |
+| **Auto-fix**    | no                                           |
 | **SPEC origin** | Typography Scanner → "Duplicate text styles" |
 
 **Detection.** Two or more local text styles whose resolved properties (family, weight, size, line height, letter spacing, case, decoration) are identical. Name is ignored — the point is that different names hide identical definitions.
@@ -174,13 +173,13 @@ Reviewing SPEC.md against itself surfaced two places where the same detection is
 
 ### DSA-TYP-003 — Font size off the type scale
 
-| | |
-|---|---|
-| **Severity** | medium |
-| **Confidence** | probable |
-| **Scores** | yes, weight **2** |
-| **Fingerprint** | value |
-| **Auto-fix** | no |
+|                 |                                                |
+| --------------- | ---------------------------------------------- |
+| **Severity**    | medium                                         |
+| **Confidence**  | probable                                       |
+| **Scores**      | yes, weight **2**                              |
+| **Fingerprint** | value                                          |
+| **Auto-fix**    | no                                             |
 | **SPEC origin** | Typography Scanner → "Inconsistent font sizes" |
 
 **Detection.** Derive the type scale from local text styles where they exist; fall back to the distribution of sizes in the file, treating sizes used on fewer than 1% of text nodes as outliers. Flag sizes outside the derived scale.
@@ -193,13 +192,13 @@ Reviewing SPEC.md against itself surfaced two places where the same detection is
 
 ### DSA-TYP-004 — Inconsistent line height for a given size
 
-| | |
-|---|---|
-| **Severity** | medium |
-| **Confidence** | probable |
-| **Scores** | yes, weight **2** |
-| **Fingerprint** | cluster |
-| **Auto-fix** | no |
+|                 |                                                  |
+| --------------- | ------------------------------------------------ |
+| **Severity**    | medium                                           |
+| **Confidence**  | probable                                         |
+| **Scores**      | yes, weight **2**                                |
+| **Fingerprint** | cluster                                          |
+| **Auto-fix**    | no                                               |
 | **SPEC origin** | Typography Scanner → "Inconsistent line heights" |
 
 **Detection.** Group text nodes by font size; flag groups where two or more distinct resolved line-height values appear and no distinguishing text style is applied.
@@ -212,13 +211,13 @@ Reviewing SPEC.md against itself surfaced two places where the same detection is
 
 ### DSA-TYP-005 — Inconsistent letter spacing
 
-| | |
-|---|---|
-| **Severity** | low |
-| **Confidence** | probable |
-| **Scores** | yes, weight **1** |
-| **Fingerprint** | cluster |
-| **Auto-fix** | no |
+|                 |                                                    |
+| --------------- | -------------------------------------------------- |
+| **Severity**    | low                                                |
+| **Confidence**  | probable                                           |
+| **Scores**      | yes, weight **1**                                  |
+| **Fingerprint** | cluster                                            |
+| **Auto-fix**    | no                                                 |
 | **SPEC origin** | Typography Scanner → "Inconsistent letter spacing" |
 
 **Detection.** As TYP-004, grouped by size and weight, on resolved letter spacing.
@@ -229,13 +228,13 @@ Reviewing SPEC.md against itself surfaced two places where the same detection is
 
 ### DSA-TYP-006 — Raw text matches an existing text style
 
-| | |
-|---|---|
-| **Severity** | high |
-| **Confidence** | certain |
-| **Scores** | yes, weight **3** |
-| **Fingerprint** | node |
-| **Auto-fix** | **`apply-text-style`** ✅ |
+|                 |                                            |
+| --------------- | ------------------------------------------ |
+| **Severity**    | high                                       |
+| **Confidence**  | certain                                    |
+| **Scores**      | yes, weight **3**                          |
+| **Fingerprint** | node                                       |
+| **Auto-fix**    | **`apply-text-style`** ✅                  |
 | **SPEC origin** | Typography Scanner → "Missing text styles" |
 
 **Detection.** An unstyled text node whose resolved properties exactly match an existing local text style.
@@ -248,16 +247,16 @@ Reviewing SPEC.md against itself surfaced two places where the same detection is
 
 ### DSA-TYP-007 — Excessive font family count
 
-| | |
-|---|---|
-| **Severity** | low |
-| **Confidence** | heuristic |
-| **Scores** | **no** — advisory |
-| **Fingerprint** | value |
-| **Auto-fix** | no |
+|                 |                     |
+| --------------- | ------------------- |
+| **Severity**    | low                 |
+| **Confidence**  | heuristic           |
+| **Scores**      | **no** — advisory   |
+| **Fingerprint** | value               |
+| **Auto-fix**    | no                  |
 | **SPEC origin** | — proposed addition |
 
-**Detection.** File uses more than *N* distinct font families (default 3, configurable).
+**Detection.** File uses more than _N_ distinct font families (default 3, configurable).
 
 **Why it exists.** A useful file-level smell that often reveals pasted-in content from outside the system. **Non-scoring** because some brands legitimately run three or four families and the tool has no business ruling on that.
 
@@ -269,13 +268,13 @@ All rules in this category are structural. Numeric padding and gap values are ow
 
 ### DSA-LAY-001 — Frame should use Auto Layout
 
-| | |
-|---|---|
-| **Severity** | medium |
-| **Confidence** | heuristic |
-| **Scores** | yes, weight **2** |
-| **Fingerprint** | node |
-| **Auto-fix** | no |
+|                 |                                                    |
+| --------------- | -------------------------------------------------- |
+| **Severity**    | medium                                             |
+| **Confidence**  | heuristic                                          |
+| **Scores**      | yes, weight **2**                                  |
+| **Fingerprint** | node                                               |
+| **Auto-fix**    | no                                                 |
 | **SPEC origin** | Auto Layout Scanner → "Frames missing Auto Layout" |
 
 **Detection.** A frame with `layoutMode === 'NONE'` and ≥ 3 children where the children (a) share a common edge alignment on one axis within a small tolerance, and (b) are separated by consistent gaps on the other axis within tolerance. Both conditions required. Subject to all ignore heuristics.
@@ -288,13 +287,13 @@ All rules in this category are structural. Numeric padding and gap values are ow
 
 ### DSA-LAY-002 — Group used instead of a frame
 
-| | |
-|---|---|
-| **Severity** | low |
-| **Confidence** | probable |
-| **Scores** | yes, weight **1** |
-| **Fingerprint** | node |
-| **Auto-fix** | no |
+|                 |                                                                   |
+| --------------- | ----------------------------------------------------------------- |
+| **Severity**    | low                                                               |
+| **Confidence**  | probable                                                          |
+| **Scores**      | yes, weight **1**                                                 |
+| **Fingerprint** | node                                                              |
+| **Auto-fix**    | no                                                                |
 | **SPEC origin** | Auto Layout Scanner → "Nested frames that should use Auto Layout" |
 
 **Detection.** `GROUP` nodes with ≥ 3 children meeting LAY-001's alignment test. Groups cannot hold Auto Layout at all, so they are a structural dead end.
@@ -303,32 +302,32 @@ All rules in this category are structural. Numeric padding and gap values are ow
 
 ---
 
-### DSA-LAY-003 — Fixed sizing where hug or fill is appropriate *(addition)*
+### DSA-LAY-003 — Fixed sizing where hug or fill is appropriate _(addition)_
 
-| | |
-|---|---|
-| **Severity** | low |
-| **Confidence** | heuristic |
-| **Scores** | yes, weight **1** |
-| **Fingerprint** | node |
-| **Auto-fix** | no |
+|                 |                     |
+| --------------- | ------------------- |
+| **Severity**    | low                 |
+| **Confidence**  | heuristic           |
+| **Scores**      | yes, weight **1**   |
+| **Fingerprint** | node                |
+| **Auto-fix**    | no                  |
 | **SPEC origin** | — proposed addition |
 
 **Detection.** Auto Layout frame with fixed width or height where content bounds plus padding equal the fixed dimension within 1px — i.e. it is already hugging, but brittlely.
 
-**Why it exists.** A frame that *looks* correct but breaks the moment content changes. This is the defect that turns a working component into a broken one in someone else's hands, and it's invisible in a static review.
+**Why it exists.** A frame that _looks_ correct but breaks the moment content changes. This is the defect that turns a working component into a broken one in someone else's hands, and it's invisible in a static review.
 
 ---
 
-### DSA-LAY-004 — Redundant wrapper frame *(addition)*
+### DSA-LAY-004 — Redundant wrapper frame _(addition)_
 
-| | |
-|---|---|
-| **Severity** | low |
-| **Confidence** | probable |
-| **Scores** | yes, weight **1** |
-| **Fingerprint** | node |
-| **Auto-fix** | no |
+|                 |                                             |
+| --------------- | ------------------------------------------- |
+| **Severity**    | low                                         |
+| **Confidence**  | probable                                    |
+| **Scores**      | yes, weight **1**                           |
+| **Fingerprint** | node                                        |
+| **Auto-fix**    | no                                          |
 | **SPEC origin** | — proposed addition, covers "nested frames" |
 
 **Detection.** A frame with exactly one child, no fill, no stroke, no effects, no padding, and dimensions matching the child within 1px. Reported per chain, not per frame, so a five-deep nest is one issue.
@@ -343,13 +342,13 @@ All numeric-versus-scale checks live here, wherever the value occurs. Scale is `
 
 ### DSA-SPC-001 — Auto Layout gap off scale
 
-| | |
-|---|---|
-| **Severity** | medium |
-| **Confidence** | certain |
-| **Scores** | yes, weight **2** |
-| **Fingerprint** | value |
-| **Auto-fix** | no |
+|                 |                                                                  |
+| --------------- | ---------------------------------------------------------------- |
+| **Severity**    | medium                                                           |
+| **Confidence**  | certain                                                          |
+| **Scores**      | yes, weight **2**                                                |
+| **Fingerprint** | value                                                            |
+| **Auto-fix**    | no                                                               |
 | **SPEC origin** | Spacing Scanner → "Values outside the grid", "Inconsistent gaps" |
 
 **Detection.** `itemSpacing` (and counter-axis spacing on wrapped layouts) not present in the configured scale, outside `settings.spacing.tolerance`. `AUTO` / space-between excluded.
@@ -360,13 +359,13 @@ All numeric-versus-scale checks live here, wherever the value occurs. Scale is `
 
 ### DSA-SPC-002 — Padding off scale
 
-| | |
-|---|---|
-| **Severity** | medium |
-| **Confidence** | certain |
-| **Scores** | yes, weight **2** |
-| **Fingerprint** | value |
-| **Auto-fix** | no |
+|                 |                                                                                     |
+| --------------- | ----------------------------------------------------------------------------------- |
+| **Severity**    | medium                                                                              |
+| **Confidence**  | certain                                                                             |
+| **Scores**      | yes, weight **2**                                                                   |
+| **Fingerprint** | value                                                                               |
+| **Auto-fix**    | no                                                                                  |
 | **SPEC origin** | Spacing Scanner → "Inconsistent padding"; Auto Layout Scanner → "Incorrect padding" |
 
 **Detection.** Any of the four padding values not present in the configured scale. Each side evaluated independently; one issue per frame listing all offending sides.
@@ -375,13 +374,13 @@ All numeric-versus-scale checks live here, wherever the value occurs. Scale is `
 
 ### DSA-SPC-003 — Corner radius off scale
 
-| | |
-|---|---|
-| **Severity** | low |
-| **Confidence** | certain |
-| **Scores** | yes, weight **1** |
-| **Fingerprint** | value |
-| **Auto-fix** | no |
+|                 |                                             |
+| --------------- | ------------------------------------------- |
+| **Severity**    | low                                         |
+| **Confidence**  | certain                                     |
+| **Scores**      | yes, weight **1**                           |
+| **Fingerprint** | value                                       |
+| **Auto-fix**    | no                                          |
 | **SPEC origin** | Spacing Scanner → "Values outside the grid" |
 
 **Detection.** Corner radius values not in the radius scale. Fully rounded shapes (radius ≥ half the shorter dimension) are excluded — that's a pill, not an off-scale value.
@@ -392,13 +391,13 @@ All numeric-versus-scale checks live here, wherever the value occurs. Scale is `
 
 ### DSA-SPC-004 — Spacing scale sprawl
 
-| | |
-|---|---|
-| **Severity** | medium |
-| **Confidence** | certain |
-| **Scores** | yes, weight **2** |
-| **Fingerprint** | cluster |
-| **Auto-fix** | no |
+|                 |                                          |
+| --------------- | ---------------------------------------- |
+| **Severity**    | medium                                   |
+| **Confidence**  | certain                                  |
+| **Scores**      | yes, weight **2**                        |
+| **Fingerprint** | cluster                                  |
+| **Auto-fix**    | no                                       |
 | **SPEC origin** | Spacing Scanner → "Mixed spacing values" |
 
 **Detection.** File-level. Count distinct spacing values across gaps and padding; flag when the count exceeds a threshold (default 12) or when values used on fewer than 1% of eligible nodes exceed 30% of distinct values.
@@ -409,15 +408,15 @@ All numeric-versus-scale checks live here, wherever the value occurs. Scale is `
 
 ---
 
-### DSA-SPC-005 — Near-symmetric padding *(addition)*
+### DSA-SPC-005 — Near-symmetric padding _(addition)_
 
-| | |
-|---|---|
-| **Severity** | low |
-| **Confidence** | probable |
-| **Scores** | yes, weight **1** |
-| **Fingerprint** | node |
-| **Auto-fix** | no |
+|                 |                     |
+| --------------- | ------------------- |
+| **Severity**    | low                 |
+| **Confidence**  | probable            |
+| **Scores**      | yes, weight **1**   |
+| **Fingerprint** | node                |
+| **Auto-fix**    | no                  |
 | **SPEC origin** | — proposed addition |
 
 **Detection.** Padding where sides differ by ≤ 2px but are not equal — `16/16/16/17`.
@@ -430,16 +429,16 @@ All numeric-versus-scale checks live here, wherever the value occurs. Scale is `
 
 ### DSA-CMP-001 — Probable detached instance
 
-| | |
-|---|---|
-| **Severity** | high |
-| **Confidence** | probable |
-| **Scores** | yes, weight **4** |
-| **Fingerprint** | node |
-| **Auto-fix** | no |
+|                 |                                          |
+| --------------- | ---------------------------------------- |
+| **Severity**    | high                                     |
+| **Confidence**  | probable                                 |
+| **Scores**      | yes, weight **4**                        |
+| **Fingerprint** | node                                     |
+| **Auto-fix**    | no                                       |
 | **SPEC origin** | Component Scanner → "Detached instances" |
 
-**Detection.** ⚠️ **The Figma API provides no "was detached" flag.** Detachment is unrecoverable metadata — once detached, the node is an ordinary frame. Detection is therefore *structural inference*: a frame whose child-type sequence, name, and dimensions match a known component above a similarity threshold, and which is not an instance.
+**Detection.** ⚠️ **The Figma API provides no "was detached" flag.** Detachment is unrecoverable metadata — once detached, the node is an ordinary frame. Detection is therefore _structural inference_: a frame whose child-type sequence, name, and dimensions match a known component above a similarity threshold, and which is not an instance.
 
 **Recommendation.** "This layer closely matches `<component>`. It may be a detached instance."
 
@@ -449,13 +448,13 @@ All numeric-versus-scale checks live here, wherever the value occurs. Scale is `
 
 ### DSA-CMP-002 — Duplicate components
 
-| | |
-|---|---|
-| **Severity** | high |
-| **Confidence** | probable |
-| **Scores** | yes, weight **3** |
-| **Fingerprint** | cluster |
-| **Auto-fix** | no |
+|                 |                                            |
+| --------------- | ------------------------------------------ |
+| **Severity**    | high                                       |
+| **Confidence**  | probable                                   |
+| **Scores**      | yes, weight **3**                          |
+| **Fingerprint** | cluster                                    |
+| **Auto-fix**    | no                                         |
 | **SPEC origin** | Component Scanner → "Duplicate components" |
 
 **Detection.** Components whose structural signature (child type sequence, depth, resolved styles) matches above threshold, or whose names differ only by a copy suffix (`Button`, `Button 2`, `Button Copy`).
@@ -464,47 +463,47 @@ All numeric-versus-scale checks live here, wherever the value occurs. Scale is `
 
 ---
 
-### DSA-CMP-003 — Override sprawl on instance *(addition)*
+### DSA-CMP-003 — Override sprawl on instance _(addition)_
 
-| | |
-|---|---|
-| **Severity** | medium |
-| **Confidence** | certain |
-| **Scores** | yes, weight **2** |
-| **Fingerprint** | node |
-| **Auto-fix** | no |
+|                 |                     |
+| --------------- | ------------------- |
+| **Severity**    | medium              |
+| **Confidence**  | certain             |
+| **Scores**      | yes, weight **2**   |
+| **Fingerprint** | node                |
+| **Auto-fix**    | no                  |
 | **SPEC origin** | — proposed addition |
 
-**Detection.** Instances with more than *N* property overrides (default 5) diverging from the main component, excluding text content and intended component properties.
+**Detection.** Instances with more than _N_ property overrides (default 5) diverging from the main component, excluding text content and intended component properties.
 
-**Why it exists.** Heavy overriding is a detachment that hasn't happened yet, and it's a strong signal the component is missing a variant or property the team actually needs. Useful as a *design* signal, not just a hygiene one.
+**Why it exists.** Heavy overriding is a detachment that hasn't happened yet, and it's a strong signal the component is missing a variant or property the team actually needs. Useful as a _design_ signal, not just a hygiene one.
 
 ---
 
 ### DSA-CMP-004 — Components should be a variant set
 
-| | |
-|---|---|
-| **Severity** | medium |
-| **Confidence** | probable |
-| **Scores** | yes, weight **2** |
-| **Fingerprint** | cluster |
-| **Auto-fix** | no |
+|                 |                                                     |
+| --------------- | --------------------------------------------------- |
+| **Severity**    | medium                                              |
+| **Confidence**  | probable                                            |
+| **Scores**      | yes, weight **2**                                   |
+| **Fingerprint** | cluster                                             |
+| **Auto-fix**    | no                                                  |
 | **SPEC origin** | Component Scanner → "Components not using variants" |
 
 **Detection.** Two or more standalone components sharing a slash-delimited name prefix (`Button/Primary`, `Button/Secondary`) that are not members of a component set, with comparable structure.
 
 ---
 
-### DSA-CMP-005 — Component missing description *(addition)*
+### DSA-CMP-005 — Component missing description _(addition)_
 
-| | |
-|---|---|
-| **Severity** | low |
-| **Confidence** | certain |
-| **Scores** | **no** — advisory |
-| **Fingerprint** | node |
-| **Auto-fix** | no |
+|                 |                     |
+| --------------- | ------------------- |
+| **Severity**    | low                 |
+| **Confidence**  | certain             |
+| **Scores**      | **no** — advisory   |
+| **Fingerprint** | node                |
+| **Auto-fix**    | no                  |
 | **SPEC origin** | — proposed addition |
 
 **Detection.** A `COMPONENT` or `COMPONENT_SET` definition whose `description` is empty or whitespace-only. Component-set members are not evaluated individually — the set carries the description, so evaluating each variant would report the same omission a dozen times.
@@ -517,13 +516,13 @@ All numeric-versus-scale checks live here, wherever the value occurs. Scale is `
 
 ### DSA-CMP-006 — Component has no component properties
 
-| | |
-|---|---|
-| **Severity** | low |
-| **Confidence** | heuristic |
-| **Scores** | **no** — advisory |
-| **Fingerprint** | node |
-| **Auto-fix** | no |
+|                 |                                                    |
+| --------------- | -------------------------------------------------- |
+| **Severity**    | low                                                |
+| **Confidence**  | heuristic                                          |
+| **Scores**      | **no** — advisory                                  |
+| **Fingerprint** | node                                               |
+| **Auto-fix**    | no                                                 |
 | **SPEC origin** | Component Scanner → "Missing component properties" |
 
 **Detection.** A component with text or instance children but no exposed component properties.
@@ -540,13 +539,13 @@ This category owns **all** "raw value should be bound to a variable" detection, 
 
 ### DSA-VAR-001 — Hardcoded colour with a matching variable
 
-| | |
-|---|---|
-| **Severity** | high |
-| **Confidence** | certain |
-| **Scores** | yes, weight **4** |
-| **Fingerprint** | value |
-| **Auto-fix** | **`bind-variable`** ✅ |
+|                 |                                                                         |
+| --------------- | ----------------------------------------------------------------------- |
+| **Severity**    | high                                                                    |
+| **Confidence**  | certain                                                                 |
+| **Scores**      | yes, weight **4**                                                       |
+| **Fingerprint** | value                                                                   |
+| **Auto-fix**    | **`bind-variable`** ✅                                                  |
 | **SPEC origin** | Variable Scanner → "Hardcoded colours" + "Recommend matching Variables" |
 
 **Detection.** A solid fill or stroke with no bound variable whose normalised value exactly equals a `COLOR` variable in a local or linked collection.
@@ -559,16 +558,16 @@ This category owns **all** "raw value should be bound to a variable" detection, 
 
 ### DSA-VAR-002 — Hardcoded colour with no matching variable
 
-| | |
-|---|---|
-| **Severity** | medium |
-| **Confidence** | certain |
-| **Scores** | yes, weight **2** |
-| **Fingerprint** | value |
-| **Auto-fix** | no |
+|                 |                                        |
+| --------------- | -------------------------------------- |
+| **Severity**    | medium                                 |
+| **Confidence**  | certain                                |
+| **Scores**      | yes, weight **2**                      |
+| **Fingerprint** | value                                  |
+| **Auto-fix**    | no                                     |
 | **SPEC origin** | Variable Scanner → "Hardcoded colours" |
 
-**Detection.** Unbound solid colour with no variable match, appearing on ≥ *N* nodes. Reports the nearest existing variable by ΔE alongside, if one is within a widened threshold.
+**Detection.** Unbound solid colour with no variable match, appearing on ≥ _N_ nodes. Reports the nearest existing variable by ΔE alongside, if one is within a widened threshold.
 
 **Why it exists.** Separated from VAR-001 because the recommendation is different in kind — "bind this" versus "consider creating a token". Weighted lower: the team may have deliberately decided this value isn't systematic.
 
@@ -576,13 +575,13 @@ This category owns **all** "raw value should be bound to a variable" detection, 
 
 ### DSA-VAR-003 — Hardcoded spacing with a matching variable
 
-| | |
-|---|---|
-| **Severity** | high |
-| **Confidence** | certain |
-| **Scores** | yes, weight **3** |
-| **Fingerprint** | value |
-| **Auto-fix** | **`bind-variable`** ✅ |
+|                 |                                        |
+| --------------- | -------------------------------------- |
+| **Severity**    | high                                   |
+| **Confidence**  | certain                                |
+| **Scores**      | yes, weight **3**                      |
+| **Fingerprint** | value                                  |
+| **Auto-fix**    | **`bind-variable`** ✅                 |
 | **SPEC origin** | Variable Scanner → "Hardcoded spacing" |
 
 **Detection.** Gap or padding value with no bound variable matching a `FLOAT` variable in a spacing collection.
@@ -591,13 +590,13 @@ This category owns **all** "raw value should be bound to a variable" detection, 
 
 ### DSA-VAR-004 — Hardcoded radius with a matching variable
 
-| | |
-|---|---|
-| **Severity** | medium |
-| **Confidence** | certain |
-| **Scores** | yes, weight **2** |
-| **Fingerprint** | value |
-| **Auto-fix** | **`bind-variable`** ✅ |
+|                 |                                       |
+| --------------- | ------------------------------------- |
+| **Severity**    | medium                                |
+| **Confidence**  | certain                               |
+| **Scores**      | yes, weight **2**                     |
+| **Fingerprint** | value                                 |
+| **Auto-fix**    | **`bind-variable`** ✅                |
 | **SPEC origin** | Variable Scanner → "Hardcoded radius" |
 
 **Detection.** A corner radius — uniform or per-corner — with no bound variable, whose value equals a `FLOAT` variable available to the file. Fully-rounded shapes are excluded, matching `DSA-SPC-003`: a pill's radius is a consequence of its height, not a token.
@@ -610,13 +609,13 @@ This category owns **all** "raw value should be bound to a variable" detection, 
 
 ### DSA-VAR-005 — Hardcoded typography value with a matching variable
 
-| | |
-|---|---|
-| **Severity** | medium |
-| **Confidence** | certain |
-| **Scores** | yes, weight **2** |
-| **Fingerprint** | value |
-| **Auto-fix** | conditional — see below |
+|                 |                                           |
+| --------------- | ----------------------------------------- |
+| **Severity**    | medium                                    |
+| **Confidence**  | certain                                   |
+| **Scores**      | yes, weight **2**                         |
+| **Fingerprint** | value                                     |
+| **Auto-fix**    | conditional — see below                   |
 | **SPEC origin** | Variable Scanner → "Hardcoded typography" |
 
 **Detection.** Text properties (size, weight, family) not bound to variables where a matching variable exists.
@@ -629,11 +628,11 @@ This category owns **all** "raw value should be bound to a variable" detection, 
 
 Per the locked scope, v1 ships two fix kinds:
 
-| Fix kind | Rules | Status |
-|---|---|---|
-| `bind-variable` | VAR-001, VAR-003, VAR-004, VAR-005* | v1.0 |
-| `apply-text-style` | TYP-006 | v1.0 |
-| `apply-paint-style` | COL-004 | **v1.1** |
+| Fix kind            | Rules                               | Status   |
+| ------------------- | ----------------------------------- | -------- |
+| `bind-variable`     | VAR-001, VAR-003, VAR-004, VAR-005* | v1.0     |
+| `apply-text-style`  | TYP-006                             | v1.0     |
+| `apply-paint-style` | COL-004                             | **v1.1** |
 
 `apply-paint-style` is deliberately held back despite being technically trivial. Shipping three fix kinds means three sets of edge cases — locked layers, non-overridable instance properties, partial application — and the review already flagged undo safety as the risk to manage in M7. Two kinds done properly beats three done adequately.
 
@@ -643,38 +642,38 @@ Per the locked scope, v1 ships two fix kinds:
 
 Every SPEC.md detection maps to at least one rule. Nothing in SPEC.md's v1 scope is silently dropped.
 
-| SPEC.md item | Rules | Note |
-|---|---|---|
-| Duplicate solid colours | COL-001 | |
-| Colours not using Variables | VAR-001, VAR-002 | reassigned per §1.2 |
-| Colours within similarity threshold | COL-002 | |
-| Unused colour styles | COL-003 | advisory only, guarded |
-| Duplicate text styles | TYP-002 | |
-| Inconsistent font sizes | TYP-003 | |
-| Inconsistent line heights | TYP-004 | |
-| Inconsistent letter spacing | TYP-005 | |
-| Missing text styles | TYP-001, TYP-006 | |
-| Hardcoded typography | TYP-001, VAR-005 | |
-| Frames missing Auto Layout | LAY-001 | |
-| Nested frames that should use Auto Layout | LAY-002, LAY-004 | |
-| Incorrect padding | SPC-002 | reassigned per §1.2 |
-| Incorrect spacing | SPC-001 | reassigned per §1.2 |
-| Ignore icons / simple illustrations | — | `IGNORE_HEURISTICS.md` |
-| Values outside the grid | SPC-001, SPC-002, SPC-003 | grid now configurable |
-| Inconsistent gaps | SPC-001, SPC-004 | |
-| Inconsistent padding | SPC-002, SPC-005 | |
-| Mixed spacing values | SPC-004 | |
-| Detached instances | CMP-001 | inference-based, see rule |
-| Duplicate components | CMP-002 | |
-| Components not using variants | CMP-004 | |
-| Missing component properties | CMP-006 | advisory only |
-| Hardcoded colours | VAR-001, VAR-002 | |
-| Hardcoded spacing | VAR-003 | |
-| Hardcoded radius | VAR-004 | |
-| Hardcoded typography | VAR-005 | |
-| Recommend matching Variables | all VAR-* | |
-| WCAG AA / AAA, contrast, touch targets | — | **v1.1**, `A11Y` namespace reserved |
-| Health score | — | `HEALTH_SCORE.md` |
+| SPEC.md item                              | Rules                     | Note                                |
+| ----------------------------------------- | ------------------------- | ----------------------------------- |
+| Duplicate solid colours                   | COL-001                   |                                     |
+| Colours not using Variables               | VAR-001, VAR-002          | reassigned per §1.2                 |
+| Colours within similarity threshold       | COL-002                   |                                     |
+| Unused colour styles                      | COL-003                   | advisory only, guarded              |
+| Duplicate text styles                     | TYP-002                   |                                     |
+| Inconsistent font sizes                   | TYP-003                   |                                     |
+| Inconsistent line heights                 | TYP-004                   |                                     |
+| Inconsistent letter spacing               | TYP-005                   |                                     |
+| Missing text styles                       | TYP-001, TYP-006          |                                     |
+| Hardcoded typography                      | TYP-001, VAR-005          |                                     |
+| Frames missing Auto Layout                | LAY-001                   |                                     |
+| Nested frames that should use Auto Layout | LAY-002, LAY-004          |                                     |
+| Incorrect padding                         | SPC-002                   | reassigned per §1.2                 |
+| Incorrect spacing                         | SPC-001                   | reassigned per §1.2                 |
+| Ignore icons / simple illustrations       | —                         | `IGNORE_HEURISTICS.md`              |
+| Values outside the grid                   | SPC-001, SPC-002, SPC-003 | grid now configurable               |
+| Inconsistent gaps                         | SPC-001, SPC-004          |                                     |
+| Inconsistent padding                      | SPC-002, SPC-005          |                                     |
+| Mixed spacing values                      | SPC-004                   |                                     |
+| Detached instances                        | CMP-001                   | inference-based, see rule           |
+| Duplicate components                      | CMP-002                   |                                     |
+| Components not using variants             | CMP-004                   |                                     |
+| Missing component properties              | CMP-006                   | advisory only                       |
+| Hardcoded colours                         | VAR-001, VAR-002          |                                     |
+| Hardcoded spacing                         | VAR-003                   |                                     |
+| Hardcoded radius                          | VAR-004                   |                                     |
+| Hardcoded typography                      | VAR-005                   |                                     |
+| Recommend matching Variables              | all VAR-*                 |                                     |
+| WCAG AA / AAA, contrast, touch targets    | —                         | **v1.1**, `A11Y` namespace reserved |
+| Health score                              | —                         | `HEALTH_SCORE.md`                   |
 
 ### Proposed additions requiring your approval
 
@@ -684,14 +683,14 @@ Six rules have no SPEC.md origin: **COL-004, TYP-007, LAY-003, LAY-004, CMP-003,
 
 ## 10. Registry totals
 
-| Category | Rules | Scoring | Advisory | Auto-fixable |
-|---|---|---|---|---|
-| Colour | 4 | 3 | 1 | 1 *(v1.1)* |
-| Typography | 7 | 6 | 1 | 1 |
-| Layout | 4 | 4 | 0 | 0 |
-| Spacing | 5 | 5 | 0 | 0 |
-| Component | 6 | 4 | 2 | 0 |
-| Variable | 5 | 5 | 0 | 4 |
-| **Total** | **31** | **27** | **4** | **6** |
+| Category   | Rules  | Scoring | Advisory | Auto-fixable |
+| ---------- | ------ | ------- | -------- | ------------ |
+| Colour     | 4      | 3       | 1        | 1 _(v1.1)_   |
+| Typography | 7      | 6       | 1        | 1            |
+| Layout     | 4      | 4       | 0        | 0            |
+| Spacing    | 5      | 5       | 0        | 0            |
+| Component  | 6      | 4       | 2        | 0            |
+| Variable   | 5      | 5       | 0        | 4            |
+| **Total**  | **31** | **27**  | **4**    | **6**        |
 
 Confidence distribution: 16 `certain`, 10 `probable`, 5 `heuristic`. The five heuristic rules are hidden behind the default UI toggle, so a first-run scan surfaces 26 rules' worth of findings the tool can defend without qualification.

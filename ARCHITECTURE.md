@@ -140,11 +140,11 @@ Scoring never touches the snapshot. It must be re-runnable on its own, because f
 
 ### 4.2 Settings reach only where they belong
 
-| Layer | Receives |
-|---|---|
-| `main/` | `ProjectSettings` + `UserSettings` |
-| `analysis/` | **`ProjectSettings` only** |
-| `ui/` | both, plus `Entitlements` |
+| Layer       | Receives                           |
+| ----------- | ---------------------------------- |
+| `main/`     | `ProjectSettings` + `UserSettings` |
+| `analysis/` | **`ProjectSettings` only**         |
+| `ui/`       | both, plus `Entitlements`          |
 
 `UserSettings` must never enter `analysis/`. It is per-machine, and admitting it would make analysis non-deterministic across collaborators, breaking the determinism invariant in `HEALTH_SCORE.md` §11.8.
 
@@ -190,7 +190,7 @@ Denormalised `NodeRef`s make list rendering possible without a round trip per ro
 
 Three-part strategy:
 
-1. **Summary payload on completion** — score, stats, recommendations, and issue *headers* (id, fingerprint, ruleId, severity, confidence, occurrence count, one representative ref). Everything a collapsed list row renders.
+1. **Summary payload on completion** — score, stats, recommendations, and issue _headers_ (id, fingerprint, ruleId, severity, confidence, occurrence count, one representative ref). Everything a collapsed list row renders.
 2. **Windowed occurrence fetch** — full occurrence detail requested on demand, when a group expands or the detail panel opens.
 3. **String interning** — page names, layer names and rule IDs repeat heavily; a shared string table typically cuts payload size by 60–80%.
 
@@ -198,10 +198,10 @@ Three-part strategy:
 
 Two rules hide quadratic complexity and both need an index:
 
-| Rule | Naive cost | Strategy |
-|---|---|---|
-| `DSA-CMP-001`, `DSA-CMP-002` | 20k frames × 600 components = 12M subtree comparisons | Structural signature hash computed during traversal; bucket components by signature; full similarity only within a bucket |
-| `DSA-COL-002` | 3,000 distinct colours = 4.5M CIEDE2000 evaluations | Convert once per *distinct colour*, not per node; sound L\* pruning at `1.75·T`; `(a*, b*)` grid at edge `8·T`; exact CIEDE2000 only on survivors — `COLOUR_SIMILARITY.md` §9 |
+| Rule                         | Naive cost                                            | Strategy                                                                                                                                                                      |
+| ---------------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DSA-CMP-001`, `DSA-CMP-002` | 20k frames × 600 components = 12M subtree comparisons | Structural signature hash computed during traversal; bucket components by signature; full similarity only within a bucket                                                     |
+| `DSA-COL-002`                | 3,000 distinct colours = 4.5M CIEDE2000 evaluations   | Convert once per _distinct colour_, not per node; sound L\* pruning at `1.75·T`; `(a*, b*)` grid at edge `8·T`; exact CIEDE2000 only on survivors — `COLOUR_SIMILARITY.md` §9 |
 
 An earlier draft of this section specified a grid edge of `T` with a Euclidean pre-filter at radius `T`. That is **unsound**: the ratio `CIE76 / ΔE₀₀` reaches 7.0 in the saturated blue region, so a radius of `T` discards genuine near-duplicates before measuring them — silently, and exactly where the rule matters most. Corrected to `8·T` in `COLOUR_SIMILARITY.md` §9.3.
 
@@ -217,19 +217,19 @@ This is decided in M2, when it is a data-structure choice, rather than in M8, wh
 
 ## 7. Core services
 
-| Service | Layer | Responsibility |
-|---|---|---|
-| Traversal engine | `main/engine` | Chunked yielding walk, cancellation, progress |
-| Exclusion pipeline | `main/exclusions` | Seven stages, eligibility, classification |
-| Collectors | `main/collectors` | Figma node → plain snapshot |
-| Analysers | `analysis/analysers` | Snapshot → `Issue[]`, one per category |
-| Rule registry | `analysis/rules` | Rules as data |
-| Scoring engine | `analysis/scoring` | `Issue[]` → `HealthScore` |
-| Recommendation engine | `analysis/recommend` | Prioritisation by score gain per unit effort |
-| Mutation service | `main/mutations` | Fix execution, single-undo wrapping |
-| Entitlement service | `main/entitlements` | `figma.payments` → `Entitlements` |
-| Persistence | `main/persistence` | Settings, suppressions |
-| Export | **`ui/`** | CSV and JSON. Requires DOM APIs the sandbox lacks. |
+| Service               | Layer                | Responsibility                                     |
+| --------------------- | -------------------- | -------------------------------------------------- |
+| Traversal engine      | `main/engine`        | Chunked yielding walk, cancellation, progress      |
+| Exclusion pipeline    | `main/exclusions`    | Seven stages, eligibility, classification          |
+| Collectors            | `main/collectors`    | Figma node → plain snapshot                        |
+| Analysers             | `analysis/analysers` | Snapshot → `Issue[]`, one per category             |
+| Rule registry         | `analysis/rules`     | Rules as data                                      |
+| Scoring engine        | `analysis/scoring`   | `Issue[]` → `HealthScore`                          |
+| Recommendation engine | `analysis/recommend` | Prioritisation by score gain per unit effort       |
+| Mutation service      | `main/mutations`     | Fix execution, single-undo wrapping                |
+| Entitlement service   | `main/entitlements`  | `figma.payments` → `Entitlements`                  |
+| Persistence           | `main/persistence`   | Settings, suppressions                             |
+| Export                | **`ui/`**            | CSV and JSON. Requires DOM APIs the sandbox lacks. |
 
 Export sits in the UI deliberately. The original architecture listed it as a core service alongside the Scanner Engine, which is not buildable — blob construction and download need browser APIs.
 
@@ -269,12 +269,12 @@ Analysers are pure functions. Same snapshot plus same settings always yields the
 
 `analysis/` is portable by construction. Should the SaaS path be taken:
 
-| Extension | What changes |
-|---|---|
-| CI checker | New collector against the REST API; `analysis/` unchanged |
-| Web dashboard | Same collector; `analysis/` unchanged; new UI |
-| Historical trends | `AuditReport` persistence; scoring already deterministic |
+| Extension          | What changes                                                                       |
+| ------------------ | ---------------------------------------------------------------------------------- |
+| CI checker         | New collector against the REST API; `analysis/` unchanged                          |
+| Web dashboard      | Same collector; `analysis/` unchanged; new UI                                      |
+| Historical trends  | `AuditReport` persistence; scoring already deterministic                           |
 | AI recommendations | New service in `analysis/recommend`; requires `networkAccess` and explicit consent |
-| Team analytics | Backend; `analysis/` unchanged |
+| Team analytics     | Backend; `analysis/` unchanged                                                     |
 
 In every row the rules engine moves across untouched. That is the point of the split.

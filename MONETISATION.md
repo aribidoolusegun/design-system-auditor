@@ -12,21 +12,21 @@ Mechanism is Figma native `figma.payments`. No backend, no accounts, no privacy 
 
 **Free detects. Paid acts at scale.**
 
-| Free | Paid |
-|---|---|
-| Unlimited scans, any scope | Persistent suppression |
-| Unlimited issue detection — all 31 rules | Shared team suppressions |
-| Health score and unlimited recalculation | Bulk suppression |
-| Full category breakdown and score working | Bulk fixes |
-| Session dismissal | Export (CSV, JSON) |
-| Single-issue auto-fix | AI recommendations *(v1.2)* |
-| All settings, all presets | Team features *(v1.2)* |
+| Free                                      | Paid                        |
+| ----------------------------------------- | --------------------------- |
+| Unlimited scans, any scope                | Persistent suppression      |
+| Unlimited issue detection — all 31 rules  | Shared team suppressions    |
+| Health score and unlimited recalculation  | Bulk suppression            |
+| Full category breakdown and score working | Bulk fixes                  |
+| Session dismissal                         | Export (CSV, JSON)          |
+| Single-issue auto-fix                     | AI recommendations _(v1.2)_ |
+| All settings, all presets                 | Team features _(v1.2)_      |
 
 ### 1.1 Derived positions
 
 Three entitlements follow from the list above rather than appearing on it. Flagging them because they are commercially significant and worth confirming:
 
-**Single-issue auto-fix is free.** Only *bulk* fixes are paid. This is a strong position rather than an oversight: the user experiences the fix working, on their own file, before paying anything — and the purchase trigger arrives at exactly the moment they have felt the cost of not having it, which is somewhere around the eighth manual click. You pay for throughput, not for access.
+**Single-issue auto-fix is free.** Only _bulk_ fixes are paid. This is a strong position rather than an oversight: the user experiences the fix working, on their own file, before paying anything — and the purchase trigger arrives at exactly the moment they have felt the cost of not having it, which is somewhere around the eighth manual click. You pay for throughput, not for access.
 
 **File-wide scope is free.** "Unlimited scans" is taken at face value. Gating scope would have made the health score itself partially paid, and a score computed over an arbitrary subset is not a score.
 
@@ -42,7 +42,7 @@ Three entitlements follow from the list above rather than appearing on it. Flagg
 
 This is non-negotiable. The moment the score differs by tier, it stops being a measurement and becomes a sales instrument, and every claim made for it elsewhere in this documentation collapses. It also rules out the obvious dark pattern — showing free users a worse number to create upgrade pressure.
 
-Persistent suppressions do move the score, and they are paid. That is not a violation: the score reflects *suppressions*, not *tier*, and `HEALTH_SCORE.md` §8.1 already requires both `score` and `scoreUnsuppressed` to be shown. A free user opening a file with team suppressions sees the same pair of numbers a paid colleague sees.
+Persistent suppressions do move the score, and they are paid. That is not a violation: the score reflects _suppressions_, not _tier_, and `HEALTH_SCORE.md` §8.1 already requires both `score` and `scoreUnsuppressed` to be shown. A free user opening a file with team suppressions sees the same pair of numbers a paid colleague sees.
 
 ### 2.2 Lapsed payment never destroys work
 
@@ -56,13 +56,13 @@ The alternative — silently un-suppressing on lapse — would make a team's sco
 
 The free/paid split runs along the axis already established in `SETTINGS.md` §1.1.
 
-| | **Session dismissal** — free | **Persistent suppression** — paid |
-|---|---|---|
-| Keyed on | `Issue.id` (ephemeral) | `Fingerprint` members (stable) |
-| Stored in | memory | document plugin data |
-| Survives | filter changes | reloads, rescans, collaborators |
-| Affects score | yes, for this session | yes, for everyone |
-| Recorded in report | `dismissedCount` | `SuppressionRecord[]` |
+|                    | **Session dismissal** — free | **Persistent suppression** — paid |
+| ------------------ | ---------------------------- | --------------------------------- |
+| Keyed on           | `Issue.id` (ephemeral)       | `Fingerprint` members (stable)    |
+| Stored in          | memory                       | document plugin data              |
+| Survives           | filter changes               | reloads, rescans, collaborators   |
+| Affects score      | yes, for this session        | yes, for everyone                 |
+| Recorded in report | `dismissedCount`             | `SuppressionRecord[]`             |
 
 A free user can always clear their view and see an honest score. A paid user records a decision that sticks and that their team inherits.
 
@@ -77,7 +77,7 @@ A free user can always clear their view and see an honest score. A paid user rec
 ```ts
 interface Entitlements {
   readonly tier: 'free' | 'paid';
-  readonly trialEndsAt: string | null;   // ISO 8601
+  readonly trialEndsAt: string | null; // ISO 8601
   readonly features: Readonly<Record<PaidFeature, boolean>>;
 }
 
@@ -104,25 +104,25 @@ Amends `UI_SPEC.md`. Three rules:
 
 **Show the value, then the gate.** A locked bulk fix reads `Fix all 56` with a lock affordance — not `Upgrade to unlock`. The user should see precisely what they would get, quantified against their own file. The count is the argument.
 
-**Never hide a finding.** Detection is free without qualification. No issue, no rule, no category and no part of the score is ever withheld. Locked states appear only on *actions*.
+**Never hide a finding.** Detection is free without qualification. No issue, no rule, no category and no part of the score is ever withheld. Locked states appear only on _actions_.
 
 **One upgrade surface, not several.** A single sheet explaining the paid tier, reachable from any lock. No interstitials, no repeat prompting after dismissal, nothing on the scan-complete screen. The product's case is made by the issue list; a tool that nags while the user is working is one they close.
 
-| Surface | Free state |
-|---|---|
-| Bulk fix button | Enabled, shows count, lock icon, opens upgrade sheet |
-| Single fix button | Fully functional |
-| Suppress button | `Dismiss for this session` · secondary link to persistent |
-| Export button | Enabled, lock icon, opens upgrade sheet |
-| Existing team suppressions | Honoured and visible; editing locked |
+| Surface                    | Free state                                                |
+| -------------------------- | --------------------------------------------------------- |
+| Bulk fix button            | Enabled, shows count, lock icon, opens upgrade sheet      |
+| Single fix button          | Fully functional                                          |
+| Suppress button            | `Dismiss for this session` · secondary link to persistent |
+| Export button              | Enabled, lock icon, opens upgrade sheet                   |
+| Existing team suppressions | Honoured and visible; editing locked                      |
 
 ---
 
 ## 6. Open items
 
-| Item | Milestone |
-|---|---|
-| Trial length | M8 |
-| Price point | M8 |
-| Confirm single-issue fix is free (§1.1) | M0 |
-| Community listing copy for the free/paid line | M8 |
+| Item                                          | Milestone |
+| --------------------------------------------- | --------- |
+| Trial length                                  | M8        |
+| Price point                                   | M8        |
+| Confirm single-issue fix is free (§1.1)       | M0        |
+| Community listing copy for the free/paid line | M8        |

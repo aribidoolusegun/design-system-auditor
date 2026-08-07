@@ -52,14 +52,14 @@ Classification runs **once**, during the M2 traversal, and is cached on the snap
 
 It is computed **bottom-up in a single post-order pass**. Each node rolls up six accumulators from its children in O(1):
 
-| Accumulator | Rolled up as |
-|---|---|
-| `subtreeLeafCount` | sum of children, or 1 at a leaf |
-| `subtreeMaxDepth` | 1 + max of children |
-| `subtreeHasText` | OR of children, or `type === 'TEXT'` |
-| `subtreeHasNonVector` | OR of children, or node is not vector-class |
-| `subtreeHasAutoLayout` | OR of children, or `layoutMode !== 'NONE'` |
-| `subtreeDistinctFills` | union of children, **capped at 16** |
+| Accumulator            | Rolled up as                                |
+| ---------------------- | ------------------------------------------- |
+| `subtreeLeafCount`     | sum of children, or 1 at a leaf             |
+| `subtreeMaxDepth`      | 1 + max of children                         |
+| `subtreeHasText`       | OR of children, or `type === 'TEXT'`        |
+| `subtreeHasNonVector`  | OR of children, or node is not vector-class |
+| `subtreeHasAutoLayout` | OR of children, or `layoutMode !== 'NONE'`  |
+| `subtreeDistinctFills` | union of children, **capped at 16**         |
 
 Total cost is O(n) with a small constant. The cap on `subtreeDistinctFills` matters: an uncapped set union over a 200,000-node tree is a memory problem in its own right, and every threshold that reads it is satisfied at or below 16.
 
@@ -87,24 +87,24 @@ Auto Layout is the strongest of the three signals. Artwork does not use Auto Lay
 
 Evaluated on candidates that pass §4. Weighted signals, threshold **≥ 5**:
 
-| Signal | Weight |
-|---|---|
-| `max(width, height) ≤ iconMaxSize` (default 64) | +2 |
-| Aspect ratio between 0.5 and 2.0 | +1 |
-| `subtreeLeafCount ≤ 12` | +1 |
-| `subtreeMaxDepth ≤ 4` | +1 |
-| Name matches `iconNamePatterns` | +2 |
-| Node is, or is an instance of, a component whose name or set name matches `iconNamePatterns` | +2 |
+| Signal                                                                                       | Weight |
+| -------------------------------------------------------------------------------------------- | ------ |
+| `max(width, height) ≤ iconMaxSize` (default 64)                                              | +2     |
+| Aspect ratio between 0.5 and 2.0                                                             | +1     |
+| `subtreeLeafCount ≤ 12`                                                                      | +1     |
+| `subtreeMaxDepth ≤ 4`                                                                        | +1     |
+| Name matches `iconNamePatterns`                                                              | +2     |
+| Node is, or is an instance of, a component whose name or set name matches `iconNamePatterns` | +2     |
 
 Worked cases:
 
-| Node | Score | Result |
-|---|---|---|
-| 24×24 unnamed vector group, 3 paths, depth 2 | 2+1+1+1 = **5** | Icon |
-| 24×24 named `icon/search` | 2+1+1+1+2 = **7** | Icon |
-| 16×16 instance of `Icons/Chevron` | 2+1+1+1+2+2 = **9** | Icon |
-| 120×120 vector group, 4 paths, unnamed | 0+1+1+1 = **3** | Not an icon |
-| 200×40 vector wordmark | 0+0+1+1 = **2** | Not an icon |
+| Node                                         | Score               | Result      |
+| -------------------------------------------- | ------------------- | ----------- |
+| 24×24 unnamed vector group, 3 paths, depth 2 | 2+1+1+1 = **5**     | Icon        |
+| 24×24 named `icon/search`                    | 2+1+1+1+2 = **7**   | Icon        |
+| 16×16 instance of `Icons/Chevron`            | 2+1+1+1+2+2 = **9** | Icon        |
+| 120×120 vector group, 4 paths, unnamed       | 0+1+1+1 = **3**     | Not an icon |
+| 200×40 vector wordmark                       | 0+0+1+1 = **2**     | Not an icon |
 
 **Structural signals alone reach the threshold** for a typical icon, which is deliberate — name signals are worth 2 of the required 5 and can never carry a classification by themselves. Teams with non-English or unconventional naming are not penalised, and the classifier is harder to trip accidentally by renaming.
 
@@ -114,20 +114,20 @@ Worked cases:
 
 Evaluated on candidates that pass §4 and were **not** classified as icons. Threshold **≥ 4**:
 
-| Signal | Weight |
-|---|---|
-| `subtreeLeafCount ≥ 12` | +2 |
-| `subtreeDistinctFills ≥ 8` | +2 |
-| `max(width, height) > iconMaxSize` | +2 |
-| Name matches `illustrationNamePatterns` | +2 |
+| Signal                                  | Weight |
+| --------------------------------------- | ------ |
+| `subtreeLeafCount ≥ 12`                 | +2     |
+| `subtreeDistinctFills ≥ 8`              | +2     |
+| `max(width, height) > iconMaxSize`      | +2     |
+| Name matches `illustrationNamePatterns` | +2     |
 
-| Node | Score | Result |
-|---|---|---|
-| 300×200 vector scene, 40 paths, 15 fills | 2+2+2 = **6** | Illustration |
-| 400×300 named `Spot/Empty state`, 9 paths, 4 fills | 2+2 = **4** | Illustration |
-| 120×120, 4 paths, 3 fills, unnamed | 2 = **2** | Unclassified |
+| Node                                               | Score         | Result       |
+| -------------------------------------------------- | ------------- | ------------ |
+| 300×200 vector scene, 40 paths, 15 fills           | 2+2+2 = **6** | Illustration |
+| 400×300 named `Spot/Empty state`, 9 paths, 4 fills | 2+2 = **4**   | Illustration |
+| 120×120, 4 paths, 3 fills, unnamed                 | 2 = **2**     | Unclassified |
 
-That last row is the deliberate conservative failure. A 120×120 four-path graphic is *probably* a spot illustration, and we leave it fully eligible anyway — per `SETTINGS.md` §1.2, the safe direction is to scan something we should have skipped, because the user can see and dismiss noise but cannot see an omission.
+That last row is the deliberate conservative failure. A 120×120 four-path graphic is _probably_ a spot illustration, and we leave it fully eligible anyway — per `SETTINGS.md` §1.2, the safe direction is to scan something we should have skipped, because the user can see and dismiss noise but cannot see an omission.
 
 ---
 
@@ -135,7 +135,7 @@ That last row is the deliberate conservative failure. A 120×120 four-path graph
 
 **Name-driven only.** A candidate matching `logoNamePatterns` is classified as a logo.
 
-There is no reliable structural signature for a logo. A brand mark can be one path or two hundred, square or 8:1, monochrome or full colour — the only thing that distinguishes it from any other vector artwork is what it *means*. Inventing structural signals here would produce a classifier that is confidently arbitrary.
+There is no reliable structural signature for a logo. A brand mark can be one path or two hundred, square or 8:1, monochrome or full colour — the only thing that distinguishes it from any other vector artwork is what it _means_. Inventing structural signals here would produce a classifier that is confidently arbitrary.
 
 The honest consequence, stated rather than hidden: **unnamed logos are not detected**, and their brand colours will be reported as hardcoded values. The mitigation is suppression, which is the correct tool for a small number of deliberate, permanent exceptions.
 
@@ -143,15 +143,15 @@ The honest consequence, stated rather than hidden: **unnamed logos are not detec
 
 ## 8. The exemption matrix
 
-| Class | Colour | Typography | Layout | Spacing | Component | Variable |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|
-| **Icon** | ✅ | ⊘ | ⊘ | ⊘ | ✅ | ✅ |
-| **Illustration** | ⊘ | ⊘ | ⊘ | ⊘ | ✅ | ⊘ |
-| **Logo** | ⊘ | ⊘ | ⊘ | ⊘ | ✅ | ⊘ |
-| **Zero-area** | ⊘ | ⊘ | ⊘ | ⊘ | ⊘ | ⊘ |
-| **Fully transparent** | ⊘ | ⊘ | ⊘ | ⊘ | ⊘ | ⊘ |
-| **Clipped out** | ⊘ | ⊘ | ⊘ | ⊘ | ⊘ | ⊘ |
-| **Cover frame** | ⊘ | ⊘ | ⊘ | ⊘ | ⊘ | ⊘ |
+| Class                 | Colour | Typography | Layout | Spacing | Component | Variable |
+| --------------------- | :----: | :--------: | :----: | :-----: | :-------: | :------: |
+| **Icon**              |   ✅   |     ⊘      |   ⊘    |    ⊘    |    ✅     |    ✅    |
+| **Illustration**      |   ⊘    |     ⊘      |   ⊘    |    ⊘    |    ✅     |    ⊘     |
+| **Logo**              |   ⊘    |     ⊘      |   ⊘    |    ⊘    |    ✅     |    ⊘     |
+| **Zero-area**         |   ⊘    |     ⊘      |   ⊘    |    ⊘    |     ⊘     |    ⊘     |
+| **Fully transparent** |   ⊘    |     ⊘      |   ⊘    |    ⊘    |     ⊘     |    ⊘     |
+| **Clipped out**       |   ⊘    |     ⊘      |   ⊘    |    ⊘    |     ⊘     |    ⊘     |
+| **Cover frame**       |   ⊘    |     ⊘      |   ⊘    |    ⊘    |     ⊘     |    ⊘     |
 
 **Icons keep colour and variable eligibility.** This is the single most consequential cell in the table and the whole reason §1 rejects binary exclusion. Unbound icon fills are a large and genuinely valuable finding class in real design systems, and the naive reading of `SPEC.md` would have discarded every one of them.
 
@@ -185,7 +185,7 @@ Common in real files: content parked outside a frame's visible area, carousel sl
 
 The page's designated thumbnail. It is marketing artwork about the file, not part of the product the file describes.
 
-### 9.5 Loose canvas content — *off by default*
+### 9.5 Loose canvas content — _off by default_
 
 Nodes on a page containing frames that are not themselves inside any frame. Typically scratch work, pasted references and working notes.
 
@@ -199,7 +199,7 @@ Guard rails that override every heuristic in this document.
 
 **Nodes with a bound variable or an applied style.** Participation in the design system is evidence that the node is part of it, and it must stay measurable. Without this rule a file could improve its score by tokenising its icons — the exact behaviour the score exists to reward, inverted into a way to disappear from the denominator.
 
-**Component and component-set definitions.** Auditing the library is the entire point. A component is never exempted by classification, however icon-like it looks; only its *instances* can be.
+**Component and component-set definitions.** Auditing the library is the entire point. A component is never exempted by classification, however icon-like it looks; only its _instances_ can be.
 
 **Explicitly selected nodes under `selection` scope.** If a user selects an icon and scans the selection, they expect findings. Explicit intent beats inference, always.
 
@@ -211,18 +211,18 @@ Guard rails that override every heuristic in this document.
 
 All project-scoped. All affect the score.
 
-| Key | Default |
-|---|---|
-| `exclusions.heuristics.enabled` | `true` |
-| `exclusions.heuristics.iconMaxSize` | `64` |
-| `exclusions.heuristics.iconNamePatterns` | `["icon/*", "icons/*", "ic-*", "*icon*"]` |
+| Key                                              | Default                                                       |
+| ------------------------------------------------ | ------------------------------------------------------------- |
+| `exclusions.heuristics.enabled`                  | `true`                                                        |
+| `exclusions.heuristics.iconMaxSize`              | `64`                                                          |
+| `exclusions.heuristics.iconNamePatterns`         | `["icon/*", "icons/*", "ic-*", "*icon*"]`                     |
 | `exclusions.heuristics.illustrationNamePatterns` | `["illustration*", "*illo*", "graphic/*", "spot/*", "art/*"]` |
-| `exclusions.heuristics.logoNamePatterns` | `["logo*", "*logo*", "wordmark*", "brandmark*"]` |
-| `exclusions.heuristics.forceIncludePatterns` | `[]` |
-| `exclusions.excludeFullyTransparent` | `true` |
-| `exclusions.excludeClippedOut` | `true` |
-| `exclusions.excludeCoverFrame` | `true` |
-| `exclusions.excludeLooseCanvasContent` | **`false`** |
+| `exclusions.heuristics.logoNamePatterns`         | `["logo*", "*logo*", "wordmark*", "brandmark*"]`              |
+| `exclusions.heuristics.forceIncludePatterns`     | `[]`                                                          |
+| `exclusions.excludeFullyTransparent`             | `true`                                                        |
+| `exclusions.excludeClippedOut`                   | `true`                                                        |
+| `exclusions.excludeCoverFrame`                   | `true`                                                        |
+| `exclusions.excludeLooseCanvasContent`           | **`false`**                                                   |
 
 Name patterns are matched case-insensitively against the node name and, for instances, against the main component and component-set names.
 
@@ -253,14 +253,14 @@ This is the same commitment as `ScanStats.truncated`: whatever the tool did not 
 
 Stated plainly, because a heuristic document that claims no failure modes is not describing a heuristic.
 
-| Failure | Direction | Assessment |
-|---|---|---|
-| Mid-size unnamed spot graphics stay eligible | Noise | Accepted — the safe direction |
-| Icon sets built with Auto Layout wrappers fail the §4 gate | Noise | Accepted — they genuinely look like UI |
-| Unnamed logos are missed entirely | Noise | Accepted — suppression is the right tool |
-| Non-English naming yields no name signal | Noise | Mitigated — structural signals alone suffice |
-| A large monochrome illustration with few paths may classify as neither | Noise | Accepted |
-| An icon-sized UI element built only from rectangles could classify as an icon | **Omission** | The one direction that matters — see below |
+| Failure                                                                       | Direction    | Assessment                                   |
+| ----------------------------------------------------------------------------- | ------------ | -------------------------------------------- |
+| Mid-size unnamed spot graphics stay eligible                                  | Noise        | Accepted — the safe direction                |
+| Icon sets built with Auto Layout wrappers fail the §4 gate                    | Noise        | Accepted — they genuinely look like UI       |
+| Unnamed logos are missed entirely                                             | Noise        | Accepted — suppression is the right tool     |
+| Non-English naming yields no name signal                                      | Noise        | Mitigated — structural signals alone suffice |
+| A large monochrome illustration with few paths may classify as neither        | Noise        | Accepted                                     |
+| An icon-sized UI element built only from rectangles could classify as an icon | **Omission** | The one direction that matters — see below   |
 
 The last row is the only failure mode that causes a **false negative**, and false negatives are the serious error here: a wrongly exempted node is a defect the tool silently declined to report. Two things bound it. Icons retain colour, variable and component eligibility, so even a misclassification only exempts layout, spacing and typography. And the §4 gate requires no text and no Auto Layout anywhere in the subtree, which excludes essentially every real interactive element.
 
@@ -284,10 +284,10 @@ If precision falls short, thresholds rise. `iconMaxSize` and the two score thres
 
 ## 15. Rejected approaches
 
-| Approach | Why not |
-|---|---|
-| Pure name matching | Fragile, convention-dependent, silently useless for teams with different naming |
-| Rasterise and analyse the image | `exportAsync` per candidate is far too slow across thousands of nodes, and pixel analysis is unavailable in the sandbox |
-| Trained classifier | No training data, no runtime, and — decisively — unexplainable. `UI_SPEC.md` §5.2 commits to showing the working; a model that cannot say why it exempted a node breaks that commitment |
-| Binary include/exclude, per `SPEC.md` | Discards unbound icon fills, one of the most valuable finding classes in the product. §1 |
-| Occlusion analysis for nodes hidden behind opaque covers | O(n²) geometry, and blend modes make the result unsound anyway |
+| Approach                                                 | Why not                                                                                                                                                                                 |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pure name matching                                       | Fragile, convention-dependent, silently useless for teams with different naming                                                                                                         |
+| Rasterise and analyse the image                          | `exportAsync` per candidate is far too slow across thousands of nodes, and pixel analysis is unavailable in the sandbox                                                                 |
+| Trained classifier                                       | No training data, no runtime, and — decisively — unexplainable. `UI_SPEC.md` §5.2 commits to showing the working; a model that cannot say why it exempted a node breaks that commitment |
+| Binary include/exclude, per `SPEC.md`                    | Discards unbound icon fills, one of the most valuable finding classes in the product. §1                                                                                                |
+| Occlusion analysis for nodes hidden behind opaque covers | O(n²) geometry, and blend modes make the result unsound anyway                                                                                                                          |
