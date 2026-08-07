@@ -39,6 +39,28 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 - Tailwind is 21 exclusive packages, 13 of them platform-specific native binaries — the largest single item in the tree. Kept for now because dropping it contradicts `PROJECT.md`. Recommend deciding at M4 — `DEPENDENCIES.md` §6.3
 
+### Task 1.3 — TypeScript project configuration ✅
+
+- Added `tsconfig.base.json` — shared strict options, nothing environment-specific
+- Added four project configs wired as references: `shared`, `analysis`, `main`, `ui`
+- Added `tsconfig.json` — solution file holding no source of its own
+- Added six placeholder module barrels under `src/`, one per architectural layer
+- `.tsbuild/` added to `.gitignore`
+
+**The architecture is now enforced by the compiler, not by convention**
+
+| Constraint | Mechanism | Verified |
+|---|---|---|
+| Sandbox has no DOM | `lib` omits `DOM` in `main` | `document.querySelector` → TS2584 |
+| Iframe has no Figma API | `types: []` in `ui` | `figma` → TS2304 |
+| `analysis/` is pure | `types: []`, no `DOM` | both rejected |
+| `analysis/` cannot import `main/` | reference DAG | TS6307 |
+| The UI cannot import an analyser | `ui` does not reference `analysis` | TS6307 |
+
+Fifteen probes, each written, compiled and deleted. Build timings: cold 0.38 s, no-op 0.11 s; touching `ui` rebuilds `ui` alone and reports the other three up to date.
+
+**Flags deliberately omitted** — `noUnusedLocals` / `noUnusedParameters` (ESLint handles these with better ergonomics at task 1.4), `noImplicitOverride` (no inheritance in the design), `forceConsistentCasingInFileNames` (default since TS 5). `tsconfig.node.json` deferred to task 2.1, when there are config files to check.
+
 ---
 
 ### Not yet done
@@ -47,7 +69,6 @@ Listed so the entries above are not read as more than they are.
 
 | | Task |
 |---|---|
-| TypeScript **configured** — two `tsconfig` targets, strict | 1.3 |
 | ESLint and Prettier **configured** | 1.4 |
 | The `analysis/` import boundary rule | 1.5 |
 | CI pipeline | 1.6 |
