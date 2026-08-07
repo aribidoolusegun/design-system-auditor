@@ -97,9 +97,6 @@ Listed so the entries above are not read as more than they are.
 
 |                                                    | Task    |
 | -------------------------------------------------- | ------- |
-| ESLint and Prettier **configured**                 | 1.4     |
-| The `analysis/` import boundary rule               | 1.5     |
-| CI pipeline                                        | 1.6     |
 | Vite **configured** — dual build targets           | 2.1–2.2 |
 | `manifest.json`                                    | 2.4     |
 | Plugin skeleton, message round trip                | 3.1–3.4 |
