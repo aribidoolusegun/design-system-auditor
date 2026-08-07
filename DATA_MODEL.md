@@ -1,0 +1,324 @@
+# Data Model
+
+**Status:** M0 specification. Definitive.
+**Applies to:** all layers — `main/`, `analysis/`, `ui/`, `bridge/`.
+
+This document defines the shared vocabulary of the plugin. Every layer agrees on these shapes; nothing crosses a module boundary that isn't described here. Type definitions below are the specification, not implementation — they belong in `src/types/` when M1 begins.
+
+---
+
+## 1. Constraints that shape everything below
+
+**Serialisability.** Every value in this document crosses the sandbox/iframe `postMessage` boundary, which uses structured clone. That means: no class instances, no functions, no `Date` objects, no `Map`/`Set` in persisted shapes, no references to Figma nodes. Plain objects, arrays and primitives only. Timestamps are ISO 8601 strings. This is a hard constraint, not a style preference — violating it fails at runtime, not compile time.
+
+**No Figma types in `analysis/`.** Nothing here imports from `@figma/plugin-typings`. The analysis layer must be runnable in a plain Node test process with no Figma global. This is what makes the "testable" claim real.
+
+**Versioned.** Reports and suppressions persist — in file plugin data and in client storage — and will outlive schema changes. Everything persisted carries a schema version.
+
+---
+
+## 2. Identity: `Issue.id` vs `Issue.fingerprint`
+
+This is the most important decision in the document, and getting it wrong breaks suppressions.
+
+An issue needs two different identifiers because they answer two different questions:
+
+| | `id` | `fingerprint` |
+|---|---|---|
+| **Question** | "which row is this?" | "have I seen this problem before?" |
+| **Lifetime** | one scan run | across runs, across sessions, across collaborators |
+| **Derived from** | run ID + index | the *invariant* of the finding |
+| **Used by** | React keys, UI selection | suppressions, diffing runs, trend tracking |
+
+The naive approach — hash the rule ID plus the node IDs — looks stable but isn't. Consider a duplicate-colour finding covering 47 layers using `#FF0000`. A designer adds a 48th layer. Hash the node set and the fingerprint changes, the suppression silently stops matching, and 48 issues the user explicitly dismissed reappear. That is the kind of bug that gets a plugin uninstalled.
+
+**Rule:** the fingerprint is computed from what the finding is *about*, not from every node it touches. Each rule declares its own fingerprint strategy:
+
+- **Node-scoped rules** (detached instance, frame missing Auto Layout) → `ruleId + nodeId`
+- **Value-scoped rules** (duplicate colour, off-grid spacing) → `ruleId + canonicalValue`
+- **Cluster-scoped rules** (near-duplicate colour, duplicate text styles) → **member-wise**, see §2.1
+
+Where `canonicalValue` is normalised first — `#FF0000`, `#ff0000` and `rgb(255,0,0)` must produce one fingerprint, not three. Normalisation is owned by a single canonical implementation in `utils/colour`; no other document or module restates it.
+
+```ts
+type IssueId = string;        // ephemeral, per-run
+type Fingerprint = string;    // stable, persisted
+```
+
+### 2.1 Cluster findings are suppressed member-wise
+
+A first draft of this document prescribed `ruleId + canonicalClusterKey` for cluster-scoped rules. That reintroduces the exact failure this section exists to prevent, and worse.
+
+**Cluster membership is a function of a setting.** `DSA-COL-002` clusters by `detection.colour.similarityThreshold`. Raise ΔE from 2.0 to 2.5 and two clusters merge; the cluster key changes; every suppression on it silently stops matching. The trigger is not a designer adding a layer — it is *the user adjusting a setting the UI actively encourages them to adjust*.
+
+**Cluster findings therefore carry no cluster-level fingerprint.** A suppression on a cluster expands into pairwise member records:
+
+> Suppressing "these three greys are near-duplicates" records three statements of the form *"`#1A1A1A` and `#1B1B1B` are intentionally distinct."*
+
+Threshold-independent, and correct under both merge and split. If the threshold later separates the cluster, the surviving pairs remain suppressed and any newly-formed pair is correctly reported as new.
+
+The UI still presents one cluster-level action. Expansion happens in the persistence layer, never in the interface.
+
+Affected rules: `DSA-COL-002`, `DSA-TYP-002`, `DSA-TYP-004`, `DSA-TYP-005`, `DSA-CMP-002`, `DSA-CMP-004`.
+
+---
+
+## 3. Core types
+
+### 3.1 Severity and confidence
+
+```ts
+type Severity = 'critical' | 'high' | 'medium' | 'low';
+
+type Confidence = 'certain' | 'probable' | 'heuristic';
+```
+
+Severity is *how much it matters*. Confidence is *how sure we are*. They are independent and conflating them is a common mistake in this category of tool.
+
+A detached component instance is `certain` — the API tells us definitively. "This frame should use Auto Layout" is `heuristic` — we're inferring intent from geometry and we will sometimes be wrong.
+
+Confidence exists to serve the precision-over-recall principle from the review. **The UI hides `heuristic` findings behind a toggle by default.** This lets us ship ambitious detection without drowning users in false positives, and it means a rule that's occasionally wrong is a feature we can ship rather than one we must cut.
+
+Rules declare a default severity; users may override per rule in settings. Confidence is set by the analyser per finding and is not user-configurable.
+
+### 3.2 Node references
+
+```ts
+interface NodeRef {
+  readonly id: string;           // Figma node ID
+  readonly name: string;         // denormalised for display
+  readonly type: string;         // NodeType as string, e.g. 'FRAME'
+  readonly pageId: string;
+  readonly pageName: string;     // denormalised
+  readonly path?: readonly string[];  // ancestor names, root-first
+}
+```
+
+Name, type and page name are **deliberately denormalised**. The UI lives in the iframe and cannot query Figma; without this it would need a round trip per row to render a list. For a ten-thousand-row list that is not viable. The cost is staleness — if a layer is renamed mid-session the report shows the old name until rescan, which is acceptable.
+
+`path` is optional because computing it for every node is expensive; it's populated lazily when the user expands a row.
+
+### 3.3 Issue
+
+```ts
+interface Issue {
+  readonly id: IssueId;
+  readonly fingerprint: Fingerprint;
+  readonly ruleId: RuleId;
+  readonly category: RuleCategory;
+  readonly severity: Severity;
+  readonly confidence: Confidence;
+
+  readonly title: string;              // short, human, specific
+  readonly detail: string;             // why this is a problem
+  readonly occurrences: readonly NodeRef[];
+
+  readonly evidence?: IssueEvidence;   // rule-specific structured data
+  readonly fix?: FixDescriptor;
+  readonly suppressed: boolean;
+}
+```
+
+**`occurrences` is an array, never a single node.** Many of the most valuable findings are inherently about a *set* — "these 47 layers use a hardcoded red that matches your `colour/danger` variable" is one issue, not 47. Modelling it as one-issue-per-node would produce a list users cannot act on and a health score that punishes large files arbitrarily. Single-node rules simply have one occurrence.
+
+`evidence` is a discriminated union carrying rule-specific structured data the UI needs for rich rendering — the actual colour swatches for a duplicate-colour finding, the measured gap values for a spacing finding, the contrast ratio for an a11y finding. Discriminated on `ruleId` category so the UI can switch on it exhaustively.
+
+### 3.4 Fixes
+
+```ts
+interface FixDescriptor {
+  readonly kind: FixKind;
+  readonly label: string;              // imperative, e.g. 'Bind to colour/danger'
+  readonly applicableTo: readonly string[];  // node IDs; may be a subset of occurrences
+  readonly payload: FixPayload;        // discriminated on kind
+}
+
+type FixKind =
+  | 'bind-variable'
+  | 'apply-text-style'
+  | 'apply-paint-style';
+```
+
+v1 ships `bind-variable` and `apply-text-style` only, per the locked scope. The type is open for extension; the registry gates what's actually offered.
+
+`applicableTo` may be narrower than `occurrences` — a fix might be safe for 40 of 47 layers and unsafe for the rest (locked layers, instances whose property is not overridable). The UI must communicate partial applicability rather than silently doing less than promised.
+
+Fixes are **described** in `analysis/` and **executed** in `main/`. The analysis layer never touches Figma; it emits a declarative descriptor which the sandbox interprets. This keeps the pure layer pure and makes fixes testable as data.
+
+### 3.5 Scan scope
+
+```ts
+type ScanScope =
+  | { readonly kind: 'selection' }
+  | { readonly kind: 'page'; readonly pageId: string }
+  | { readonly kind: 'file' };
+```
+
+`page` is the default. `file` requires `figma.loadAllPagesAsync()` and must be presented with an explicit cost warning on large files, per Figma's own guidance.
+
+---
+
+## 4. Settings
+
+> **Superseded.** An earlier draft declared a single `Settings` interface persisted to `figma.clientStorage`. That is wrong for roughly half of the keys — the spacing grid is a property of the *design system*, not the person auditing it. **`SETTINGS.md` §2 is authoritative.**
+
+Settings split into two persisted objects:
+
+| | `ProjectSettings` | `UserSettings` |
+|---|---|---|
+| Stored in | document plugin data | `figma.clientStorage` |
+| Contains | detection, exclusions, rule overrides, accessibility | view, performance, AI, telemetry |
+| Affects score | **yes** | no |
+| In `settingsHash` | yes | no |
+
+The governing rule: **anything that changes the score must be project-scoped.** Otherwise two colleagues open the same file and get different grades, and the number is unusable as a shared reference.
+
+**Analysers receive `ProjectSettings` only.** `UserSettings` is per-machine; admitting it into `analysis/` would make analysis non-deterministic across collaborators and break the determinism invariant in `HEALTH_SCORE.md` §11.8. `performance.deepScanInstances` is the one score-affecting user key, and it is resolved as a *collection* parameter — it changes the snapshot rather than the interpretation of one, and is recorded there.
+
+Settings remain a **first-class M1 concern**, not an M6 afterthought. Every analyser takes `ProjectSettings` from the very first one written; retrofitting after six analysers exist means touching all six.
+
+---
+
+## 5. Suppressions and dismissal
+
+Two mechanisms, split along the free/paid line in `MONETISATION.md` §3.
+
+### 5.1 Session dismissal — free
+
+Keyed on the ephemeral `Issue.id`, held in memory, gone at the end of the run. It never outlives the report that produced it, so it needs no fingerprint stability at all. Counted in `AuditReport` as `dismissedCount`.
+
+### 5.2 Persistent suppression — paid
+
+```ts
+interface SuppressionRecord {
+  readonly schemaVersion: number;
+  readonly ruleId: RuleId;
+  readonly fingerprint: Fingerprint | null;   // null for cluster rules
+  readonly members: readonly string[] | null; // pairwise keys, cluster rules only
+  readonly suppressedAt: string;              // ISO 8601
+  readonly note?: string;
+}
+```
+
+Persisted to **document plugin data**, not client storage. A suppression is a statement about *this file* — "we know these two greys differ, it's intentional" — and it must travel with the file across the whole team. Per-user storage would mean every collaborator rediscovering the same 400 accepted exceptions.
+
+`fingerprint` and `members` are mutually exclusive. Node- and value-scoped rules use `fingerprint`; cluster-scoped rules use `members`, holding the pairwise keys described in §2.1. A cluster suppression is stored as several records or one record with several members — never as a cluster key.
+
+**A lapsed subscription never un-suppresses.** Existing records continue to be honoured; the user simply cannot create or edit more. Silently reverting them would make a team's score jump on a billing hiccup and present the file as newly broken.
+
+Plugin data has a size ceiling, so records are stored compacted under a single key rather than one key each, and pruned when a fingerprint has not been seen in the last N scans.
+
+---
+
+## 6. Health score
+
+```ts
+interface HealthScore {
+  readonly overall: number;                    // 0-100, integer
+  readonly grade: 'A+' | 'A' | 'B' | 'C' | 'D' | 'F';
+  readonly overallUnsuppressed: number;
+  readonly categories: readonly CategoryScore[];
+}
+
+interface CategoryScore {
+  readonly category: RuleCategory;
+  readonly score: number;              // 0-100
+  readonly weight: number;             // contribution to overall
+  readonly eligibleNodes: number;      // denominator
+  readonly weightedViolations: number; // numerator
+}
+```
+
+`eligibleNodes` and `weightedViolations` are exposed deliberately. Users *will* challenge the number, and a score you cannot explain is a score nobody trusts. The UI must be able to show the working.
+
+The formula itself — weights, tolerance curve, grade bands — is specified separately in `HEALTH_SCORE.md`. This document only fixes the shape.
+
+---
+
+## 7. Audit report
+
+```ts
+interface AuditReport {
+  readonly schemaVersion: number;
+  readonly runId: string;
+  readonly startedAt: string;          // ISO 8601
+  readonly durationMs: number;
+  readonly scope: ScanScope;
+  readonly settingsHash: string;
+
+  readonly stats: ScanStats;
+  readonly score: HealthScore;
+  readonly issues: readonly Issue[];
+  readonly recommendations: readonly Recommendation[];
+}
+
+interface ScanStats {
+  readonly nodesVisited: number;
+  readonly pagesScanned: number;
+  readonly truncated: boolean;                 // hit a safety limit
+  readonly dismissedCount: number;             // session dismissals, §5.1
+  readonly excluded: Readonly<Record<ExclusionReason, number>>;
+  readonly eligibleNodes: Readonly<Record<RuleCategory, number>>;
+}
+
+type ExclusionReason =
+  | 'page' | 'hidden' | 'locked' | 'instance-internal' | 'name-pattern'
+  | 'icon' | 'illustration' | 'logo'
+  | 'zero-area' | 'transparent' | 'clipped' | 'cover' | 'loose-canvas';
+
+interface Recommendation {
+  readonly id: string;
+  readonly title: string;
+  readonly rationale: string;
+  readonly ruleIds: readonly RuleId[];
+  readonly estimatedScoreGain: number;
+  readonly affectedNodeCount: number;
+}
+```
+
+`settingsHash` exists so two reports can be compared meaningfully. Comparing a scan run at ΔE 2.0 against one run at ΔE 8.0 is not a trend, it's noise, and the UI needs to be able to detect that and say so.
+
+`truncated` is honesty about limits. If we stop at a safety ceiling on a pathological file, the report says so rather than quietly under-reporting — under-reporting that looks like a clean bill of health is the worst possible failure mode for an audit tool.
+
+`Recommendation` carries `estimatedScoreGain` because the prioritisation question users actually ask is "what should I fix first", and the answer is best-value-per-effort, not highest-severity.
+
+`ScanStats.eligibleNodes` is first-class data, not a derived convenience. Scoring must be re-runnable **without the snapshot** — for heuristic toggling, for suppression and dismissal, for the dual suppressed/unsuppressed pair, and for the counterfactual behind every `estimatedScoreGain`. Carrying the denominators in the report is what makes `score(issues, eligibleCounts, projectSettings)` possible as a standalone pure function.
+
+---
+
+## 8. Bridge payload
+
+`AuditReport` as defined above is the **logical** report. It is not what crosses the process boundary in one message.
+
+Denormalising `name`, `type` and `pageName` onto every `NodeRef` (§3.2) is what makes list rendering possible without a round trip per row — but taken naively it is unbounded. Eight thousand issues averaging twelve occurrences is roughly 96,000 refs, on the order of 12 MB, and structured-cloning that **blocks both the sandbox and the iframe** on precisely the files where the user has already waited longest.
+
+Three-part strategy:
+
+**1 · Summary payload on completion.** Score, stats, recommendations, and issue *headers* — `id`, `fingerprint`, `ruleId`, `category`, `severity`, `confidence`, `suppressed`, occurrence **count**, and one representative `NodeRef`. Exactly what a collapsed list row renders, and nothing more.
+
+**2 · Windowed occurrence fetch.** Full occurrence arrays and `evidence` are requested on demand — when a group expands or the detail panel opens — for a bounded window of issues.
+
+**3 · String interning.** Page names, layer names, rule IDs and type names repeat heavily across a report. A shared string table with integer references typically cuts the payload by 60–80%, and falls out for free if the snapshot adopts the columnar layout described in `ARCHITECTURE.md` §6.4.
+
+`performance.maxOccurrenceDetails` caps stored `NodeRef`s per issue. It **never** caps the occurrence count, which is a single integer, is always exact, and feeds `occurrenceFactor` in the score — capping it would silently understate every cluster finding.
+
+---
+
+## 9. Snapshot contract (outline)
+
+The traversal in `main/` produces a `FileSnapshot` of plain objects; analysers consume it. Full node property coverage is finalised in M2 alongside the traversal engine — this section fixes only the principles:
+
+- Plain, serialisable, no Figma node references, no lazy getters
+- Flat node array plus a parent-index map, not a nested tree — analysers overwhelmingly want filtered iteration, and a flat array with indices is both faster and simpler to test than recursive descent
+- Only properties some analyser actually needs; snapshotting everything is the main memory risk on large files
+- Pre-computed derived values that are expensive at the Figma boundary but cheap once extracted (resolved fills, effective opacity, bound variable IDs)
+
+---
+
+## 10. Open items deferred to later milestones
+
+| Item | Deferred to | Why |
+|---|---|---|
+| `NodeSnapshot` property list | M2 | Driven by what the traversal can cheaply extract |
+| `IssueEvidence` variants | M3–M5 | One per rule; defined as each analyser is built |
+| Trend/history types | v1.2 | Requires persistence beyond a single run |

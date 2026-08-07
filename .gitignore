@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Build output — Figma loads from dist/, so a committed stale bundle is a
+# confusing class of bug. Never commit it.
+dist/
+build/
+*.tsbuildinfo
+
+# Test artefacts
+coverage/
+.vitest/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Editors
+.idea/
+*.swp
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
