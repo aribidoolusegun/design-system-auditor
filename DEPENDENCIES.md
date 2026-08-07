@@ -64,8 +64,8 @@ These ship inside `dist/ui.html`.
 | Package | Why |
 |---|---|
 | `vite` | Two build targets from one repo, per `ARCHITECTURE.md` §3. Named in `PROJECT.md`. |
-| `tailwindcss` | Named in `PROJECT.md`. **Under review — see §6.3.** |
-| `@tailwindcss/vite` | Tailwind 4's first-party Vite integration. Replaces `postcss`, `autoprefixer` and `postcss.config.js` outright. **Under review — see §6.3.** |
+| `tailwindcss` | **Under review — §6.3 below.** Named in `PROJECT.md`. |
+| `@tailwindcss/vite` | **Under review — §6.3 below.** Tailwind 4's first-party Vite integration; replaces `postcss`, `autoprefixer` and `postcss.config.js` outright. |
 
 ### Testing — 2
 

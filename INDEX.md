@@ -24,6 +24,8 @@
 | `UI_SPEC.md` | Every screen, state, theme, keyboard model | M0 → M4 | ✅ Definitive |
 | `MONETISATION.md` | Free/paid boundary, entitlements, locked states | M0 → M8 | ⚠️ Pricing open |
 | `M1_PLAN.md` | Readiness review, M1 task breakdown, spikes, risks | M1 | ✅ Approved |
+| `DEPENDENCIES.md` | Dependency policy, justifications, rejections | M1 | ✅ Current |
+| `CHANGELOG.md` | What shipped, task by task | Living | ✅ Current |
 | `DESIGN_REVIEW.md` | 24 findings, resolution log, milestone plan | M0 | ✅ Current |
 | `REVIEW_AND_PLAN.md` | First review, decisions 1–5 | — | 📜 Historical |
 | `SPIKES.md` | Four spike findings and decisions | M1 | 🔜 Produced by M1 |
@@ -152,6 +154,22 @@ For someone joining cold:
 **Owner milestone** — M0 → **M8** (`main/entitlements/`), locked states built at M4.
 **Last reviewed** — 7 Aug 2026, written at M0 close.
 **Implementation status** — Specification. ⚠️ Trial length and price point open until M8. §1.1 flags three derived positions worth confirming.
+
+### `DEPENDENCIES.md`
+**Purpose** — The dependency policy. Four admission questions, per-package justification, rejections with reasons, deferrals with target milestones, and the procedure for adding anything new.
+**Depends on** — `PROJECT.md`, `ARCHITECTURE.md`, `SPEC.md`, `UI_SPEC.md`, `COLOUR_SIMILARITY.md`, `SETTINGS.md`, `HEALTH_SCORE.md`.
+**Used by** — `CHANGELOG.md`.
+**Owner milestone** — M1 task 1.2. Living thereafter — every addition amends it first.
+**Last reviewed** — 7 Aug 2026, after cutting four dependencies.
+**Implementation status** — Governs `package.json`. §6.3 carries one open decision (Tailwind, due M4).
+
+### `CHANGELOG.md`
+**Purpose** — What shipped, task by task, with decisions recorded at the point they were taken. Distinguishes *installed* from *configured*.
+**Depends on** — `M1_PLAN.md`, `DESIGN_REVIEW.md`, `DEPENDENCIES.md`, `PROJECT.md`.
+**Used by** — none.
+**Owner milestone** — Living. Updated at every task close.
+**Last reviewed** — 7 Aug 2026.
+**Implementation status** — n/a.
 
 ### `DESIGN_REVIEW.md`
 **Purpose** — Second design review: 24 findings with severities, the four locked decisions 5–8, the resolution log, and the current milestone plan M0–M8.
