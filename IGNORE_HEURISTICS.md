@@ -175,6 +175,12 @@ These are not artwork classes. They are nodes that cannot meaningfully carry a d
 
 Worth calling out separately because **`ignoreHiddenLayers` does not catch this.** A node with `visible: true` and `opacity: 0` is a distinct and common case — it appears throughout prototypes and animation-ready components — and every rule would otherwise treat it as live UI.
 
+> **Not implemented at M2.2 — §9.3 and §9.4 are blocked on two collector fields.**
+>
+> Clipped-out detection needs `absoluteBoundingBox` and an ancestor's `clipsContent`; cover-frame detection needs the page's designated thumbnail node. `NodeSnapshot` carries none of them, and M2.2 was scoped not to change the collector.
+>
+> Both are additive: two optional fields on `NodeSnapshot` and one on `PageSnapshot`, filled in `collectors/node.ts` and `collectors/document.ts`. Everything else in §9 is implemented. Flagged rather than skipped silently, because a structural exclusion that is specified and absent looks identical to one that ran and found nothing.
+
 ### 9.3 Clipped out
 
 The node's absolute bounds fall entirely outside the nearest ancestor with `clipsContent: true`.

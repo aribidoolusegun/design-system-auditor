@@ -156,7 +156,15 @@ Scoring never touches the snapshot. It must be re-runnable on its own, because f
 
 ## 5. The exclusion pipeline
 
-One pipeline, in `main/`, applied during traversal, in a fixed order:
+One pipeline, in a fixed order:
+
+> **Amended at M2.2 — stage 7 cannot run during traversal.** This section originally said "in `main/`, applied during traversal". Stages 1–2 do run there, in `resolveScope`. Stages 3–7 are implemented in `analysis/exclusions/` as a pure pass over the snapshot, and stage 7 has no choice in the matter.
+>
+> `IGNORE_HEURISTICS.md` §4's classification gate is `¬subtreeHasText ∧ ¬subtreeHasNonVector ∧ ¬subtreeHasAutoLayout`, and §5–§6 need `subtreeLeafCount`, `subtreeMaxDepth` and `subtreeDistinctFills`. Every one is a property of a node's **entire subtree**. A pre-order walk visits a node _before_ its descendants, so at the moment it would classify, it knows nothing about what lies beneath. No ordering of a single pre-order pass fixes that.
+>
+> `DATA_MODEL.md` §9's flat array plus `parentIndex[i] < i` turns it into one backwards loop: every child is folded before its parent is reached.
+>
+> **Two consequences.** Eligibility becomes re-runnable without re-scanning — toggling `ignoreLockedLayers` recomputes denominators over an array already held, and `SETTINGS.md` actively encourages users to adjust these. The cost is that the snapshot holds nodes that will be excluded, so memory is higher than the original design; §6.4 leaves that decision to M2 after measurement, and if it proves tight, stages 3–6 move into the walk's existing `eligibility` hook while the pure pass stays authoritative for the per-category mask.
 
 ```
 1. Scope        selection / page / file
@@ -205,7 +213,9 @@ Two rules hide quadratic complexity and both need an index:
 
 An earlier draft of this section specified a grid edge of `T` with a Euclidean pre-filter at radius `T`. That is **unsound**: the ratio `CIE76 / ΔE₀₀` reaches 7.0 in the saturated blue region, so a radius of `T` discards genuine near-duplicates before measuring them — silently, and exactly where the rule matters most. Corrected to `8·T` in `COLOUR_SIMILARITY.md` §9.3.
 
-Both indexes are built in the single traversal pass, not by a second walk.
+Both indexes are built over the flat snapshot array, in `analysis/indexes/`, not by a second **Figma** traversal.
+
+**That is the distinction this line was protecting.** The cost feared here is re-crossing the Figma API boundary — the expensive thing, and the reason §1.2 rejected per-scanner `scan()` methods. Iterating a contiguous array of plain objects already in memory is not that. Building them in `analysis/` also keeps the collector free of anything a rule needs, which is what lets it stay thin: an index exists _for_ a rule, and putting one in the collector would couple the two layers the boundary exists to separate.
 
 ### 6.4 Snapshot memory
 

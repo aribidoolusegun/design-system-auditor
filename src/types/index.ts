@@ -37,6 +37,14 @@ export { getRule, RULE_REGISTRY, RULES_MISSING_RATIONALE, rulesInCategory } from
 export type { ScanScope, ScanScopeKind } from './scope';
 
 export type {
+  EligibilityReport,
+  ExclusionReasonCode,
+  ExemptionMask,
+  NodeEligibility,
+} from './eligibility';
+export { ALL_CATEGORIES, ARTWORK_MASKS, FULLY_ELIGIBLE, FULLY_EXEMPT } from './eligibility';
+
+export type {
   AutoLayoutSnapshot,
   BoundVariablesSnapshot,
   ComponentSnapshot,
