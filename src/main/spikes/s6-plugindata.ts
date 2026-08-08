@@ -1,3 +1,4 @@
+import { hasPluginId, NO_PLUGIN_ID_MESSAGE, pluginIdOrNull } from '../pluginId';
 import { fail, ok, why, type ProbeResult, type SectionResult } from './types';
 
 /**
@@ -34,6 +35,30 @@ function compact(i: number): unknown {
 
 export function runS6(): SectionResult {
   const results: ProbeResult[] = [];
+
+  // Private plugin data is the thing under test, so this probe cannot fall
+  // back to the shared API — that would measure something else. Instead it
+  // reports precisely what is missing rather than throwing.
+  if (!hasPluginId()) {
+    return {
+      id: 'S6',
+      title: 'S6 · plugin data ceiling — blocked',
+      results: [
+        fail('private plugin data unavailable', NO_PLUGIN_ID_MESSAGE),
+        ok(
+          'manifest id',
+          pluginIdOrNull() === null
+            ? 'absent — Figma has not assigned one'
+            : `declared as "${pluginIdOrNull() ?? ''}" but rejected by Figma`,
+        ),
+        ok(
+          'what this blocks',
+          'S6 only. S3, S4 and the plugin itself do not use private plugin data.',
+        ),
+      ],
+    };
+  }
+
   const root = figma.root;
 
   // ── Documented ceiling, measured ──────────────────────────────────────────

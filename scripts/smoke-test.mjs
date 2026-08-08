@@ -61,13 +61,16 @@ check(
   'SPEC.md §6.4 — no file content leaves the device',
 );
 check('editorType is figma only', JSON.stringify(manifest.editorType) === '["figma"]');
+// A development manifest legitimately has no `id` — Figma issues them. But an
+// `id` Figma does not recognise is worse than none: it leaves figma.pluginId
+// undefined while the manifest claims otherwise, and every private
+// plugin-data call throws. So: absent is fine, malformed is not.
 check(
-  'has a non-empty `id`',
-  typeof manifest.id === 'string' && manifest.id.length > 0,
-  // getPluginData / setPluginData are namespaced by plugin ID and throw
-  // outright without one: "Cannot get private plugin data in a plugin without
-  // an ID." Suppressions depend on that API — DATA_MODEL.md §5.2.
-  manifest.id ? String(manifest.id) : 'MISSING — private plugin data will throw at runtime',
+  '`id` is absent or a valid Figma ID',
+  manifest.id === undefined || /^\d{6,25}$/.test(String(manifest.id)),
+  manifest.id === undefined
+    ? 'absent — S6 is blocked until one is set; see PLUGIN_ID.md'
+    : `"${String(manifest.id)}"`,
 );
 
 // ── 3. Sandbox bundle is loadable ───────────────────────────────────────────

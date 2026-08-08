@@ -10,6 +10,7 @@
   },
   "scripts": {
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "set-plugin-id": "node scripts/set-plugin-id.mjs",
     "build": "npm run clean && npm run build:main && npm run build:ui",
     "build:main": "vite build --config vite.main.config.ts",
     "build:ui": "vite build --config vite.ui.config.ts",

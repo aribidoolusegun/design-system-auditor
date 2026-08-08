@@ -1,52 +1,53 @@
 /**
  * Shared fixture lifecycle for the Session A harness — TEMPORARY.
  *
- * Extends the find-and-remove pattern `cleanupS4()` already used, with two
- * changes: the identifier is plugin data rather than a node name, and it is
- * scoped by owner.
+ * This is the find-and-remove pattern `cleanupS4()` already used, generalised:
+ * name-prefix matching, scoped by owner.
  *
- * **Plugin data rather than name** because S3 creates unnamed nodes, and
- * naming a dozen throwaway frames would put harness bookkeeping on the canvas
- * where a user can see and accidentally edit it.
+ * **No plugin data of any kind.** An earlier version tagged nodes with private
+ * plugin data, which throws when the manifest has no plugin ID — and took S3
+ * down with it on the very first line. Shared plugin data avoids the ID
+ * requirement but still couples cleanup to an API that can refuse.
+ *
+ * Cleanup must not be able to fail. Node names always work, need no manifest
+ * field, and cost nothing: these nodes exist for milliseconds before the sweep
+ * removes them, so "harness bookkeeping visible on the canvas" was a weaker
+ * objection than "the sweep stopped running".
  *
  * **Scoped by owner** because S4's fixture has to survive between `Run` and
  * `Check` — the user presses ⌘Z in between. An unscoped sweep run by S3 would
  * delete it mid-test.
- *
- * **Shared plugin data, not private.** `getPluginData` is namespaced by plugin
- * ID and throws outright when the manifest has none — which is exactly what
- * broke here. `getSharedPluginData` takes an explicit namespace and needs no
- * ID at all. That is also the honest semantic: a marker saying "this node is a
- * throwaway test fixture" is not private information, and nothing is lost if
- * another plugin can read it.
- *
- * Suppressions keep using **private** plugin data — `DATA_MODEL.md` §5.2 — and
- * so does S6, which exists to measure that exact API.
  */
 
-const NAMESPACE = 'dsa';
-const TAG = 'spike';
-
-/** Variable collections are not nodes, so they are swept by name prefix. */
+/** Every harness-owned node and collection name begins with this. */
 export const COLLECTION_PREFIX = 'DSA Spike';
 
 export type Owner = 'S3' | 'S4';
 
+/** Name prefix for one owner's nodes. */
+export function prefixFor(owner: Owner): string {
+  return `${COLLECTION_PREFIX} · ${owner} · `;
+}
+
+let counter = 0;
+
 /** Marks a node as harness-owned so a later sweep can find it. */
-export function tag<T extends SceneNode>(node: T, owner: Owner): T {
-  node.setSharedPluginData(NAMESPACE, TAG, owner);
+export function tag<T extends SceneNode>(node: T, owner: Owner, label?: string): T {
+  counter += 1;
+  node.name = `${prefixFor(owner)}${label ?? String(counter)}`;
   return node;
 }
 
 /**
  * Removes every node this owner created. Returns how many went.
  *
- * Sweeping by tag rather than by held reference is deliberate: a reference is
- * only as good as the code path that reaches it, and the leak this replaces
+ * Sweeping by marker rather than by held reference is deliberate: a reference
+ * is only as good as the code path that reaches it, and the leak this replaces
  * was caused by exactly that — a `remove()` after a call designed to throw.
  */
 export function sweepNodes(owner: Owner): number {
-  const doomed = figma.currentPage.findAll((n) => n.getSharedPluginData(NAMESPACE, TAG) === owner);
+  const prefix = prefixFor(owner);
+  const doomed = figma.currentPage.findAll((n) => n.name.startsWith(prefix));
   for (const node of doomed) node.remove();
   return doomed.length;
 }

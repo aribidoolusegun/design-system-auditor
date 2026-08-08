@@ -32,6 +32,7 @@
 | `SPIKE_RECOMMENDATIONS.md` | W4 ranking, risk and decision per spike            | M1         | ⚠️ Awaiting approval        |
 | `SMOKE_TEST.md`            | 37 automated assertions + manual Figma procedure   | Living     | ✅ Current                  |
 | `SESSION_A.md`             | How to run spikes S4, S3, S6 in Figma              | M1 W4      | ⏳ Awaiting your run        |
+| `PLUGIN_ID.md`             | Why Figma issues plugin IDs, and how to get one    | M1         | ⚠️ ID not yet obtained      |
 
 **M1 is partly implemented.** The build, the boundary enforcement, the bridge handshake and the plugin skeleton exist and are verified by `npm run ci`. No analyser, no traversal, no rule — those begin at M2. `Milestone` is where the code satisfying each document gets written.
 
