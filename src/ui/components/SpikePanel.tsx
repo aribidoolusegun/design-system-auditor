@@ -72,7 +72,7 @@ export function SpikePanel({ sections }: { readonly sections: readonly SpikeSect
           Run S6 · plugin data
         </button>
         <button type="button" style={btn} onClick={run('S3:keys')}>
-          Run S3 · key diagnostic
+          Run S3: key diagnostic
         </button>
       </div>
 
