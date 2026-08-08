@@ -327,6 +327,27 @@ The traversal in `main/` produces a `FileSnapshot` of plain objects; analysers c
 - Only properties some analyser actually needs; snapshotting everything is the main memory risk on large files
 - Pre-computed derived values that are expensive at the Figma boundary but cheap once extracted (resolved fills, effective opacity, bound variable IDs)
 
+### 9.1 Aggregate properties decompose on write
+
+Confirmed at runtime in Figma by the S3 key diagnostic (Session A). Both writes succeed; neither is recorded under the key written.
+
+| Written to `setBoundVariable` | Recorded in `node.boundVariables` as                                             |
+| ----------------------------- | -------------------------------------------------------------------------------- |
+| `cornerRadius`                | `topLeftRadius`, `topRightRadius`, `bottomLeftRadius`, `bottomRightRadius`       |
+| `strokeWeight`                | `strokeTopWeight`, `strokeRightWeight`, `strokeBottomWeight`, `strokeLeftWeight` |
+
+Both are aggregates over four sub-properties, and both read back as `figma.mixed` when those four disagree — which is the shape of the underlying model showing through.
+
+**Three consequences the collector must honour.**
+
+Reading `boundVariables.cornerRadius` or `boundVariables.strokeWeight` returns `undefined` on a node that is fully bound. A collector that checks only the aggregate key would report every such node as unbound, and the "should use Variables" and "hardcoded design tokens" rules would fire on nodes that are already correct — a false positive on exactly the files that have done the work.
+
+**Partial binding is representable and the aggregate cannot express it.** Three corners bound and one hardcoded is a real state with no aggregate reading. This is a genuine finding, not an edge case: it is precisely the half-migrated file the product exists to catch. The snapshot therefore stores the four keys individually rather than collapsing them, and analysers decide what "bound" means for their own rule — all four, or any.
+
+**Fixes must plan for four aliases, not one.** A single `cornerRadius` write produces four entries, which matters for fix preview counts and for anything that diffs before and after.
+
+`ACCEPTED_KEYS` in `src/main/spikes/s3-binding.ts` carries the same table; when the harness is deleted at W4 close, this section is the surviving record.
+
 ---
 
 ## 10. Open items deferred to later milestones

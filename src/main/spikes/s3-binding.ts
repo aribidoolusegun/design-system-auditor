@@ -78,16 +78,22 @@ export async function runS3(): Promise<SectionResult> {
 
     // ── Spacing, padding, radius ──────────────────────────────────────────────
     //
-    // Confirmed by the S3:keys diagnostic in Figma: a write to `cornerRadius`
-    // succeeds, but the runtime records it as the four individual corner keys
-    // and never as `cornerRadius`. So that field is checked against the keys it
-    // actually produces.
+    // Confirmed by the S3:keys diagnostic in Figma, for both aggregates: the
+    // write succeeds, but the runtime never records it under the key written.
+    // It decomposes into the per-corner and per-edge keys instead. Each field
+    // is therefore checked against the keys it actually produces.
     //
-    // `strokeWeight` is the other documented aggregate and the same is
-    // plausible of it — but it has not been observed, so it still expects its
-    // own key. It stays that way until its diagnostic is in.
+    // This is the canonical mapping — DATA_MODEL.md §9.1 carries the same table
+    // for the collector, which has to read all four keys to decide whether a
+    // node's radius or stroke weight is bound.
     const ACCEPTED_KEYS: Readonly<Record<string, readonly string[]>> = {
       cornerRadius: ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'],
+      strokeWeight: [
+        'strokeTopWeight',
+        'strokeRightWeight',
+        'strokeBottomWeight',
+        'strokeLeftWeight',
+      ],
     };
 
     for (const field of [
