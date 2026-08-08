@@ -5,16 +5,18 @@
 
 Each spike is timeboxed to half a day. A spike that overruns has answered its question — the thing is hard — and the fallback is adopted.
 
-| Spike  | Question                                                       | Status                        |
-| ------ | -------------------------------------------------------------- | ----------------------------- |
-| **S5** | What ECMAScript level does the Figma sandbox actually support? | ✅ **Answered** — 8 Aug 2026  |
-| **S3** | What is the variable-binding surface across the fix surface?   | ✅ **Answered** — 8 Aug 2026  |
-| **S4** | Does a batched mutation collapse into one undo step?           | ✅ **Answered** — 8 Aug 2026  |
-| **S6** | What is the plugin-data ceiling, and how many records fit?     | ✅ **Answered** — 8 Aug 2026  |
-| S1     | Does `⌘K` reach the plugin iframe?                             | ⏳ Pending                    |
-| S2     | Can the iframe trigger a file download?                        | 🟡 **Harness built** — run it |
+| Spike  | Question                                                       | Status                       |
+| ------ | -------------------------------------------------------------- | ---------------------------- |
+| **S5** | What ECMAScript level does the Figma sandbox actually support? | ✅ **Answered** — 8 Aug 2026 |
+| **S3** | What is the variable-binding surface across the fix surface?   | ✅ **Answered** — 8 Aug 2026 |
+| **S4** | Does a batched mutation collapse into one undo step?           | ✅ **Answered** — 8 Aug 2026 |
+| **S6** | What is the plugin-data ceiling, and how many records fit?     | ✅ **Answered** — 8 Aug 2026 |
+| **S2** | Can the iframe trigger a file download?                        | ✅ **Answered** — 8 Aug 2026 |
+| S1     | Does `⌘K` reach the plugin iframe?                             | ⏳ Pending                   |
 
 S4 mattered most — it gated the entire bulk-fix feature, which is the primary paid entitlement. It passed. The full write-up is in `SESSION_A_DECISION.md`; this page records the findings.
+
+**Five of six answered. S1 is the only one left**, and it is the lowest-stakes of the set: if `⌘K` does not reach the iframe the palette is rebound to another shortcut and nothing else moves.
 
 ---
 
@@ -87,7 +89,38 @@ _Fallback._ Rebind to `⌘P`, or an in-panel affordance if no chord survives.
 
 ---
 
-## S2 · Can the iframe trigger a file download? — 🟡 Harness built, needs running
+## S2 · Can the iframe trigger a file download? — ✅ Answered
+
+### Result
+
+**Pass, on both clients.** A sandboxed Figma iframe can trigger a download via blob URL plus a `download` anchor, in the desktop app and in the browser.
+
+`SPIKE_RECOMMENDATIONS.md` §4 expected 75% on desktop and named the browser as the likelier failure. It was wrong in the useful direction: both work.
+
+### Evidence
+
+The downloaded file was recovered and compared against the probe's source payload, byte for byte:
+
+|          |                                                                     |
+| -------- | ------------------------------------------------------------------- |
+| Filename | `design-system-auditor-s2-probe.csv` — exactly as set on the anchor |
+| Size     | 40 bytes, matching the source payload exactly                       |
+| Content  | **Byte-identical.** No BOM injected, no CRLF translation            |
+| Clients  | Desktop app **and** browser                                         |
+
+Comparing the bytes rather than accepting "a file appeared" matters here. A BOM prepended by the platform, or `\n` rewritten to `\r\n`, would produce a file that opens fine in a spreadsheet and is wrong in a diff — and export is a paid feature whose output people will put into other tools.
+
+### Decision
+
+**Export ships as specified.** `UI_SPEC.md` §10's export modal keeps its verb and its expectation: a real file, downloaded. No client detection, no branching copy, no apologetic ceiling.
+
+**Neither fallback is adopted.** Both were probed and both stay documented as contingency — the clipboard in the iframe, the text node in the sandbox — because the capability rests on a `sandbox` attribute Figma controls and does not document. If that ever tightens, the fallbacks are already understood rather than needing discovery under pressure.
+
+### Confidence and shelf life
+
+**High for the mechanism, medium for its durability.** The observation is direct and the payload was verified rather than assumed. But the capability depends on an undocumented attribute on someone else's iframe, which means it can change without notice and without a deprecation. Worth re-running before any release that leans on export.
+
+`window.frameElement` is expected to throw `SecurityError` cross-origin, so the capability cannot be feature-detected — only attempted. That is why the harness reports the throw as a pass, and why a runtime check cannot replace this spike.
 
 _Question._ Does blob-URL-plus-anchor download work inside Figma's sandboxed iframe, on desktop and web?
 
@@ -95,7 +128,7 @@ _Invalidates if it fails._ Export in M7 and `UI_SPEC.md` §10. Export is a paid 
 
 _Fallback._ Copy-to-clipboard payload, or write the export into a Figma text node. **Both are probed** — the clipboard in the iframe, the text node in the sandbox.
 
-### Why this one cannot be fully automated
+### Why it could not be fully automated
 
 **A page cannot detect whether a download happened.** Clicking an anchor with a `download` attribute either produces a file or silently does nothing, and no event, promise or exception distinguishes the two. That is deliberate on the platform's part, and it is why the section ends with a `HUMAN CHECK REQUIRED` row rather than a verdict.
 
@@ -103,7 +136,7 @@ The probe therefore separates two things: every signal that _is_ determinable �
 
 `window.frameElement` is expected to throw `SecurityError` cross-origin. That result is reported as a **pass**, not a failure: it establishes that the capability cannot be feature-detected and must be attempted, which is the finding.
 
-### How to run it
+### How it was run
 
 1. **Run S2 · download** in the panel. Then look for `design-system-auditor-s2-probe.csv` in your Downloads folder.
 2. **Run S2 · text-node fallback.** It writes 100, 1,000 and 8,000-row CSVs into a text node and reads each back, so a silent truncation is caught. The fixture is swept immediately.

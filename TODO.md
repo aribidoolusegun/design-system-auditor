@@ -35,10 +35,11 @@ Milestones are specified in `DESIGN_REVIEW.md` §5. Each ends at a demonstrable 
 
 **Spikes** — all cheap, all capable of invalidating a later design:
 
-- [ ] `⌘K` reaches the plugin iframe
-- [ ] Blob-anchor download inside the sandboxed iframe
-- [ ] `setBoundVariable` surface for text properties
-- [ ] Single-undo wrapping of a batched mutation
+- [ ] `⌘K` reaches the plugin iframe — **the only one left**
+- [x] Blob-anchor download inside the sandboxed iframe — passed on both clients, payload byte-identical
+- [x] `setBoundVariable` surface for text properties — whole surface binds; two aggregates decompose
+- [x] Single-undo wrapping of a batched mutation — passed sync, async and per-node-commit
+- [x] Plugin-data ceiling and suppression growth — added as S6
 
 **Exit:** plugin loads, message round-trips, tests run in CI, four spikes answered in writing.
 

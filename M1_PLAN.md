@@ -376,7 +376,7 @@ The `Entitlements` **type** is built in M1; the service that populates it is M8.
 | -------------------------------------------- | ---------- | -------- | --------------------------------------------------------------------------------------------------------------------- |
 | ~~**S4 fails — no single-undo batching**~~   | —          | —        | **Retired 8 Aug 2026.** Passed in all three variants; `await` does not force an undo checkpoint. No fallback adopted. |
 | ~~S3 shows a narrow binding surface~~        | —          | —        | **Retired 8 Aug 2026.** The whole surface binds; the conditional caveat on `DSA-VAR-005` is withdrawn.                |
-| S2 fails — no download                       | Low        | Moderate | Clipboard fallback; export is paid, so a degraded path is a commercial issue not just a UX one                        |
+| ~~S2 fails — no download~~                   | —          | —        | **Retired 8 Aug 2026.** Passed on both clients, payload verified byte-identical. Fallbacks kept as contingency only.  |
 | S1 fails — no `⌘K`                           | Medium     | Low      | Rebind; palette design is unaffected                                                                                  |
 | QuickJS incompatibility in the `main` bundle | Medium     | Moderate | Conservative build target; test on real Figma from day 3, not day 12                                                  |
 | Vite single-file inlining fights Tailwind    | Medium     | Low      | Known-fiddly; 2d allocated to W2 for this reason                                                                      |
@@ -384,7 +384,7 @@ The `Entitlements` **type** is built in M1; the service that populates it is M8.
 
 The last row is the likeliest thing to go wrong on this milestone, and it is a discipline problem rather than a technical one.
 
-The two retired rows are kept rather than deleted: a risk register that only ever shows live risks loses the record of what was feared and what it cost to find out. S1 and S2 remain open pending Session B.
+The three retired rows are kept rather than deleted: a risk register that only ever shows live risks loses the record of what was feared and what it cost to find out. S1 is the only spike still open.
 
 ---
 
