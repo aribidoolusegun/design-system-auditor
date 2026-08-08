@@ -96,6 +96,15 @@ For someone joining cold:
 **Last reviewed** — 7 Aug 2026. Fully rewritten; the original layered-scanner architecture was rejected.
 **Implementation status** — Specification. `src/main/`, `src/analysis/`, `src/bridge/` do not exist yet.
 
+### `ARCHITECTURE_DIAGRAM.md`
+
+**Purpose** — Nine Mermaid diagrams covering system architecture, message flow, scanner pipeline, data flow, build process, folder structure, module dependencies and enforcement. Every diagram carries a status badge; unbuilt elements are drawn dashed.
+**Depends on** — `ARCHITECTURE.md`, `DATA_MODEL.md`, `IGNORE_HEURISTICS.md`, `HEALTH_SCORE.md`, `DEPENDENCIES.md`.
+**Used by** — none.
+**Owner milestone** — Living. §9 lists the source of truth for each diagram; badges must change in the same commit as the code.
+**Last reviewed** — 7 Aug 2026, after M1 task 1.6.
+**Implementation status** — 2 diagrams built, 2 partial, 3 specified only. Derived from the repository, not transcribed from prose.
+
 ### `DATA_MODEL.md`
 
 **Purpose** — The shared vocabulary: `Issue`, `Severity`, `Confidence`, `NodeRef`, fingerprints, suppressions, `AuditReport`, and the bounded bridge payload.
