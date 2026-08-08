@@ -43,7 +43,7 @@ interface ProjectSettings {
   readonly detection: DetectionSettings;
   readonly exclusions: ExclusionSettings;
   readonly accessibility: AccessibilitySettings; // v1.1
-  readonly rules: Readonly<Record<RuleId, RuleOverride>>;
+  readonly rules: Readonly<Partial<Record<RuleId, RuleOverride>>>;
   readonly showHeuristicFindings: boolean;
 }
 
@@ -101,7 +101,7 @@ Teams with a deliberately tight palette can push to 3.0. Teams with many close-b
 | **Scope**   | project · affects score                                   |
 | **Feeds**   | `DSA-SPC-001`, `-002`, `-004`, `-005`                     |
 
-Three modes:
+Two modes:
 
 ```
 linear  →  every multiple of `base` is valid          (base: 4 or 8)
@@ -279,11 +279,11 @@ AAA is offered because some public-sector and healthcare teams are genuinely hel
 
 ## 6. Rule overrides and severity
 
-|             |                                                     |
-| ----------- | --------------------------------------------------- |
-| **Key**     | `rules[ruleId] = { enabled, severity? }`            |
-| **Default** | every rule enabled at its registry default severity |
-| **Scope**   | project · **affects score**                         |
+|             |                                                   |
+| ----------- | ------------------------------------------------- |
+| **Key**     | `rules[ruleId] = { enabled, severity? }`          |
+| **Default** | `{}` — an absent entry means the registry default |
+| **Scope**   | project · **affects score**                       |
 
 Two independent controls per rule:
 

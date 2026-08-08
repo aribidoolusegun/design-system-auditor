@@ -1,17 +1,30 @@
 /**
  * Shared type vocabulary — DATA_MODEL.md.
  *
- * Single barrel per M1_PLAN.md W5 acceptance. Everything exported here must be
- * structured-clone safe: no classes, no functions, no `Date`, no `Map`/`Set` in
- * persisted shapes. DATA_MODEL.md §1.
- *
- * Populated incrementally through M1 task 5. Present: 5.5 and 5.7, plus the
- * parts of 5.1 and 5.2 they depend on. Still to come: `Issue`, `FixDescriptor`,
- * `AuditReport`, `ScanStats`, `HealthScore`, settings and entitlements.
+ * Single barrel, per M1_PLAN.md W5. Everything here must be structured-clone
+ * safe: no classes, no functions, no `Date`, no `Map`/`Set` in persisted shapes.
+ * DATA_MODEL.md §1.
  */
 
 export type { Confidence, Fingerprint, IssueId, NodeRef, Severity } from './core';
-export type { FixKind } from './fixes';
+
+export type { PaidFeature, Entitlements } from './entitlements';
+export { FREE_ENTITLEMENTS, hasFeature } from './entitlements';
+
+export type { BindableField, FixDescriptor, FixKind, FixPayload } from './fixes';
+
+export type { Issue, IssueEvidence, IssueHeader } from './issue';
+
+export type {
+  AuditReport,
+  CategoryScore,
+  Grade,
+  HealthScore,
+  Recommendation,
+  ScanStats,
+} from './report';
+export { REPORT_SCHEMA_VERSION } from './report';
+
 export type {
   FingerprintStrategy,
   RuleCategory,
@@ -20,5 +33,28 @@ export type {
   ScoringPolicy,
 } from './rules';
 export { getRule, RULE_REGISTRY, RULES_MISSING_RATIONALE, rulesInCategory } from './rules';
+
+export type { ScanScope, ScanScopeKind } from './scope';
+
+export type {
+  AccessibilitySettings,
+  AiSettings,
+  DetectionSettings,
+  ExclusionSettings,
+  PerformanceSettings,
+  ProjectSettings,
+  RuleOverride,
+  SpacingMode,
+  TypeScaleSource,
+  UserSettings,
+  ViewSettings,
+} from './settings';
+export {
+  DEFAULT_PROJECT_SETTINGS,
+  DEFAULT_USER_SETTINGS,
+  PROJECT_SETTINGS_SCHEMA_VERSION,
+  USER_SETTINGS_SCHEMA_VERSION,
+} from './settings';
+
 export type { EncodedSuppression, ExclusionReason, SuppressionRecord } from './suppression';
 export { SUPPRESSION_SCHEMA_VERSION } from './suppression';

@@ -112,12 +112,15 @@ interface Issue {
   readonly title: string; // short, human, specific
   readonly detail: string; // why this is a problem
   readonly occurrences: readonly NodeRef[];
+  readonly occurrenceCount: number; // always exact, never capped — see §8
 
   readonly evidence?: IssueEvidence; // rule-specific structured data
   readonly fix?: FixDescriptor;
   readonly suppressed: boolean;
 }
 ```
+
+**`occurrenceCount` is separate from `occurrences.length`.** `performance.maxOccurrenceDetails` caps the stored refs; the count is a single integer, is always exact, and feeds `occurrenceFactor` in the score. Deriving it from the array would silently understate every capped cluster finding — §8 states the rule, and this field is what makes it representable.
 
 **`occurrences` is an array, never a single node.** Many of the most valuable findings are inherently about a _set_ — "these 47 layers use a hardcoded red that matches your `colour/danger` variable" is one issue, not 47. Modelling it as one-issue-per-node would produce a list users cannot act on and a health score that punishes large files arbitrarily. Single-node rules simply have one occurrence.
 
@@ -347,7 +350,7 @@ Denormalising `name`, `type` and `pageName` onto every `NodeRef` (§3.2) is what
 
 Three-part strategy:
 
-**1 · Summary payload on completion.** Score, stats, recommendations, and issue _headers_ — `id`, `fingerprint`, `ruleId`, `category`, `severity`, `confidence`, `suppressed`, occurrence **count**, and one representative `NodeRef`. Exactly what a collapsed list row renders, and nothing more.
+**1 · Summary payload on completion.** Score, stats, recommendations, and issue _headers_ — `id`, `fingerprint`, `ruleId`, `category`, `severity`, `confidence`, `suppressed`, occurrence **count**, and one representative `NodeRef`. Exactly what a collapsed list row renders, and nothing more. Implemented as `IssueHeader` in `src/types/issue.ts`; the message that carries it is W6's to define.
 
 **2 · Windowed occurrence fetch.** Full occurrence arrays and `evidence` are requested on demand — when a group expands or the detail panel opens — for a bounded window of issues.
 
