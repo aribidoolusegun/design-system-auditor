@@ -3,7 +3,7 @@
   "// ": "The iframe. DOM and React, no Figma API. Deliberately does NOT reference analysis — the UI renders results, it never computes them (ARCHITECTURE.md §4).",
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": [],
+    "types": ["vite/client"],
     "jsx": "react-jsx",
     "rootDir": "./src",
     "outDir": "./.tsbuild/ui",

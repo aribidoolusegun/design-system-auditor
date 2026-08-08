@@ -1,6 +1,6 @@
 # Architecture Diagrams
 
-**Status:** M1, after task 1.6.
+**Status:** M1, after the foundation smoke test.
 **Derived from:** the repository, not from `ARCHITECTURE.md`. See §9 for how each diagram was checked.
 
 ---
@@ -13,11 +13,11 @@ So every diagram below carries a status, and unbuilt elements are drawn with das
 
 | #   | Diagram                     | Status                                                             |
 | --- | --------------------------- | ------------------------------------------------------------------ |
-| 1   | Overall system architecture | 🟡 **Partial** — layers and boundaries exist, no runtime behaviour |
-| 2   | Plugin message flow         | 🔴 **Specified only** — `bridge/` is an empty barrel               |
+| 1   | Overall system architecture | 🟡 **Partial** — boundary now carries messages; no traversal yet   |
+| 2   | Plugin message flow         | 🟡 **Partial** — handshake and ping/pong built; scan/fix specified |
 | 3   | Scanner pipeline            | 🔴 **Specified only** — no traversal, no analysers                 |
 | 4   | Data flow                   | 🔴 **Specified only**                                              |
-| 5   | Build process               | 🟡 **Partial** — scripts declared, Vite configs missing            |
+| 5   | Build process               | 🟢 **Built** — both bundles emit; verified by `npm run smoke`      |
 | 6   | Folder structure            | 🟢 **Built**                                                       |
 | 7   | Module dependencies         | 🟢 **Built and mechanically enforced**                             |
 
@@ -68,13 +68,15 @@ flowchart TB
 
 **Real today:** the four boxes exist as directories with their own tsconfig project. The sandbox cannot see the DOM and the iframe cannot see `figma` — both are compile errors, verified in task 1.3.
 
-**Not real:** every arrow. No message has ever crossed the boundary, and `main/` has never called the Figma API.
+**Now real:** the `postMessage` arrow. A `ready` → `ping` → `pong` exchange crosses the boundary and is asserted in CI.
+
+**Still not real:** the `figma` API arrows. `main/` calls `showUI` and nothing else — no traversal, no document access.
 
 ---
 
-## 2. Plugin message flow — 🔴 Specified only
+## 2. Plugin message flow — 🟡 Partial
 
-`src/bridge/index.ts` is `export {}`. This is the M1 task 6 contract, drawn from `ARCHITECTURE.md` §4 and `DATA_MODEL.md` §8.
+**The `ready` → `ping` → `pong` handshake is built and verified** by `npm run smoke`, including nonce matching and rejection of malformed messages. Scan, occurrence-window and fix messages remain specified only — `ARCHITECTURE.md` §4, `DATA_MODEL.md` §8.
 
 ```mermaid
 sequenceDiagram
@@ -213,9 +215,9 @@ flowchart LR
 
 ---
 
-## 5. Build process — 🟡 Partial
+## 5. Build process — 🟢 Built
 
-`package.json` scripts are real. `vite.main.config.ts`, `vite.ui.config.ts` and `manifest.json` do not exist — tasks 2.1, 2.2 and 2.4.
+Both bundles emit. `dist/main.js` is an 864-byte IIFE; `dist/ui.html` is 188 KB raw / 59 KB gzipped with everything inlined. `manifest.json` exists at the repository root.
 
 ```mermaid
 flowchart TB
@@ -230,7 +232,7 @@ flowchart TB
         TEST["test<br/>vitest"]
     end
 
-    subgraph BUILD["Bundling — not yet built"]
+    subgraph BUILD["Bundling — built"]
         direction TB
         VM["vite.main.config.ts"]
         VU["vite.ui.config.ts"]
@@ -250,8 +252,8 @@ flowchart TB
 
     classDef built stroke-width:2px
     classDef pending stroke-dasharray:5 3
-    class BOUND,TSC,LINT,FMT,TEST,SRC built
-    class VM,VU,INLINE,OUTM,OUTU,MAN,OUTMAN,FIGMA pending
+    class BOUND,TSC,LINT,FMT,TEST,SRC,VM,VU,INLINE,OUTM,OUTU,MAN,OUTMAN built
+    class FIGMA pending
 ```
 
 **Boundaries run first in CI, before typecheck.** A boundary that is no longer _enforced_ is a worse failure than one that is _violated_, because it is silent — so the guard is checked before anything that depends on it.

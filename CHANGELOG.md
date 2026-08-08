@@ -110,21 +110,43 @@ This also caught an over-promise in `DEPENDENCIES.md` §5.3, which justified dro
 
 **Spike S5 added** — feature-detect the sandbox's real capability during task 3.3 and raise the floor with evidence rather than assumption. M1 now has five spikes.
 
+### Foundation smoke test ✅ — pulled forward from tasks 2.2, 2.4, 3.1–3.3
+
+Requested before task 2.2, but the criteria require the UI bundle, the manifest, `showUI`, a React root and ping/pong. Those tasks were pulled forward in minimal form — no Tailwind, no theme, no design system.
+
+- Added `vite.ui.config.ts` with a **40-line inliner** written instead of `vite-plugin-singlefile` — `DEPENDENCIES.md` §5.2
+- Added `manifest.json` — `documentAccess: dynamic-page`, `networkAccess: ["none"]`
+- Added `src/ui/index.html`, `src/ui/index.tsx` — React root, ping on mount
+- Filled `src/bridge/index.ts` — `ready` / `ping` / `pong` with runtime validators
+- Filled `src/main/index.ts` — `showUI`, pong handler, runtime feature detection for spike S5
+- Added `scripts/smoke-test.mjs` — **31 assertions**; `npm run smoke`; wired into CI
+- Added `SMOKE_TEST.md` — the manual Figma procedure
+
+**Result:** `dist/main.js` 864 bytes, `dist/ui.html` 188 KB raw / **59 KB gzipped** — inside the 300 KB budget. Round trip verified: `ready` sent, ping answered, nonce echoed, malformed messages ignored rather than thrown on.
+
+**Four of six criteria are automated. Two are not.** "Plugin loads in Figma" and "console shows no errors" need a Figma instance. The harness loads `dist/main.js` with a _simulated_ `figma` global, which proves the contract and the reply path but not that Figma's QuickJS accepts the bundle. Until §5 of `SMOKE_TEST.md` is run by hand, the plugin has never actually started.
+
+**Three bugs this found**
+
+`delete bundle[fileName]` is **silently ignored by Rolldown** — keys unchanged after deletion, verified with a diagnostic. The inliner moved to `writeBundle` and operates on disk.
+
+`src/ui/index.ts` and `index.tsx` both existed. TypeScript's include globbing picks `.ts` and **ignores the `.tsx`** — so `tsc --build` was passing while never reading the React component at all. The placeholder is removed. This also explains an ESLint parse error I had initially misdiagnosed as a solution-file problem; `projectService: true` was never at fault.
+
+The ES2017 pin caught `Object.fromEntries` and `Promise.allSettled` **inside the feature detector meant to detect them** — the detector cannot name the APIs it tests. All lookups are now untyped.
+
 ---
 
 ### Not yet done
 
 Listed so the entries above are not read as more than they are.
 
-|                                                    | Task    |
-| -------------------------------------------------- | ------- |
-| Vite **configured** — UI target                    | 2.2     |
-| `manifest.json`                                    | 2.4     |
-| Plugin skeleton, message round trip                | 3.1–3.4 |
-| Four spikes                                        | 4       |
-| Types module, bridge contract, test infrastructure | 5–7     |
+|                                                                    | Task    |
+| ------------------------------------------------------------------ | ------- |
+| Plugin skeleton polish — resize persistence, theme, error boundary | 3.1–3.4 |
+| Five spikes                                                        | 4       |
+| Types module, bridge contract, test infrastructure                 | 5–7     |
 
-`npm run build:ui` fails until task 2.2 lands. Every other CI step passes, including `build:main`.
+All seven CI gates pass: boundaries, typecheck, lint, format, test, build, smoke.
 
 ---
 
