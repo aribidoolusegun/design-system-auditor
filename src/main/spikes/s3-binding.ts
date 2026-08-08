@@ -76,9 +76,29 @@ export async function runS3(): Promise<SectionResult> {
       results.push(ok("colour · node.setBoundVariable('fills') rejected", why(err)));
     }
 
-    // ── Spacing, padding, radius ──────────────────────────────────────────────
-    const frame = tag(figma.createFrame(), 'S3');
-    frame.layoutMode = 'HORIZONTAL';
+    // ── Spacing, padding, radius, stroke weight ───────────────────────────────
+    //
+    // `cornerRadius` and `strokeWeight` are both bindable — they are members of
+    // `VariableBindableNodeField` in the typings and in the published reference.
+    // But both are *aggregates*: each decomposes into four individual
+    // properties and reads back as `figma.mixed` when those four disagree. So a
+    // successful bind may plausibly be recorded under the constituent keys
+    // rather than the one written, and a readback that only inspects the
+    // aggregate key would report a false failure against a working API.
+    //
+    // The probe therefore reports three distinct outcomes — bound under the key
+    // written, bound under decomposed keys, or genuinely not bound — because
+    // "which key does the write land on" is exactly what the collector needs to
+    // know to detect an existing binding.
+    const DECOMPOSES: Readonly<Record<string, readonly string[]>> = {
+      cornerRadius: ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'],
+      strokeWeight: [
+        'strokeTopWeight',
+        'strokeRightWeight',
+        'strokeBottomWeight',
+        'strokeLeftWeight',
+      ],
+    };
 
     for (const field of [
       'itemSpacing',
@@ -90,13 +110,36 @@ export async function runS3(): Promise<SectionResult> {
       'cornerRadius',
       'topLeftRadius',
       'strokeWeight',
+      'strokeTopWeight',
     ] as const) {
+      // A fresh frame per field: `boundVariables` accumulates, so a shared node
+      // cannot tell "this write landed here" from "an earlier write did".
+      const frame = tag(figma.createFrame(), 'S3', `float-${field}`);
+      frame.layoutMode = 'HORIZONTAL';
+      // A real stroke, so a stroke-weight failure cannot be blamed on the node
+      // having no stroke to weight.
+      frame.strokes = [{ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }];
+
       try {
         frame.setBoundVariable(field, floatVar);
-        const bound = frame.boundVariables?.[field] !== undefined;
-        results.push(
-          bound ? ok(`float · ${field}`) : fail(`float · ${field}`, 'no error, but not bound'),
-        );
+        const keys = Object.keys(frame.boundVariables ?? {});
+
+        if (keys.includes(field)) {
+          results.push(ok(`float · ${field}`));
+        } else {
+          const parts = (DECOMPOSES[field] ?? []).filter((k) => keys.includes(k));
+          results.push(
+            parts.length > 0
+              ? ok(
+                  `float · ${field}`,
+                  `bound, but read back as ${parts.join(', ')} — WRITE KEY ≠ READ KEY`,
+                )
+              : fail(
+                  `float · ${field}`,
+                  `no error, but nothing bound (boundVariables: ${keys.join(', ') || 'empty'})`,
+                ),
+          );
+        }
       } catch (err) {
         results.push(fail(`float · ${field}`, why(err)));
       }
