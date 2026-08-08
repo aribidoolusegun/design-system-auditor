@@ -9,7 +9,23 @@
  * no functions, no Date. DATA_MODEL.md §1.
  */
 
-/** Sent by the sandbox once the UI has been created. */
+/**
+ * Sent by the UI as soon as its message listener is attached.
+ *
+ * **The handshake is UI-initiated, and it has to be.** `figma.showUI()` returns
+ * immediately, but the iframe still has to load, parse, execute React, mount
+ * and reach `addEventListener`. The sandbox script finishes long before that.
+ * Figma does not queue `postMessage` for a UI that is not yet listening, so a
+ * `ready` sent eagerly at startup is silently dropped.
+ *
+ * This direction cannot race: `figma.ui.onmessage` is installed during the
+ * synchronous plugin startup, before the iframe can post anything at all.
+ */
+export interface UiReadyMessage {
+  readonly type: 'uiReady';
+}
+
+/** Sent by the sandbox in reply to `uiReady`. Never sent unprompted. */
 export interface ReadyMessage {
   readonly type: 'ready';
   /** Feature detection for spike S5 — which library APIs the sandbox provides. */
@@ -76,7 +92,7 @@ export interface SpikeResultMessage {
   };
 }
 
-export type UiToMain = PingMessage | ResizeMessage | RunSpikeMessage;
+export type UiToMain = UiReadyMessage | PingMessage | ResizeMessage | RunSpikeMessage;
 export type MainToUi = ReadyMessage | PongMessage | SpikeResultMessage;
 
 /** Window bounds. UI_SPEC.md §2.1. Shared so the UI can clamp while dragging. */
@@ -108,6 +124,7 @@ export function isUiToMain(value: unknown): value is UiToMain {
   if (typeof value !== 'object' || value === null) return false;
   const m = value as Record<string, unknown>;
 
+  if (m.type === 'uiReady') return true;
   if (m.type === 'ping') {
     return typeof m.nonce === 'string' && typeof m.sentAt === 'number';
   }

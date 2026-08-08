@@ -105,6 +105,15 @@ figma.ui.onmessage = (raw: unknown): void => {
     return;
   }
 
+  if (raw.type === 'uiReady') {
+    // The UI announces itself once its listener exists. Replying here rather
+    // than sending eagerly at startup is the whole fix for the dropped
+    // handshake — see the note on UiReadyMessage in bridge/index.ts.
+    const ready: ReadyMessage = { type: 'ready', runtime: detectRuntime() };
+    send(ready);
+    return;
+  }
+
   if (raw.type === 'resize') {
     const size = clampWindow(raw.width, raw.height);
     figma.ui.resize(size.width, size.height);
@@ -154,8 +163,10 @@ async function runSpike(action: SpikeAction): Promise<void> {
   }
 }
 
-const ready: ReadyMessage = { type: 'ready', runtime: detectRuntime() };
-send(ready);
+// No eager `ready` here. The iframe is not listening yet, and Figma drops
+// messages sent to a UI with no handler — the send would succeed silently and
+// the panel would wait forever. The reply is sent from the `uiReady` branch
+// above instead.
 
 // Restore the persisted size after the panel is already up.
 void figma.clientStorage

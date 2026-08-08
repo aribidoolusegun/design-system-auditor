@@ -152,6 +152,22 @@ try {
 }
 
 check('showUI was called', shownHtml === HTML_SENTINEL);
+
+// ── Regression: the handshake must be UI-initiated ──────────────────────────
+// `figma.showUI()` returns before the iframe has loaded. A `ready` sent
+// eagerly at startup reaches a window with no listener and is dropped, and the
+// panel waits forever with nothing in the console.
+//
+// The original harness could not catch that: its stub captured postMessage
+// from the very first call, modelling a UI that is always listening. This
+// asserts the opposite — nothing may be sent until the UI announces itself.
+check(
+  'sends nothing before the UI announces itself',
+  outbound.length === 0,
+  outbound.length > 0
+    ? `sent ${String(outbound.length)} message(s) eagerly — they would be dropped in Figma`
+    : 'no eager send — the handshake cannot race',
+);
 check(
   'window size matches UI_SPEC §2.1',
   shownOptions?.width === 480 && shownOptions?.height === 640,
@@ -159,8 +175,10 @@ check(
 );
 check('registered a message handler', typeof onmessage === 'function');
 
+if (typeof onmessage === 'function') onmessage({ type: 'uiReady' });
+
 const ready = outbound.find((m) => m?.type === 'ready');
-check('sent `ready` on start', ready !== undefined);
+check('replies `ready` to `uiReady`', ready !== undefined);
 check(
   '`ready` carries runtime capability',
   ready !== undefined && typeof ready.runtime === 'object',

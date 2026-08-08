@@ -21,7 +21,9 @@ export function App(): React.JSX.Element {
       ? 'waiting…'
       : bridge.status === 'ok'
         ? 'round trip ok'
-        : 'nonce mismatch';
+        : bridge.status === 'timeout'
+          ? 'no reply from the sandbox'
+          : 'nonce mismatch';
 
   return (
     <>
@@ -43,6 +45,12 @@ export function App(): React.JSX.Element {
         <p style={{ color: 'var(--text-secondary)', margin: '0 0 4px' }}>
           Runtime: {supported} of {entries.length} APIs available
         </p>
+
+        {bridge.status === 'timeout' ? (
+          <p style={{ color: '#e5944d', margin: '0 0 4px' }}>
+            The sandbox did not answer within 3 s. Check the plugin console.
+          </p>
+        ) : null}
 
         <p style={{ color: 'var(--text-tertiary)', margin: 0 }}>Theme: {theme}</p>
 

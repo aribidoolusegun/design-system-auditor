@@ -1,7 +1,7 @@
 # Foundation Smoke Test
 
 **Purpose:** verify the foundation works end to end before any feature is built.
-**Run:** `npm run smoke` — builds, then checks 37 assertions.
+**Run:** `npm run smoke` — builds, then checks 38 assertions.
 
 ---
 
@@ -22,7 +22,7 @@ Six acceptance criteria were set. Four are fully automated; two need a Figma ins
 
 ---
 
-## 2. Automated checks — 37 assertions
+## 2. Automated checks — 38 assertions
 
 ```
 npm run smoke
@@ -38,7 +38,7 @@ npm run smoke
 
 **UI bundle (4).** No external `<script src>` or `<link href>` — Figma will not fetch them. JS inlined. Under the 300 KB gzipped budget from `UI_SPEC.md` §2: currently **60 KB gzipped, 192 KB raw**.
 
-**Message round trip (14) and size persistence (2).** Covered in §3.
+**Message round trip (15) and size persistence (2).** Covered in §3.
 
 ---
 
@@ -52,25 +52,28 @@ new Function('figma', '__html__', main)(figmaStub, sentinel)
 
 The harness then asserts the exchange the real UI would drive:
 
-| Assertion                                 | Why it matters                                                                           |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Bundle evaluates without throwing         | A syntax or reference error here is a dead plugin                                        |
-| `showUI` called with `__html__`           | The UI is created from the injected HTML, not a path                                     |
-| Window is 480 × 640                       | `UI_SPEC.md` §2.1                                                                        |
-| A message handler was registered          | Otherwise the UI talks to nothing                                                        |
-| `ready` sent on start                     | The handshake the UI waits for                                                           |
-| `ready` carries runtime capability        | Spike S5 data — §6                                                                       |
-| A ping produces a pong                    | The round trip itself                                                                    |
-| Pong echoes the nonce                     | Proves it is _this_ reply, not a coincidence                                             |
-| Pong echoes `sentAt`                      | Lets the UI measure latency                                                              |
-| Resize applies an in-range size           | UI_SPEC.md §2.1                                                                          |
-| Resize clamps to 380×440 and 900×900      | The sandbox is the authority on window size, not the iframe                              |
-| Malformed messages ignored, not thrown on | `null`, a string, a missing field, `NaN` dimensions — a crash here takes the plugin down |
-| Size written to `clientStorage`           | Persists across sessions — SETTINGS.md §2                                                |
-| Writes debounced to one per burst         | A drag emits a message per pointer move                                                  |
-| No `console.error` during evaluation      |                                                                                          |
+| Assertion                                 | Why it matters                                                                                                                                                               |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bundle evaluates without throwing         | A syntax or reference error here is a dead plugin                                                                                                                            |
+| `showUI` called with `__html__`           | The UI is created from the injected HTML, not a path                                                                                                                         |
+| **Nothing sent before `uiReady`**         | **`figma.showUI()` returns before the iframe loads. An eager `ready` reaches a window with no listener and is dropped — the panel then waits forever with a clean console.** |
+| Replies `ready` to `uiReady`              | The handshake is UI-initiated, so it cannot race                                                                                                                             |
+| Window is 480 × 640                       | `UI_SPEC.md` §2.1                                                                                                                                                            |
+| A message handler was registered          | Otherwise the UI talks to nothing                                                                                                                                            |
+| `ready` carries runtime capability        | Spike S5 data — §6                                                                                                                                                           |
+| A ping produces a pong                    | The round trip itself                                                                                                                                                        |
+| Pong echoes the nonce                     | Proves it is _this_ reply, not a coincidence                                                                                                                                 |
+| Pong echoes `sentAt`                      | Lets the UI measure latency                                                                                                                                                  |
+| Resize applies an in-range size           | UI_SPEC.md §2.1                                                                                                                                                              |
+| Resize clamps to 380×440 and 900×900      | The sandbox is the authority on window size, not the iframe                                                                                                                  |
+| Malformed messages ignored, not thrown on | `null`, a string, a missing field, `NaN` dimensions — a crash here takes the plugin down                                                                                     |
+| Size written to `clientStorage`           | Persists across sessions — SETTINGS.md §2                                                                                                                                    |
+| Writes debounced to one per burst         | A drag emits a message per pointer move                                                                                                                                      |
+| No `console.error` during evaluation      |                                                                                                                                                                              |
 
-The nonce check is the one that earns its place. Without it, a handler that replied to everything with a constant would pass.
+The nonce check earns its place: without it, a handler replying to everything with a constant would pass.
+
+**The `uiReady` check earns its place the hard way.** The original harness attached its stub listener _before_ evaluating the bundle, modelling a UI that is always listening — the one assumption Figma violates. It reported a clean pass on a handshake that never arrived in practice. The assertion now requires the sandbox to stay silent until the UI announces itself, and it is tamper-tested: restoring the eager send fails the suite.
 
 ---
 
