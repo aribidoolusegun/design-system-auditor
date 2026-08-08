@@ -2,47 +2,113 @@
 /**
  * Installs a real Figma plugin ID into manifest.json.
  *
- * A valid ID cannot be generated — Figma issues it. See PLUGIN_ID.md for how
- * to obtain one in about a minute without publishing.
+ * A valid ID cannot be generated — Figma issues it. PLUGIN_ID.md §3 has the
+ * one-minute procedure, no publishing required.
  *
  *     npm run set-plugin-id 1234567890123456789
+ *     npm run set-plugin-id --from ~/figma-throwaway/manifest.json
+ *
+ * The `--from` form reads the ID out of the manifest Figma generated, which
+ * removes the chance of mistyping a nineteen-digit number.
+ *
+ * **The edit is surgical, not a re-stringify.** An earlier version parsed the
+ * manifest and wrote it back with JSON.stringify, which expanded every short
+ * array onto three lines and left the file failing `npm run format:check` — so
+ * following the documented procedure broke a CI gate for reasons that had
+ * nothing to do with the plugin ID. This version rewrites one value and leaves
+ * every other byte alone.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const id = process.argv[2];
+// Resolved against the repository, not the shell's working directory, so the
+// script behaves the same however it is invoked.
+const MANIFEST = join(dirname(fileURLToPath(import.meta.url)), '..', 'manifest.json');
 
-if (id === undefined) {
-  process.stdout.write(
-    'Usage: npm run set-plugin-id <id>\n\n' +
-      'Figma issues plugin IDs; they cannot be invented. Get one from\n' +
-      'Plugins → Development → New plugin… and copy the "id" from the\n' +
-      'manifest Figma generates. See PLUGIN_ID.md.\n',
-  );
+const say = (text) => process.stdout.write(`${text}\n`);
+
+function usage(problem) {
+  if (problem !== undefined) say(`${problem}\n`);
+  say('Usage:');
+  say('  npm run set-plugin-id <id>');
+  say('  npm run set-plugin-id --from <path-to-figma-manifest.json>');
+  say('');
+  say('Figma issues plugin IDs; they cannot be invented. Get one from');
+  say('Plugins → Development → New plugin…, then either copy the "id" from');
+  say('the manifest Figma generates or point --from at that file.');
+  say('See PLUGIN_ID.md.');
   process.exit(1);
 }
 
-// Figma issues numeric IDs, typically 19 digits. Rejecting anything else is
-// the point: an ID Figma does not recognise leaves figma.pluginId undefined
-// and every private plugin-data call throws, which is exactly the failure
-// this script exists to prevent.
+// ── Resolve the ID ──────────────────────────────────────────────────────────
+const [first, second] = process.argv.slice(2);
+let id;
+
+if (first === undefined) {
+  usage();
+} else if (first === '--from') {
+  if (second === undefined) usage('--from needs a path.');
+  let source;
+  try {
+    source = JSON.parse(readFileSync(second, 'utf8'));
+  } catch (err) {
+    usage(`Could not read a manifest at ${second}: ${err.message}`);
+  }
+  if (typeof source.id !== 'string' || source.id === '') {
+    usage(
+      `${second} has no "id" field.\n` +
+        'That is the manifest of a plugin Figma has not issued an ID for —\n' +
+        'create one via Plugins → Development → New plugin….',
+    );
+  }
+  id = source.id;
+  say(`Read id ${id} from ${second}`);
+} else {
+  id = first;
+}
+
+// Figma issues numeric IDs, typically 19 digits. Rejecting anything else is the
+// point: an ID Figma does not recognise leaves figma.pluginId undefined while
+// the manifest claims otherwise, and every private plugin-data call throws —
+// which is exactly the failure this script exists to prevent.
 if (!/^\d{6,25}$/.test(id)) {
-  process.stdout.write(
-    `Refusing to write "${id}".\n\n` +
-      'Figma plugin IDs are numeric strings. A descriptive name is not a valid\n' +
-      'ID — Figma will reject it on import and private plugin data will keep\n' +
-      'throwing. See PLUGIN_ID.md.\n',
-  );
+  say(`Refusing to write "${id}".`);
+  say('');
+  say('Figma plugin IDs are numeric strings. A descriptive name is not a valid');
+  say('ID — Figma will reject it on import and private plugin data will keep');
+  say('throwing. See PLUGIN_ID.md.');
   process.exit(1);
 }
 
-const manifest = JSON.parse(readFileSync('manifest.json', 'utf8'));
-const ordered = { name: manifest.name, id, ...manifest };
-ordered.id = id;
+// ── Write it, touching nothing else ─────────────────────────────────────────
+const before = readFileSync(MANIFEST, 'utf8');
+let after;
 
-writeFileSync('manifest.json', `${JSON.stringify(ordered, null, 2)}\n`);
-process.stdout.write(
-  `manifest.json id set to ${id}\n\n` +
-    'Now: npm run build, then reimport the manifest in Figma.\n' +
-    'S6 will run once figma.pluginId is populated.\n',
-);
+if (/"id"\s*:\s*"[^"]*"/.test(before)) {
+  after = before.replace(/"id"\s*:\s*"[^"]*"/, `"id": "${id}"`);
+} else if (/"name"\s*:\s*"[^"]*",/.test(before)) {
+  // Immediately after "name", which is where Figma's own manifests put it.
+  after = before.replace(/("name"\s*:\s*"[^"]*",)/, `$1\n  "id": "${id}",`);
+} else {
+  after = before.replace(/^\s*\{/, `{\n  "id": "${id}",`);
+}
+
+writeFileSync(MANIFEST, after);
+
+// ── Verify what was actually written ────────────────────────────────────────
+const parsed = JSON.parse(readFileSync(MANIFEST, 'utf8'));
+if (parsed.id !== id) {
+  say(`Wrote the file but it now reads id="${String(parsed.id)}" — expected "${id}".`);
+  say('manifest.json may have an unexpected shape. Fix it by hand.');
+  process.exit(1);
+}
+
+say('');
+say(`manifest.json id = ${id}  ✓ verified`);
+say('');
+say('Next:');
+say('  npm run build');
+say('  reimport manifest.json in Figma  (Plugins → Development → Import plugin from manifest…)');
+say('  run the plugin, then click "Run S6 · plugin data"');
