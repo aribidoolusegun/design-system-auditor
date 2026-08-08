@@ -77,8 +77,18 @@ export async function runS3(): Promise<SectionResult> {
     }
 
     // ── Spacing, padding, radius ──────────────────────────────────────────────
-    const frame = tag(figma.createFrame(), 'S3');
-    frame.layoutMode = 'HORIZONTAL';
+    //
+    // Confirmed by the S3:keys diagnostic in Figma: a write to `cornerRadius`
+    // succeeds, but the runtime records it as the four individual corner keys
+    // and never as `cornerRadius`. So that field is checked against the keys it
+    // actually produces.
+    //
+    // `strokeWeight` is the other documented aggregate and the same is
+    // plausible of it — but it has not been observed, so it still expects its
+    // own key. It stays that way until its diagnostic is in.
+    const ACCEPTED_KEYS: Readonly<Record<string, readonly string[]>> = {
+      cornerRadius: ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius'],
+    };
 
     for (const field of [
       'itemSpacing',
@@ -91,11 +101,34 @@ export async function runS3(): Promise<SectionResult> {
       'topLeftRadius',
       'strokeWeight',
     ] as const) {
+      // One frame per field, which is now forced by the evidence rather than
+      // being a preference: `cornerRadius` is bound earlier in this same loop
+      // and is known to write `topLeftRadius`, so on a shared frame the
+      // `topLeftRadius` probe would find its key already present and pass
+      // without having tested anything. This makes each observation
+      // independent. It does not change what any field is expected to do.
+      const frame = tag(figma.createFrame(), 'S3', `float-${field}`);
+      frame.layoutMode = 'HORIZONTAL';
+
       try {
         frame.setBoundVariable(field, floatVar);
-        const bound = frame.boundVariables?.[field] !== undefined;
+
+        const keys = Object.keys(frame.boundVariables ?? {});
+        const expected = ACCEPTED_KEYS[field] ?? [field];
+        const missing = expected.filter((k) => !keys.includes(k));
+        // Every row carries the keys it actually saw, so a future divergence
+        // shows up as evidence rather than as a bare pass or fail.
+        const evidence = `keys=[${keys.join(', ') || 'none'}]`;
+
         results.push(
-          bound ? ok(`float · ${field}`) : fail(`float · ${field}`, 'no error, but not bound'),
+          missing.length === 0
+            ? ok(
+                `float · ${field}`,
+                expected.length === 1 && expected[0] === field
+                  ? evidence
+                  : `bound, recorded as ${expected.join(', ')} — DECOMPOSED BY THE RUNTIME · ${evidence}`,
+              )
+            : fail(`float · ${field}`, `no error, but ${missing.join(', ')} absent · ${evidence}`),
         );
       } catch (err) {
         results.push(fail(`float · ${field}`, why(err)));
