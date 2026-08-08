@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { SpikeSection } from '../hooks/useBridge';
 import { postToSandbox } from '../hooks/useBridge';
 import type { SpikeAction } from '../../bridge/index';
 import { runS2 } from '../spikes/s2-download';
+import { CANDIDATES, createChordRecorder, runS1, type ChordRecorder } from '../spikes/s1-shortcut';
 
 /**
  * Session A harness UI — TEMPORARY.
@@ -56,6 +57,37 @@ export function SpikePanel({ sections }: { readonly sections: readonly SpikeSect
       });
   };
 
+  /**
+   * S1 is a capture session rather than a one-shot probe: the user presses chords
+   * and the panel records which arrive.
+   *
+   * The recorder is held in a ref, not state — it owns a window listener, and
+   * re-creating it on every render would drop chords between renders.
+   */
+  const recorderRef = useRef<ChordRecorder | null>(null);
+  const [captured, setCaptured] = useState<readonly string[]>([]);
+  const [capturing, setCapturing] = useState(false);
+
+  const startCapture = () => {
+    recorderRef.current?.stop();
+    const recorder = createChordRecorder(() => {
+      setCaptured(recorder.arrivals().map((a) => a.chord));
+    });
+    recorderRef.current = recorder;
+    setCaptured([]);
+    setCapturing(true);
+  };
+
+  const finishCapture = () => {
+    const recorder = recorderRef.current;
+    if (recorder === null) return;
+    const section = runS1(recorder);
+    recorder.stop();
+    recorderRef.current = null;
+    setCapturing(false);
+    postToSandbox({ type: 'spikeReport', section });
+  };
+
   const btn: React.CSSProperties = {
     background: 'var(--bg-raised)',
     border: '1px solid var(--border-subtle)',
@@ -101,6 +133,40 @@ export function SpikePanel({ sections }: { readonly sections: readonly SpikeSect
           Run S2 · text-node fallback
         </button>
       </div>
+
+      <p style={{ color: 'var(--text-secondary)', margin: '10px 0 8px' }}>
+        S1: click <strong>Start</strong>, then press each chord below{' '}
+        <em>with this panel focused</em>. Then click Finish.
+      </p>
+      <div>
+        <button type="button" style={btn} onClick={startCapture}>
+          {capturing ? 'Restart S1 capture' : 'Start S1 · shortcut capture'}
+        </button>
+        <button type="button" style={btn} onClick={finishCapture} disabled={!capturing}>
+          Finish &amp; report
+        </button>
+      </div>
+      {capturing ? (
+        <ul
+          className="mono"
+          style={{ listStyle: 'none', margin: '0 0 8px', padding: 0, fontSize: 11 }}
+        >
+          {CANDIDATES.map((candidate) => {
+            const seen = captured.includes(candidate.chord);
+            return (
+              <li
+                key={candidate.chord}
+                style={{ color: seen ? 'var(--text-secondary)' : 'var(--text-tertiary)' }}
+              >
+                {seen ? '✓' : '○'} {candidate.chord} · {candidate.action}
+                {candidate.risk === 'session-fatal' ? (
+                  <span style={{ color: '#e5944d' }}> · session-fatal if lost</span>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
 
       <p style={{ color: 'var(--text-secondary)', margin: '10px 0 8px' }}>
         S4: click <strong>Run</strong>, press <strong>⌘Z once</strong> in Figma, then{' '}

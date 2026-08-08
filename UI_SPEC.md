@@ -624,24 +624,32 @@ We audit contrast for a living. Failing our own checks would be the most quotabl
 
 This is the Raycast influence and it is load-bearing rather than decorative. In a 480px panel, the palette is the only way to reach every function without nesting menus, and it keeps the visible chrome minimal without hiding features.
 
-> **`M1` spike:** confirm `⌘K` reaches the plugin iframe rather than being intercepted by Figma or the browser across desktop and web clients. If it's captured, fall back to `⌘P` and surface the binding in the UI. Discover this in week one, not week nine.
+> **`M1` spike — S1, harness built, awaiting a run.** Confirm `⌘K` reaches the plugin iframe rather than being intercepted by Figma or the browser across desktop and web. If it's captured, fall back to `⌘P` and surface the binding in the UI.
+>
+> **Two findings already established, ahead of the run, and one of them is not about the chord.** An iframe receives `keydown` only while it holds focus, and users spend their time on the canvas — so a palette bound to any chord is unreachable from where they are, and **no rebinding fixes that.** §14.1 needs an in-panel affordance as well as a chord: the `⌘K` hint already in the chrome mock-up is the right place for it, but it has to be clickable rather than decorative.
+>
+> Separately, **interception presents as an absent event, never as a prevented one** — a preventer outside the frame does not set `defaultPrevented`, because the event never arrives. So the palette cannot detect at runtime whether its chord was claimed; it can only observe that nothing happened. If the binding has to be communicated in the UI, it has to be configured rather than sensed.
 
 ### 14.2 Bindings
 
-| Key                  | Action                                   |
-| -------------------- | ---------------------------------------- |
-| `⌘K`                 | Command palette                          |
-| `⌘R`                 | Rescan                                   |
-| `⌥F` / `/`           | Focus filter                             |
-| `1` `2` `3`          | Overview · Issues · Actions              |
-| `j` / `k` or `↓` `↑` | Move through rows                        |
-| `←` `→`              | Collapse / expand group                  |
-| `Enter`              | Select node on canvas                    |
-| `[` `]`              | Previous / next occurrence               |
-| `F`                  | Apply fix                                |
-| `S`                  | Suppress                                 |
-| `Esc`                | Close panel, clear filter, close palette |
-| `⌘Z`                 | Undo last fix batch                      |
+| Key                  | Action                          |
+| -------------------- | ------------------------------- |
+| `⌘K`                 | Command palette                 |
+| `⌘R`                 | Rescan — **see the note below** |
+| `⌥F` / `/`           | Focus filter                    |
+| `1` `2` `3`          | Overview · Issues · Actions     |
+| `j` / `k` or `↓` `↑` | Move through rows               |
+| `←` `→`              | Collapse / expand group         |
+| `Enter`              | Select node on canvas           |
+| `[` `]`              | Previous / next occurrence      |
+| `F`                  | Apply fix                       |
+| `S`                  | Suppress                        |
+
+**`⌘R` is the one binding in this table that can lose data.** In a browser it is Reload: if the chord is not preventable, pressing it mid-scan destroys the run the user was waiting on. That is a different class of failure from a palette needing a different chord, and it is why S1 probes the whole table rather than `⌘K` alone.
+
+Until S1 reports, Rescan must have an in-panel control that does not depend on the chord. The `[ Scan ]` button in the scope bar already satisfies this; the binding is an accelerator, never the only route.
+| `Esc` | Close panel, clear filter, close palette |
+| `⌘Z` | Undo last fix batch |
 
 Single-letter bindings are suppressed whenever a text input holds focus.
 
