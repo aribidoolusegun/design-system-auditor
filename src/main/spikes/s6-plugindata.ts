@@ -14,21 +14,23 @@ import { fail, ok, why, type ProbeResult, type SectionResult } from './types';
  * member-wise, which multiplies record count — a six-member colour cluster
  * becomes fifteen pairwise records rather than one.
  *
- * **Storage backend.** The measurements are taken against private plugin data
- * when a plugin ID exists. When it does not, they are taken against shared
- * plugin data and labelled as such, because the two carry the *identical*
- * quota caution in plugin-typings 1.133.0 — verbatim, on both
- * `setPluginData` and `setSharedPluginData`. What differs between them is
- * visibility and namespacing, not the ceiling. So every question this spike
- * asks is answerable without an ID; only the claim "private data behaves the
- * same" needs one, and that is reported as outstanding rather than assumed.
+ * **Two storage backends, measured independently.** Shared plugin data always
+ * runs; it needs no plugin ID. Private plugin data runs additionally when an ID
+ * exists, and the two ceilings are then compared.
+ *
+ * The comparison exists because the original measurement was taken on shared
+ * data as a proxy, justified by plugin-typings 1.133.0 carrying the identical
+ * quota caution — verbatim — on `setPluginData` and `setSharedPluginData`. That
+ * is a documentation claim, not an observation. This checks it.
  */
 
-/** Namespace for the shared-data fallback. Mandatory on the shared API. */
+/** Namespace for shared data. Mandatory on that API. */
 const NAMESPACE = 'dsa.spike';
 const KEY = 'dsa.spike.s6';
 
-/** A storage backend, so the measurements are written once. */
+/** Sizes probed when hunting the ceiling, ascending. */
+const LADDER = [1_000, 10_000, 50_000, 90_000, 99_000, 100_000, 120_000, 200_000] as const;
+
 interface Store {
   readonly label: string;
   get(key: string): string;
@@ -36,7 +38,7 @@ interface Store {
 }
 
 const privateStore: Store = {
-  label: 'private · setPluginData',
+  label: 'private',
   get: (key) => figma.root.getPluginData(key),
   set: (key, value) => {
     figma.root.setPluginData(key, value);
@@ -44,12 +46,22 @@ const privateStore: Store = {
 };
 
 const sharedStore: Store = {
-  label: 'shared · setSharedPluginData',
+  label: 'shared',
   get: (key) => figma.root.getSharedPluginData(NAMESPACE, key),
   set: (key, value) => {
     figma.root.setSharedPluginData(NAMESPACE, key, value);
   },
 };
+
+type Scope = 'per-key' | 'per-node' | 'unknown';
+
+interface Measurement {
+  readonly store: string;
+  /** Largest write that survived a round trip intact. */
+  readonly maxBytes: number;
+  readonly scope: Scope;
+  readonly results: readonly ProbeResult[];
+}
 
 /** A SuppressionRecord of realistic shape — DATA_MODEL.md §5.2. */
 function record(i: number): unknown {
@@ -67,66 +79,52 @@ function compact(i: number): unknown {
   return [1, 'C2', `#1A1A${(i % 256).toString(16).padStart(2, '0')}FF`, '#1B1B1BFF', 1786310400];
 }
 
-function measure(store: Store): ProbeResult[] {
+/**
+ * Everything that depends on which storage API is used: the ceiling, whether
+ * that ceiling is per key or per node, and write/read timings.
+ *
+ * Record density is deliberately not measured here — it is a property of the
+ * record shape, identical across backends, and running it twice would put
+ * duplicate rows in the report for no information.
+ */
+function measureStorage(store: Store): Measurement {
   const results: ProbeResult[] = [];
-
-  // ── Documented ceiling, measured ──────────────────────────────────────────
+  const p = store.label;
   let maxBytes = 0;
+
+  // ── Ceiling ───────────────────────────────────────────────────────────────
   try {
-    for (const size of [1_000, 10_000, 50_000, 90_000, 99_000, 100_000, 120_000, 200_000]) {
+    for (const size of LADDER) {
       try {
         store.set(KEY, 'x'.repeat(size));
         const back = store.get(KEY);
         if (back.length !== size) {
           results.push(
-            fail(`write ${String(size)} B`, `read back ${String(back.length)} B — TRUNCATED`),
+            fail(
+              `${p} · write ${String(size)} B`,
+              `read back ${String(back.length)} B — TRUNCATED`,
+            ),
           );
           break;
         }
         maxBytes = size;
       } catch (err) {
         results.push(
-          ok(`ceiling found at ~${String(maxBytes)} B`, `${String(size)} B threw: ${why(err)}`),
+          ok(`${p} · ceiling ~${String(maxBytes)} B`, `${String(size)} B threw: ${why(err)}`),
         );
         break;
       }
     }
-    if (maxBytes >= 200_000) {
-      results.push(ok('ceiling', 'accepted 200 kB — higher than the documented 100 kB'));
-    } else if (maxBytes > 0) {
-      results.push(ok('largest accepted write', `${String(maxBytes)} B`));
-    }
+    results.push(
+      maxBytes >= 200_000
+        ? ok(`${p} · ceiling`, 'accepted 200 kB — higher than the documented 100 kB')
+        : ok(`${p} · largest accepted write`, `${String(maxBytes)} B`),
+    );
   } catch (err) {
-    results.push(fail('ceiling probe', why(err)));
+    results.push(fail(`${p} · ceiling probe`, why(err)));
   }
 
-  // ── How many suppression records fit ──────────────────────────────────────
-  const oneJson = JSON.stringify([record(0)]).length;
-  const oneCompact = JSON.stringify([compact(0)]).length;
-  results.push(ok('bytes per record · JSON', `${String(oneJson)} B`));
-  results.push(ok('bytes per record · compact', `${String(oneCompact)} B`));
-  results.push(
-    ok(
-      'compaction ratio',
-      `${(oneJson / Math.max(1, oneCompact)).toFixed(2)}× — compact fits ${String(Math.floor((oneJson / Math.max(1, oneCompact)) * 100))}% more`,
-    ),
-  );
-
-  const budget = maxBytes > 0 ? maxBytes : 100_000;
-  results.push(
-    ok(
-      'practical max records · JSON',
-      `~${String(Math.floor(budget / Math.max(1, oneJson)))} at ${String(budget)} B`,
-    ),
-  );
-  results.push(
-    ok(
-      'practical max records · compact',
-      `~${String(Math.floor(budget / Math.max(1, oneCompact)))} at ${String(budget)} B`,
-    ),
-  );
-
-  // ── Write and read performance at a realistic size ─────────────────────────
+  // ── Write and read performance at a realistic size ────────────────────────
   try {
     const many = JSON.stringify(Array.from({ length: 500 }, (_, i) => record(i)));
     const t0 = Date.now();
@@ -136,15 +134,23 @@ function measure(store: Store): ProbeResult[] {
     const t2 = Date.now();
     results.push(
       ok(
-        '500 records write / read',
+        `${p} · 500 records write / read`,
         `${String(many.length)} B · write ${String(t1 - t0)} ms · read ${String(t2 - t1)} ms · fidelity ${back.length === many.length ? 'exact' : 'LOST'}`,
       ),
     );
   } catch (err) {
-    results.push(fail('500 records', why(err)));
+    results.push(fail(`${p} · 500 records`, why(err)));
   }
 
-  // ── Is the ceiling per key, or per node? ──────────────────────────────────
+  const { scope, row } = measureScope(store, p);
+  results.push(row);
+
+  store.set(KEY, '');
+  return { store: p, maxBytes, scope, results };
+}
+
+/** Is the ceiling per key, or per node? Three 40 kB keys settle it. */
+function measureScope(store: Store, p: string): { scope: Scope; row: ProbeResult } {
   try {
     const chunk = 'y'.repeat(40_000);
     store.set(`${KEY}.a`, chunk);
@@ -152,52 +158,128 @@ function measure(store: Store): ProbeResult[] {
     store.set(`${KEY}.c`, chunk);
     const total =
       store.get(`${KEY}.a`).length + store.get(`${KEY}.b`).length + store.get(`${KEY}.c`).length;
-    results.push(
-      ok(
-        'ceiling scope',
-        total === 120_000
-          ? 'PER KEY — three 40 kB keys coexist, 120 kB total'
-          : `PER NODE — only ${String(total)} B survived across three keys`,
-      ),
-    );
+
     store.set(`${KEY}.a`, '');
     store.set(`${KEY}.b`, '');
     store.set(`${KEY}.c`, '');
-  } catch (err) {
-    results.push(ok('ceiling scope', `PER NODE — second key threw: ${why(err)}`));
-  }
 
-  store.set(KEY, '');
-  return results;
+    return total === 120_000
+      ? {
+          scope: 'per-key',
+          row: ok(`${p} · ceiling scope`, 'PER KEY — three 40 kB keys coexist, 120 kB total'),
+        }
+      : {
+          scope: 'per-node',
+          row: ok(
+            `${p} · ceiling scope`,
+            `PER NODE — only ${String(total)} B survived across three keys`,
+          ),
+        };
+  } catch (err) {
+    return {
+      scope: 'per-node',
+      row: ok(`${p} · ceiling scope`, `PER NODE — second key threw: ${why(err)}`),
+    };
+  }
+}
+
+/** Storage-independent: a function of the record shape alone. */
+function recordDensity(budget: number): ProbeResult[] {
+  const oneJson = JSON.stringify([record(0)]).length;
+  const oneCompact = JSON.stringify([compact(0)]).length;
+  const ratio = oneJson / Math.max(1, oneCompact);
+
+  return [
+    ok('bytes per record · JSON', `${String(oneJson)} B`),
+    ok('bytes per record · compact', `${String(oneCompact)} B`),
+    ok(
+      'compaction ratio',
+      `${ratio.toFixed(2)}× — compact fits ${String(Math.floor(ratio * 100))}% more`,
+    ),
+    ok(
+      'practical max records · JSON',
+      `~${String(Math.floor(budget / Math.max(1, oneJson)))} at ${String(budget)} B`,
+    ),
+    ok(
+      'practical max records · compact',
+      `~${String(Math.floor(budget / Math.max(1, oneCompact)))} at ${String(budget)} B`,
+    ),
+  ];
+}
+
+/** The parity verdict: does private storage behave like shared storage? */
+function parity(shared: Measurement, priv: Measurement): ProbeResult[] {
+  const ceilingMatches = shared.maxBytes === priv.maxBytes;
+  const scopeMatches = shared.scope === priv.scope;
+
+  const rows: ProbeResult[] = [
+    ceilingMatches
+      ? ok('parity · ceiling', `both ${String(shared.maxBytes)} B — MATCH`)
+      : fail(
+          'parity · ceiling',
+          `shared ${String(shared.maxBytes)} B vs private ${String(priv.maxBytes)} B — DIFFERENT`,
+        ),
+    scopeMatches
+      ? ok('parity · scope', `both ${shared.scope} — MATCH`)
+      : fail('parity · scope', `shared ${shared.scope} vs private ${priv.scope} — DIFFERENT`),
+  ];
+
+  rows.push(
+    ceilingMatches && scopeMatches
+      ? ok(
+          'parity · verdict',
+          'private and shared plugin data share one quota. The shared-data ' +
+            'measurement in SPIKES.md stands as recorded; no update needed.',
+        )
+      : fail(
+          'parity · verdict',
+          'the two backends DIFFER. SPIKES.md §S6 and SESSION_A_DECISION.md ' +
+            '§2.3 were written from the shared-data figures and must be corrected ' +
+            'with the private numbers above — private data is what M6 will use.',
+        ),
+  );
+
+  return rows;
 }
 
 export function runS6(): SectionResult {
-  if (hasPluginId()) {
-    return {
-      id: 'S6',
-      title: 'S6 · plugin data ceiling',
-      results: [ok('storage', privateStore.label), ...measure(privateStore)],
-    };
-  }
+  // Shared always runs: it needs no plugin ID, and it is the baseline the
+  // recorded findings were taken against.
+  const shared = measureStorage(sharedStore);
+  const results: ProbeResult[] = [...shared.results];
 
-  return {
-    id: 'S6',
-    title: 'S6 · plugin data ceiling (shared-data proxy)',
-    results: [
-      ok('storage', `${sharedStore.label} — no plugin ID`),
+  if (!hasPluginId()) {
+    results.push(
       ok(
-        'why this is a valid proxy',
-        'plugin-typings 1.133.0 carries the identical caution on both APIs: ' +
-          '"Total entry size cannot exceed 100 kB". Visibility and namespacing ' +
-          'differ; the quota does not.',
+        'parity · skipped',
+        'No plugin ID, so private plugin data cannot be measured — ' +
+          'getPluginData/setPluginData throw without one. The shared-data figures ' +
+          'above are complete and usable; only the private/shared comparison is ' +
+          'outstanding. To run it: see PLUGIN_ID.md, then ' +
+          '`npm run set-plugin-id -- --from <figma-manifest>`, rebuild and reimport.',
       ),
-      ...measure(sharedStore),
       ok(
         'manifest id',
         pluginIdOrNull() === null
-          ? 'absent — rerun against private data once Figma issues one, to confirm parity'
+          ? 'absent — Figma has not issued one'
           : `declared as "${pluginIdOrNull() ?? ''}" but rejected by Figma`,
       ),
-    ],
+      ...recordDensity(shared.maxBytes > 0 ? shared.maxBytes : 100_000),
+    );
+
+    return { id: 'S6', title: 'S6 · plugin data ceiling — shared only', results };
+  }
+
+  const priv = measureStorage(privateStore);
+  results.push(...priv.results, ...parity(shared, priv));
+
+  // Sizing follows private data: that is what persistent suppressions use.
+  results.push(...recordDensity(priv.maxBytes > 0 ? priv.maxBytes : 100_000));
+
+  const agreed = shared.maxBytes === priv.maxBytes && shared.scope === priv.scope;
+  return {
+    id: 'S6',
+    title: `S6 · plugin data ceiling — shared vs private (${agreed ? 'match' : 'DIFFER'})`,
+    results,
   };
 }
