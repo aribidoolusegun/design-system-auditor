@@ -5,18 +5,18 @@
 
 Each spike is timeboxed to half a day. A spike that overruns has answered its question — the thing is hard — and the fallback is adopted.
 
-| Spike  | Question                                                       | Status                        |
-| ------ | -------------------------------------------------------------- | ----------------------------- |
-| **S5** | What ECMAScript level does the Figma sandbox actually support? | ✅ **Answered** — 8 Aug 2026  |
-| **S3** | What is the variable-binding surface across the fix surface?   | ✅ **Answered** — 8 Aug 2026  |
-| **S4** | Does a batched mutation collapse into one undo step?           | ✅ **Answered** — 8 Aug 2026  |
-| **S6** | What is the plugin-data ceiling, and how many records fit?     | ✅ **Answered** — 8 Aug 2026  |
-| **S2** | Can the iframe trigger a file download?                        | ✅ **Answered** — 8 Aug 2026  |
-| **S1** | Does `⌘K` reach the plugin iframe?                             | 🟡 **Harness built** — run it |
+| Spike  | Question                                                       | Status                       |
+| ------ | -------------------------------------------------------------- | ---------------------------- |
+| **S5** | What ECMAScript level does the Figma sandbox actually support? | ✅ **Answered** — 8 Aug 2026 |
+| **S3** | What is the variable-binding surface across the fix surface?   | ✅ **Answered** — 8 Aug 2026 |
+| **S4** | Does a batched mutation collapse into one undo step?           | ✅ **Answered** — 8 Aug 2026 |
+| **S6** | What is the plugin-data ceiling, and how many records fit?     | ✅ **Answered** — 8 Aug 2026 |
+| **S2** | Can the iframe trigger a file download?                        | ✅ **Answered** — 8 Aug 2026 |
+| **S1** | Does `⌘K` reach the plugin iframe?                             | ✅ **Answered** — 8 Aug 2026 |
 
 S4 mattered most — it gated the entire bulk-fix feature, which is the primary paid entitlement. It passed. The full write-up is in `SESSION_A_DECISION.md`; this page records the findings.
 
-**Five of six answered. S1's harness is built and needs a human**, as S2's and S4's did — a chord can reach the frame _and_ still trigger Figma, which the frame cannot observe.
+**All six answered.** Nothing in the set forced a fallback and no specification was invalidated. The decision reports are `SESSION_A_DECISION.md` (S3, S4, S6) and `SESSION_B_DECISION.md` (S2, S1); this page records the findings.
 
 ---
 
@@ -79,7 +79,43 @@ One reading, one Figma desktop build, one machine. Figma's sandbox is versioned 
 
 ---
 
-## S1 · Does `⌘K` reach the plugin iframe? — 🟡 Harness built, needs running
+## S1 · Does `⌘K` reach the plugin iframe? — ✅ Answered
+
+### Result
+
+**Pass. Nothing is intercepted — and that is not the finding that matters.**
+
+All eight candidate chords reached the iframe with the panel focused, `⌘K` included. `⌘R` arrived and was preventable, so Rescan does not risk a browser reload. `SPIKE_RECOMMENDATIONS.md` §5 put `⌘K` on desktop at 80% and named the browser as the risk; nothing was claimed on either.
+
+**With focus on the canvas, nothing arrived.** That was expected and it is the load-bearing result. An iframe receives `keydown` only while it holds focus, and users spend their time on the canvas — so a palette bound to any chord is unreachable from where they actually work. **No rebinding fixes this.** §14.1 needs a clickable affordance as well as an accelerator.
+
+### Record
+
+| Chord    | If lost                    | Arrived, panel focused   | Arrived, canvas focused |
+| -------- | -------------------------- | ------------------------ | ----------------------- |
+| `⌘K`     | rebind to `⌘P`             | ✅                       | ❌                      |
+| `⌘P`     | rebind again               | ✅                       | ❌                      |
+| **`⌘R`** | **session-fatal**          | ✅ preventable           | ❌                      |
+| `⌘F`     | nothing — unbound          | ✅                       | ❌                      |
+| `/`      | rebind                     | ✅                       | ❌                      |
+| `⌥F`     | rebind                     | ✅ _after the fix below_ | ❌                      |
+| `j` `1`  | plain keys reach the frame | ✅                       | ❌                      |
+
+The harness stamps client and platform into every section title, so a recording says which of §5's four combinations produced it.
+
+### Decision
+
+**`⌘K` keeps the palette.** No rebinding, and `⌘P` stays unused.
+
+**`⌘R` keeps Rescan**, and the `[ Scan ]` button in the scope bar stays regardless — the binding is an accelerator, never the only route. That rule is now in `UI_SPEC.md` §14.2 rather than implied.
+
+**§14.1 gains a requirement it did not have.** The `⌘K` hint already drawn in the chrome mock-up must be **clickable**, not decorative. It is the only route to the palette for a user whose focus is on the canvas, which is most users most of the time.
+
+**The palette cannot detect whether its chord was claimed.** Interception presents as an absent event, never a prevented one — a preventer outside the frame does not set `defaultPrevented`, because the event never arrives. So if a binding ever has to be communicated in the UI it must be _configured_, not sensed. `UI_SPEC.md` §14.1 records this.
+
+### Confidence and shelf life
+
+**High.** Directly observed, and the mechanism is a documented property of iframes rather than a Figma implementation detail — the focus constraint will not change. The interception result is more contingent: a browser could bind `⌘K` in a future version, and the plugin would have no way to notice. That is an argument for the in-panel affordance rather than for re-running the spike.
 
 _Question._ Does the chord arrive at the iframe, or is it intercepted by Figma or the browser, across desktop and web on macOS and Windows?
 

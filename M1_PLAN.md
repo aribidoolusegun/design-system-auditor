@@ -372,19 +372,19 @@ The `Entitlements` **type** is built in M1; the service that populates it is M8.
 
 ## 8. Risk register
 
-| Risk                                         | Likelihood | Impact   | Mitigation                                                                                                            |
-| -------------------------------------------- | ---------- | -------- | --------------------------------------------------------------------------------------------------------------------- |
-| ~~**S4 fails — no single-undo batching**~~   | —          | —        | **Retired 8 Aug 2026.** Passed in all three variants; `await` does not force an undo checkpoint. No fallback adopted. |
-| ~~S3 shows a narrow binding surface~~        | —          | —        | **Retired 8 Aug 2026.** The whole surface binds; the conditional caveat on `DSA-VAR-005` is withdrawn.                |
-| ~~S2 fails — no download~~                   | —          | —        | **Retired 8 Aug 2026.** Passed on both clients, payload verified byte-identical. Fallbacks kept as contingency only.  |
-| S1 fails — no `⌘K`                           | Medium     | Low      | Rebind; palette design is unaffected                                                                                  |
-| QuickJS incompatibility in the `main` bundle | Medium     | Moderate | Conservative build target; test on real Figma from day 3, not day 12                                                  |
-| Vite single-file inlining fights Tailwind    | Medium     | Low      | Known-fiddly; 2d allocated to W2 for this reason                                                                      |
-| Scope creep into M2 traversal                | **High**   | Moderate | §7 exists for this. The skeleton running makes "just a quick scan" feel free. It is not.                              |
+| Risk                                         | Likelihood | Impact   | Mitigation                                                                                                                              |
+| -------------------------------------------- | ---------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| ~~**S4 fails — no single-undo batching**~~   | —          | —        | **Retired 8 Aug 2026.** Passed in all three variants; `await` does not force an undo checkpoint. No fallback adopted.                   |
+| ~~S3 shows a narrow binding surface~~        | —          | —        | **Retired 8 Aug 2026.** The whole surface binds; the conditional caveat on `DSA-VAR-005` is withdrawn.                                  |
+| ~~S2 fails — no download~~                   | —          | —        | **Retired 8 Aug 2026.** Passed on both clients, payload verified byte-identical. Fallbacks kept as contingency only.                    |
+| ~~S1 fails — no `⌘K`~~                       | —          | —        | **Retired 8 Aug 2026.** Nothing intercepted. The real finding was a focus constraint no rebinding fixes — see SESSION_B_DECISION.md §4. |
+| QuickJS incompatibility in the `main` bundle | Medium     | Moderate | Conservative build target; test on real Figma from day 3, not day 12                                                                    |
+| Vite single-file inlining fights Tailwind    | Medium     | Low      | Known-fiddly; 2d allocated to W2 for this reason                                                                                        |
+| Scope creep into M2 traversal                | **High**   | Moderate | §7 exists for this. The skeleton running makes "just a quick scan" feel free. It is not.                                                |
 
 The last row is the likeliest thing to go wrong on this milestone, and it is a discipline problem rather than a technical one.
 
-The three retired rows are kept rather than deleted: a risk register that only ever shows live risks loses the record of what was feared and what it cost to find out. S1 is the only spike still open.
+The four retired rows are kept rather than deleted: a risk register that only ever shows live risks loses the record of what was feared and what it cost to find out. All six spikes are answered.
 
 ---
 

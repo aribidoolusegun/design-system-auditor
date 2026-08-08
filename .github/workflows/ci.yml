@@ -23,8 +23,13 @@ jobs:
       - name: Install
         run: npm ci
 
-      # Runs before lint: a boundary that is no longer enforced is a worse
-      # failure than a boundary that is violated, because it is silent.
+      # First, because a generated file that has drifted from its specification
+      # makes every gate after it a check of the wrong thing.
+      - name: Rule registry matches RULES.md
+        run: npm run verify:registry
+
+      # Before lint: a boundary that is no longer enforced is a worse failure
+      # than a boundary that is violated, because it is silent.
       - name: Architectural boundaries
         run: npm run verify:boundaries
 
@@ -37,11 +42,23 @@ jobs:
       - name: Format
         run: npm run format:check
 
-      - name: Test
-        run: npm run test
+      # Coverage, not a bare test run. Thresholds are a gate — 90% for analysis/,
+      # 60% elsewhere — and a threshold enforced only on a developer's machine is
+      # not enforced.
+      - name: Test with coverage thresholds
+        run: npm run test:coverage
 
       - name: Build
         run: npm run build
 
       - name: Smoke test
         run: node scripts/smoke-test.mjs
+
+      # The gates above are the same set and order as `npm run ci`, with one
+      # deliberate difference: `npm run smoke` builds and then asserts, and that
+      # is split into two steps here so a build failure reads as a build failure
+      # in the run summary rather than as a smoke-test failure.
+      #
+      # If the two ever diverge on *which* gates run, the stricter one will be the
+      # local script and the weaker one will be what actually guards the branch —
+      # the wrong way round, and silent. Two were missing here until 8 Aug 2026.

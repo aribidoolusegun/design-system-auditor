@@ -30,6 +30,7 @@
 | `REVIEW_AND_PLAN.md`                           | First review, decisions 1–5                        | —          | 📜 Historical               |
 | `SPIKES.md`                                    | Five spike findings; S5 answered, four pending     | M1         | ⚠️ 1 of 5 answered          |
 | [SESSION_A_DECISION.md](SESSION_A_DECISION.md) | Session A findings, decisions and recommendation   | —          | —                           |
+| [SESSION_B_DECISION.md](SESSION_B_DECISION.md) | Session B findings, decisions and recommendation   | —          | —                           |
 | `SPIKE_RECOMMENDATIONS.md`                     | W4 ranking, risk and decision per spike            | M1         | ⚠️ Awaiting approval        |
 | `SMOKE_TEST.md`                                | 37 automated assertions + manual Figma procedure   | Living     | ✅ Current                  |
 | `SESSION_A.md`                                 | How to run spikes S4, S3, S6 in Figma              | M1 W4      | ⏳ Awaiting your run        |

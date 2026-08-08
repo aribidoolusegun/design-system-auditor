@@ -8,6 +8,38 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ## M1 — Foundation and spikes · _in progress_
 
+### Session B — S2, S1
+
+- S2 · iframe download — **pass, both clients**, payload verified byte-identical against the probe's source. Export ships as specified; neither fallback adopted. Evidence pinned at `test/fixtures/s2-download-evidence.csv`.
+- S1 · shortcut reach — **pass**, nothing intercepted, `⌘R` preventable. The load-bearing finding is a focus constraint no rebinding fixes: an iframe receives `keydown` only while focused, so the palette needs a clickable affordance as well as a chord.
+- Fixed a defect of ours found by running S1: macOS composes `Option+F` into `ƒ` (U+0192), so modified chords must match on `event.code`, not `event.key`. Applies to every keyboard handler including the M4 palette; recorded in `UI_SPEC.md` §14.2.
+- `SESSION_B_DECISION.md` written. All six spikes answered; no fallback adopted anywhere.
+
+### W7 — test infrastructure
+
+- Two Vitest projects: node for everything, jsdom for `ui/` only — which is what keeps a stray `document.` out of the sandbox.
+- `jsdom` reinstated on its stated trigger; no property-testing library, `test/property.ts` written instead. `DEPENDENCIES.md` §6.7 and §6.8.
+- Figma test double, fixture loader, and all nine `HEALTH_SCORE.md` §11 invariants property-tested against a stub scorer.
+- Coverage thresholds enforced as a gate. A blanket `src/**/index.ts` exclusion had been hiding `src/main/index.ts` — the entry point — from the number.
+
+### W6 — bridge contract
+
+- Three message shapes: requests correlated by `requestId`, responses, and events. 22 types.
+- Transport and timer injected, so `bridge/` stays free of DOM and Figma and every timeout test is deterministic.
+- `ping` became a real request; `requestId` replaced `nonce`.
+- `BridgeHandlerError` so a handler can choose its error code.
+
+### W5 — types
+
+- `RuleId` derived from a registry **generated from `RULES.md`**; drift fails the build.
+- Every type in `DATA_MODEL.md` and `SETTINGS.md` exists and compiles.
+- Three places the specification could not be implemented as literally written, all documented rather than silently resolved: sparse `rules` overrides, `Issue.occurrenceCount`, and `FixDescriptor` correlating `kind` with `payload`.
+
+### Repository
+
+- `README.md` now covers setup, build, Figma installation, the development loop and the seven CI gates — definition-of-done item 9.
+- `.github/workflows/ci.yml` was missing `verify:registry` and ran a bare `test` instead of `test:coverage`. CI was weaker than the local script, silently. Fixed.
+
 ### Task 1.1 — Repository initialisation ✅
 
 - Initialised git repository on `main`

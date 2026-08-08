@@ -33,9 +33,11 @@ Milestones are specified in `DESIGN_REVIEW.md` §5. Each ends at a demonstrable 
 - [ ] `bridge/` typed message contract, `types/` module
 - [ ] Lint rule enforcing `analysis/` has no Figma or React imports
 
+- [ ] **Delete the spike harness** — `src/main/spikes/`, `src/ui/spikes/`, `SpikePanel.tsx`, the `spikeReport` protocol member and the `SpikeAction` union. ~1,400 lines. Held until `SESSION_B_DECISION.md` is signed off; findings survive in `SPIKES.md` and the two reports, the ability to re-run does not.
+
 **Spikes** — all cheap, all capable of invalidating a later design:
 
-- [ ] `⌘K` reaches the plugin iframe — harness built, needs a run in both clients
+- [x] `⌘K` reaches the plugin iframe — nothing intercepted; the finding is a focus constraint
 - [x] Blob-anchor download inside the sandboxed iframe — passed on both clients, payload byte-identical
 - [x] `setBoundVariable` surface for text properties — whole surface binds; two aggregates decompose
 - [x] Single-undo wrapping of a batched mutation — passed sync, async and per-node-commit
