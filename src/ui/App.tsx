@@ -54,6 +54,12 @@ export function App(): React.JSX.Element {
 
         <p style={{ color: 'var(--text-tertiary)', margin: 0 }}>Theme: {theme}</p>
 
+        {/* The harness comes before the runtime list. The list is ten rows of
+            reference material that never changes; putting it above the
+            controls spent ~190px of a 640px panel pushing the active task
+            towards the fold. */}
+        <SpikePanel sections={bridge.spikes} />
+
         {entries.length > 0 ? (
           <ul className="mono" style={{ listStyle: 'none', margin: '12px 0 0', padding: 0 }}>
             {entries.map(([name, ok]) => (
@@ -66,7 +72,6 @@ export function App(): React.JSX.Element {
             ))}
           </ul>
         ) : null}
-        <SpikePanel sections={bridge.spikes} />
       </main>
 
       <ResizeHandle />
