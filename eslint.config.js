@@ -47,11 +47,12 @@ export default tseslint.config(
   ...tseslint.configs.strictTypeChecked,
   ...tseslint.configs.stylisticTypeChecked,
 
-  // Type-aware linting for source, plus the Vite configs — they are TypeScript
-  // and tsconfig.node.json covers them, so there is no reason to check them
-  // less strictly than the code they build.
+  // Type-aware linting for source, the Vite configs and the test helpers. All
+  // three are TypeScript covered by a tsconfig project, so there is no reason to
+  // check them less strictly than the code they build or exercise — a test that
+  // drops a promise passes while asserting nothing.
   {
-    files: ['src/**/*.ts', 'src/**/*.tsx', 'vite.*.config.ts'],
+    files: ['src/**/*.ts', 'src/**/*.tsx', 'test/**/*.ts', 'vite.*.config.ts', 'vitest.config.ts'],
     languageOptions: {
       parserOptions: {
         projectService: true,

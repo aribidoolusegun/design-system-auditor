@@ -28,9 +28,9 @@ Four questions, all of which must pass:
 |                                        | Count   |
 | -------------------------------------- | ------- |
 | Runtime dependencies                   | **2**   |
-| Development dependencies               | **15**  |
-| **Direct total**                       | **17**  |
-| Installed packages                     | **202** |
+| Development dependencies               | **16**  |
+| **Direct total**                       | **18**  |
+| Installed packages                     | **216** |
 | Runtime dependencies in `dist/main.js` | **0**   |
 
 ---
@@ -67,12 +67,13 @@ These ship inside `dist/ui.html`.
 | `tailwindcss`       | **Under review — §6.3 below.** Named in `PROJECT.md`.                                                                                          |
 | `@tailwindcss/vite` | **Under review — §6.3 below.** Tailwind 4's first-party Vite integration; replaces `postcss`, `autoprefixer` and `postcss.config.js` outright. |
 
-### Testing — 2
+### Testing — 3
 
 | Package               | Why                                                                                                                                  |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `vitest`              | Shares Vite's transform pipeline, so tests and builds cannot disagree about how a module resolves.                                   |
 | `@vitest/coverage-v8` | Coverage thresholds are a CI gate — 90% for `analysis/`. Uses V8's built-in coverage; no instrumentation step. Required at task 7.2. |
+| `jsdom`               | **Reinstated at W7.** The `ui/` project needs a DOM to test in. See §6.7 for why this is not a reversal.                             |
 
 ### Linting and formatting — 5
 
@@ -92,14 +93,14 @@ These ship inside `dist/ui.html`.
 
 Four packages were in the first draft of `package.json` and were removed the same day. Each failed question 3 — needed by a later milestone, not by M1. Measured as _exclusive_ packages: reachable only through that dependency.
 
-| Removed                     | Exclusive packages | Reinstate at | Note                                                                                             |
-| --------------------------- | ------------------ | ------------ | ------------------------------------------------------------------------------------------------ |
-| `eslint-plugin-react-hooks` | **27**             | M4           | 27 packages to lint components that do not exist. The single largest avoidable cost in the tree. |
-| `vite-plugin-singlefile`    | **6**              | never        | Replaced by ~50 lines of our own — see §5.2                                                      |
-| `fast-check`                | 2                  | M3           | Property tests begin with the scoring engine, not the skeleton                                   |
-| `jsdom`                     | —                  | M4           | No DOM tests exist until there are components                                                    |
+| Removed                     | Exclusive packages | Reinstate at  | Note                                                                                             |
+| --------------------------- | ------------------ | ------------- | ------------------------------------------------------------------------------------------------ |
+| `eslint-plugin-react-hooks` | **27**             | M4            | 27 packages to lint components that do not exist. The single largest avoidable cost in the tree. |
+| `vite-plugin-singlefile`    | **6**              | never         | Replaced by ~50 lines of our own — see §5.2                                                      |
+| `fast-check`                | 2                  | M3            | Property tests begin with the scoring engine, not the skeleton                                   |
+| `jsdom`                     | —                  | ~~M4~~ **W7** | No DOM tests existed until there were components. **Reinstated 8 Aug 2026** — see §6.7           |
 
-**40 packages removed. Direct dependencies 20 → 16.**
+**40 packages removed. Direct dependencies 20 → 16.** One has since come back: `jsdom` at W7, on the stated condition.
 
 ### 5.2 Written instead of installed
 
@@ -130,13 +131,13 @@ Each is a real library that would work. Each is rejected for a stated reason.
 
 Genuinely needed later. Adding them now would fail question 3.
 
-| Package                           | Needed at | For                                                                                                                                   |
-| --------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `@tanstack/react-virtual`         | M4        | The virtualised issue list. Evaluate against hand-rolled windowing then — `UI_SPEC.md` §14.3's roving tabindex constrains the choice. |
-| `@testing-library/react`, `jsdom` | M4        | Component tests                                                                                                                       |
-| `eslint-plugin-react-hooks`       | M4        | Hooks rules — worth its 27 packages once components exist                                                                             |
-| `fast-check`                      | M3        | Property tests for `HEALTH_SCORE.md` §11's nine invariants                                                                            |
-| `clsx`                            | M4        | ~300 bytes. Judge when there are components to judge it against.                                                                      |
+| Package                     | Needed at | For                                                                                                                                                                                                                     |
+| --------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@tanstack/react-virtual`   | M4        | The virtualised issue list. Evaluate against hand-rolled windowing then — `UI_SPEC.md` §14.3's roving tabindex constrains the choice.                                                                                   |
+| `@testing-library/react`    | M4        | Component tests. `jsdom` arrived at W7; the library is still not needed — `src/ui/test-utils.tsx` wraps `react-dom/client` and React 19's own `act` in ~40 lines. Worth its weight when UI tests turn interaction-heavy |
+| `eslint-plugin-react-hooks` | M4        | Hooks rules — worth its 27 packages once components exist                                                                                                                                                               |
+| `fast-check`                | M3        | Property tests for `HEALTH_SCORE.md` §11's nine invariants                                                                                                                                                              |
+| `clsx`                      | M4        | ~300 bytes. Judge when there are components to judge it against.                                                                                                                                                        |
 
 ---
 
@@ -181,6 +182,20 @@ This is flagged rather than acted on because it contradicts `PROJECT.md`, and sp
 **Why that is acceptable:** a 480 px panel, a sub-two-second reload budget, and the state most worth preserving during development — a scan result — will be loadable from a fixture long before the UI is complex enough to miss it.
 
 **Revisit at M4** if iterating on the issue list proves painful. `@vitejs/plugin-react-swc` is a lighter drop-in.
+
+### 6.7 `jsdom` reinstated at W7 — the condition was met, not waived
+
+`jsdom` was removed in §5.1 with a stated reinstatement point: _"No DOM tests exist until there are components."_ W7 built the components' tests, so the condition is satisfied and the package comes back. That is the policy working rather than being overridden — a removal with a named trigger is a deferral, and this is the trigger firing.
+
+It earns its place on a specific claim. `ui/` is the only layer with a DOM at runtime, and `vitest.config.ts` gives **only** `ui/` the jsdom environment. Every other layer runs in `node`, with no DOM at all, which is what makes ARCHITECTURE.md §2 enforceable rather than aspirational: a stray `document.querySelector` in `analysis/` or `main/` fails in the test run, not in the Figma sandbox.
+
+Running one environment for everything would have avoided the dependency and quietly destroyed that property.
+
+### 6.8 No property-testing library — written instead
+
+`fast-check` was removed in §5.1 with M3 as its reinstatement point, and W7 needed a property test before then. Rather than pull the trigger early, `test/property.ts` is roughly 60 lines: a seeded `mulberry32` generator and a `forAll` that reports the failing seed and input.
+
+The trade-off is stated rather than hidden. `fast-check`'s real advantage is **shrinking** — reducing a failure to its minimal case — and the `HEALTH_SCORE.md` §11 invariants are simple enough that the counterexample is a handful of integers either way. When property tests multiply at M3, where the real scorer and the colour metric land, shrinking begins to pay for itself. The runner is deliberately not a framework, so replacing it then is cheap.
 
 ### 6.6 Sandbox library floor is ES2022 — verified
 

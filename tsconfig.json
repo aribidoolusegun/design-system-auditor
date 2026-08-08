@@ -6,6 +6,7 @@
     { "path": "./tsconfig.analysis.json" },
     { "path": "./tsconfig.main.json" },
     { "path": "./tsconfig.ui.json" },
-    { "path": "./tsconfig.node.json" }
+    { "path": "./tsconfig.node.json" },
+    { "path": "./tsconfig.test.json" }
   ]
 }

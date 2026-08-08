@@ -27,7 +27,7 @@ export interface BridgeState {
  * `bridge/` cannot reach these itself — it compiles with no DOM lib, which is
  * what keeps it environment-agnostic — so the host supplies them.
  */
-const browserScheduler: Scheduler = {
+export const browserScheduler: Scheduler = {
   setTimeout: (callback, ms) => window.setTimeout(callback, ms),
   clearTimeout: (handle) => {
     window.clearTimeout(handle);

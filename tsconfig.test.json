@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.base.json",
+  "// ": "Test helpers and cross-layer tests. Node types for the fixture loader; DOM for the jsdom project. Kept out of the src/ projects so neither leaks into the sandbox or the iframe.",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    "rootDir": ".",
+    "outDir": "./.tsbuild/test",
+    "tsBuildInfoFile": "./.tsbuild/test.tsbuildinfo"
+  },
+  "include": ["test/**/*.ts"],
+  "references": [{ "path": "./tsconfig.shared.json" }, { "path": "./tsconfig.analysis.json" }]
+}

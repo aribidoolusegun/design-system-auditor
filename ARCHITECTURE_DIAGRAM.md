@@ -285,7 +285,8 @@ flowchart TB
     ROOT["design-system-auditor/"]
 
     ROOT --> SRC["src/"]
-    ROOT --> SCRIPTS["scripts/<br/>verify-boundaries.mjs"]
+    ROOT --> SCRIPTS["scripts/<br/>verify-boundaries.mjs<br/>generate-registry.mjs<br/>smoke-test.mjs<br/>set-plugin-id.mjs"]
+    ROOT --> TEST["test/<br/>fixtures/ · fixtures.ts<br/>property.ts · scoring-stub.ts"]
     ROOT --> GH[".github/workflows/<br/>ci.yml"]
     ROOT --> TSCONF["tsconfig.*.json ×6"]
     ROOT --> CONF["eslint.config.js<br/>.prettierrc.json<br/>package.json"]
@@ -299,10 +300,12 @@ flowchart TB
     SRC --> UIF["ui/<br/>views · components → M4"]
 
     classDef built stroke-width:2px
-    class ROOT,SRC,SCRIPTS,GH,TSCONF,CONF,DOCS,T,B,U,A,M,UIF built
+    class ROOT,SRC,SCRIPTS,TEST,GH,TSCONF,CONF,DOCS,T,B,U,A,M,UIF built
 ```
 
-Each `src/` directory holds exactly one file today — an `index.ts` barrel with a comment naming the specification it will implement and the milestone that fills it. Twenty-nine lines in total.
+`types/` and `bridge/` are populated as of W5 and W6. `analysis/` and `utils/` still hold a placeholder barrel naming the specification they will implement and the milestone that fills it — M2 onwards.
+
+**`test/` holds only what spans layers**: the fixture loader, the property runner, and the stub scorer that W7's invariant tests exercise. Anything that doubles a single layer lives with that layer instead — `src/main/figma-double.ts` is beside `main/` because the compiler projects are the architectural boundary, and `main/` has `rootDir: ./src`, so a helper outside it is not importable without weakening that.
 
 ---
 
