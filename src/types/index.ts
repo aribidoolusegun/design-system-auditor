@@ -37,6 +37,30 @@ export { getRule, RULE_REGISTRY, RULES_MISSING_RATIONALE, rulesInCategory } from
 export type { ScanScope, ScanScopeKind } from './scope';
 
 export type {
+  AutoLayoutSnapshot,
+  BoundVariablesSnapshot,
+  ComponentSnapshot,
+  CornerSnapshot,
+  EligibleNodeCounts,
+  FileSnapshot,
+  NodeIndex,
+  NodeSnapshot,
+  PageIndex,
+  PageSnapshot,
+  PaintKind,
+  PaintSnapshot,
+  RgbaSnapshot,
+  SnapshotStats,
+  StrokeSnapshot,
+  StyleRefSnapshot,
+  StyleSnapshot,
+  TextSnapshot,
+  VariableCollectionSnapshot,
+  VariableSnapshot,
+} from './snapshot';
+export { NO_PARENT, SNAPSHOT_SCHEMA_VERSION } from './snapshot';
+
+export type {
   AccessibilitySettings,
   AiSettings,
   DetectionSettings,
