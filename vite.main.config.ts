@@ -63,12 +63,13 @@ export default defineConfig({
   plugins: [assertSandboxSafe()],
 
   build: {
-    // Conservative floor. @figma/plugin-typings ships `lib: ["es6"]` with the
-    // note "es6 but no browser symbols". That guidance is probably dated, but
-    // the real ceiling is unverified — spike S5. Syntax is transpiled down to
-    // this target; library APIs are NOT polyfilled, which is why tsconfig's
-    // `lib` for the sandbox chain is pinned to ES2017 to match.
-    target: 'es2017',
+    // Verified, not assumed. Spike S5 feature-detected the sandbox in Figma:
+    // everything through ES2022 is present (Object.hasOwn, Array.at,
+    // String.replaceAll, WeakRef); ES2024's Object.groupBy is not. See
+    // SPIKES.md S5. tsconfig `lib` for the sandbox chain matches at ES2022,
+    // because syntax is transpiled to this target but library APIs are not
+    // polyfilled.
+    target: 'es2022',
 
     outDir: 'dist',
     // Both builds write here and run sequentially. `npm run clean` empties the

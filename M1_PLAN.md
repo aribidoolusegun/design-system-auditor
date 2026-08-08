@@ -242,7 +242,7 @@ _Invalidates if failed._ **M7's exit criterion, and the bulk fix feature outrigh
 
 ---
 
-**S5 · What ECMAScript level does the Figma sandbox actually support?** — 0.5d
+**S5 · What ECMAScript level does the Figma sandbox actually support?** — ✅ **Answered 8 Aug 2026** · `SPIKES.md`
 
 _Question._ Which library APIs exist in the sandbox runtime? `Object.hasOwn`, `Array.prototype.at`, `String.replaceAll`, `structuredClone`, `Object.groupBy`, `Intl`.
 

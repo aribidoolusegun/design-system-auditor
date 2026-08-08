@@ -13,7 +13,7 @@
     "build": "npm run clean && npm run build:main && npm run build:ui",
     "build:main": "vite build --config vite.main.config.ts",
     "build:ui": "vite build --config vite.ui.config.ts",
-    "dev": "vite build --config vite.main.config.ts --watch & vite build --config vite.ui.config.ts --watch",
+    "dev": "node scripts/dev.mjs",
     "typecheck": "tsc --build --force",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

@@ -86,16 +86,20 @@ v1.0 ships two fix kinds:
 
 Measured on a mid-range 2023 laptop. These are acceptance criteria, not aspirations.
 
-| Metric                         | Budget    |
-| ------------------------------ | --------- |
-| Scan, 5,000 nodes              | < 2 s     |
-| Scan, 50,000 nodes             | < 15 s    |
-| Longest main-thread block      | < 100 ms  |
-| Cancel latency                 | < 1 chunk |
-| Peak snapshot memory           | < 200 MB  |
-| UI initial load                | < 500 ms  |
-| Issue list scroll, 10,000 rows | 60 fps    |
-| Score recomputation            | < 10 ms   |
+| Metric                         | Budget           |
+| ------------------------------ | ---------------- |
+| Scan, 5,000 nodes              | < 2 s            |
+| Scan, 50,000 nodes             | < 15 s           |
+| Longest main-thread block      | < 100 ms         |
+| Cancel latency                 | < 1 chunk        |
+| Peak snapshot memory           | < 200 MB         |
+| UI initial load                | < 500 ms         |
+| Issue list scroll, 10,000 rows | 60 fps           |
+| Score recomputation            | < 10 ms          |
+| `dist/main.js` bundle          | < 150 KB gzipped |
+| `dist/ui.html` bundle          | < 300 KB gzipped |
+
+Bundle budgets are enforced by `npm run smoke` and therefore by CI. The sandbox budget exists because 31 analysers, CIEDE2000 and the traversal engine all land in one bundle by M5 — a budget introduced after that point is one nobody meets. Current: **0.4 KB** sandbox, **59 KB** UI.
 
 ### 6.2 Honesty requirements
 

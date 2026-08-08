@@ -2,7 +2,7 @@
   "extends": "./tsconfig.base.json",
   "// ": "The pure layer. ARCHITECTURE.md §2. References shared only — so importing from main/ or ui/ is a compile error, not a code-review catch.",
   "compilerOptions": {
-    "lib": ["ES2017"],
+    "lib": ["ES2022"],
     "types": [],
     "rootDir": "./src",
     "outDir": "./.tsbuild/analysis",

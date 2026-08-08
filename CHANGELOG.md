@@ -134,6 +134,30 @@ Requested before task 2.2, but the criteria require the UI bundle, the manifest,
 
 The ES2017 pin caught `Object.fromEntries` and `Promise.allSettled` **inside the feature detector meant to detect them** — the detector cannot name the APIs it tests. All lookups are now untyped.
 
+### Spike S5 answered · W2 closed ✅
+
+**S5 result — read in Figma, 8 Aug 2026.** Nine of ten probed APIs present. The single absentee is `Object.groupBy`, the only ES2024 entry; every ES2022-or-earlier API works, including `structuredClone`.
+
+**Sandbox floor raised ES2017 → ES2022** across `tsconfig.shared/analysis/main.json` and `vite.main.config.ts` `target`. That is the highest level the evidence supports, with a clean break at the boundary. `dist/main.js` 864 → 850 bytes.
+
+- Added `SPIKES.md` — S5 answered in full; S1–S4 documented and pending
+- Amended `DEPENDENCIES.md` §6.6, `SMOKE_TEST.md` §6, `M1_PLAN.md`, `INDEX.md`
+
+Two things recorded rather than assumed. **`Object.groupBy` stays rejected on evidence** — an earlier draft justified dropping Lodash partly on it, which would have been a runtime crash. **`structuredClone` exists but is not typed**: it lives in TypeScript's `DOM` lib, not `ES2022`, so the sandbox chain still cannot see it. Correct, but worth noting so nobody rediscovers it as a surprise.
+
+**Task 2.5 — watch mode.** Added `scripts/dev.mjs`. The previous `vite build --watch & vite build --watch` used a shell operator that does not exist on Windows and orphaned watchers on Ctrl-C. The runner spawns both, prefixes output per target, and shuts both down together. No dependency — `concurrently` and `npm-run-all` both fail question 2 of the policy.
+
+**Task 2.6 — bundle budgets.** Added a sandbox budget to `SPEC.md` §6.1 and enforced both in `npm run smoke`, therefore in CI.
+
+| Bundle         | Budget           | Current    |
+| -------------- | ---------------- | ---------- |
+| `dist/main.js` | < 150 KB gzipped | **0.5 KB** |
+| `dist/ui.html` | < 300 KB gzipped | **59 KB**  |
+
+The sandbox budget is generous on purpose. It exists because 31 analysers, CIEDE2000 and the traversal engine all land in one bundle by M5 — and a budget introduced at that point is one nobody meets.
+
+**Task 2.3 deferred to M4.** Tailwind and the `UI_SPEC.md` §3 token layer. Tailwind is still under review — 21 exclusive packages, 13 platform binaries — and there is no UI to apply tokens to until M4. Wiring it now would be speculative and would have to be unpicked if the review goes the other way.
+
 ---
 
 ### Not yet done
@@ -143,7 +167,7 @@ Listed so the entries above are not read as more than they are.
 |                                                                    | Task    |
 | ------------------------------------------------------------------ | ------- |
 | Plugin skeleton polish — resize persistence, theme, error boundary | 3.1–3.4 |
-| Five spikes                                                        | 4       |
+| Four spikes — S1–S4; S5 answered                                   | 4       |
 | Types module, bridge contract, test infrastructure                 | 5–7     |
 
 All seven CI gates pass: boundaries, typecheck, lint, format, test, build, smoke.

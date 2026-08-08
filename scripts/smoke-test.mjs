@@ -72,6 +72,13 @@ check('no require()', !/\brequire\s*\(/.test(main));
 check('no import.meta', !/\bimport\.meta\b/.test(main));
 check('no DOM globals', !/\b(document|window|localStorage)\s*\./.test(main));
 
+const mainGz = gzipSync(main).length;
+check(
+  'under the 150 KB gzipped sandbox budget',
+  mainGz < 150 * 1024,
+  `${(mainGz / 1024).toFixed(1)} KB gzipped, ${(main.length / 1024).toFixed(1)} KB raw — SPEC.md §6.1`,
+);
+
 // ── 4. UI bundle is self-contained ──────────────────────────────────────────
 section('UI bundle — dist/ui.html');
 

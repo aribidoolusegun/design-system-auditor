@@ -182,17 +182,20 @@ This is flagged rather than acted on because it contradicts `PROJECT.md`, and sp
 
 **Revisit at M4** if iterating on the issue list proves painful. `@vitejs/plugin-react-swc` is a lighter drop-in.
 
-### 6.6 Sandbox library floor is ES2017
+### 6.6 Sandbox library floor is ES2022 — verified
 
-`@figma/plugin-typings` ships its own tsconfig with `lib: ["es6"]` and the note _"Figma plugins run in an environment with es6 but no browser symbols"_. That guidance is likely dated — the sandbox has moved on — but the real ceiling is unverified.
+`@figma/plugin-typings` ships its own tsconfig with `lib: ["es6"]` and the note _"Figma plugins run in an environment with es6 but no browser symbols"_. The floor was pinned conservatively to ES2017 on that basis, with the explicit intent of raising it on evidence.
 
-The distinction that matters: **Vite transpiles syntax, it does not polyfill library APIs.** Optional chaining and `async`/`await` are downlevelled safely. `Object.hasOwn`, `Array.prototype.at`, `String.replaceAll` and `structuredClone` are not — they type-check and then throw at runtime.
+The distinction that matters: **Vite transpiles syntax, it does not polyfill library APIs.** Optional chaining and `async`/`await` downlevel safely. `Object.hasOwn`, `Array.prototype.at` and `String.replaceAll` do not — they type-check and then throw at runtime.
 
-So `tsconfig.shared`, `tsconfig.analysis` and `tsconfig.main` pin `lib: ["ES2017"]`, matching the Vite build target. `ui/` stays on ES2022 + DOM, because browsers are modern.
+**Spike S5 measured it in Figma.** Nine of ten probed APIs are present; the single absentee is `Object.groupBy`, the only ES2024 entry. Everything ES2022-or-earlier works. `tsconfig.shared/analysis/main` and the Vite `target` are now **ES2022**. Full matrix in `SPIKES.md`.
 
-An earlier draft of §5.3 claimed `Object.groupBy` and `structuredClone` replaced Lodash. Both were over-promises: one is ES2024, the other is a host API the sandbox may not provide. Corrected above.
+Two consequences:
 
-**Spike S5 raises this floor with evidence** rather than by assumption — M1_PLAN §5 W4.
+- **`Object.groupBy` stays rejected on evidence.** An earlier draft of §5.3 justified dropping Lodash partly on it; that was an over-promise and would have been a runtime crash. Grouping is a three-line `Map` reduction.
+- **`structuredClone` exists at runtime but is not typed.** It lives in TypeScript's `DOM` lib, not `ES2022`, so the sandbox chain cannot see it even at the raised floor. Correct — the sandbox has no DOM — but using it would need an ambient declaration.
+
+Re-run the probe before any further raise. It stays in `src/main/index.ts` and costs one plugin launch.
 
 ### 6.5 npm, not pnpm
 

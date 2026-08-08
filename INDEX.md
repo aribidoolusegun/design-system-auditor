@@ -28,7 +28,7 @@
 | `CHANGELOG.md`         | What shipped, task by task                         | Living     | ✅ Current                  |
 | `DESIGN_REVIEW.md`     | 24 findings, resolution log, milestone plan        | M0         | ✅ Current                  |
 | `REVIEW_AND_PLAN.md`   | First review, decisions 1–5                        | —          | 📜 Historical               |
-| `SPIKES.md`            | Four spike findings and decisions                  | M1         | 🔜 Produced by M1           |
+| `SPIKES.md`            | Five spike findings; S5 answered, four pending     | M1         | ⚠️ 1 of 5 answered          |
 
 **Nothing is implemented.** Every document is specification. `Milestone` is where the code that satisfies it gets written.
 

@@ -104,15 +104,15 @@ Roughly two minutes. Do this after any change to the build, the manifest, or the
 
 ---
 
-## 6. Recording the spike S5 result
+## 6. Spike S5 — answered
 
-The `Runtime:` list is the evidence spike S5 asks for — `M1_PLAN.md` W4, `DEPENDENCIES.md` §6.6.
+The `Runtime:` list was the evidence spike S5 needed. **Read on 8 August 2026: nine of ten present**, the single absentee being `Object.groupBy` (ES2024).
 
-The sandbox `lib` is pinned to **ES2017** because `@figma/plugin-typings` still ships `lib: ["es6"]` and the real ceiling was never checked. Vite transpiles syntax but does not polyfill library APIs, so guessing high means a runtime throw rather than a compile error.
+The sandbox floor was raised **ES2017 → ES2022** across `tsconfig.shared/analysis/main.json` and `vite.main.config.ts`. Full matrix and reasoning in `SPIKES.md`.
 
-Copy the ten results into `SPIKES.md` when it is written, then raise `lib` in `tsconfig.shared/analysis/main.json` and `target` in `vite.main.config.ts` to the highest level everything supports.
+The probe stays in place. If a future ES2024 feature becomes tempting, take another reading rather than assuming the runtime moved — Figma's sandbox is versioned by their client, so this is a snapshot, not a contract.
 
-Note the harness reports **10 of 10 in Node**, which tells you nothing about Figma — Node has all of them. Only the in-Figma reading counts.
+Note the harness reports **10 of 10 in Node**, which tells you nothing about Figma. Only the in-Figma reading counts.
 
 ---
 
