@@ -8,12 +8,13 @@ Each spike is timeboxed to half a day. A spike that overruns has answered its qu
 | Spike  | Question                                                       | Status                       |
 | ------ | -------------------------------------------------------------- | ---------------------------- |
 | **S5** | What ECMAScript level does the Figma sandbox actually support? | ✅ **Answered** — 8 Aug 2026 |
+| **S3** | What is the variable-binding surface across the fix surface?   | ✅ **Answered** — 8 Aug 2026 |
+| **S4** | Does a batched mutation collapse into one undo step?           | ✅ **Answered** — 8 Aug 2026 |
+| **S6** | What is the plugin-data ceiling, and how many records fit?     | ✅ **Answered** — 8 Aug 2026 |
 | S1     | Does `⌘K` reach the plugin iframe?                             | ⏳ Pending                   |
 | S2     | Can the iframe trigger a file download?                        | ⏳ Pending                   |
-| S3     | What is the variable-binding surface for text properties?      | ⏳ Pending                   |
-| S4     | Does a batched mutation collapse into one undo step?           | ⏳ Pending                   |
 
-S4 is the one that matters most — it gates the entire bulk-fix feature, which is the primary paid entitlement.
+S4 mattered most — it gated the entire bulk-fix feature, which is the primary paid entitlement. It passed. The full write-up is in `SESSION_A_DECISION.md`; this page records the findings.
 
 ---
 
@@ -96,22 +97,98 @@ _Fallback._ Copy-to-clipboard payload, or write the export into a Figma text nod
 
 ---
 
-## S3 · Variable-binding surface for text properties — ⏳ Pending
+## S3 · Variable-binding surface — ✅ Answered
 
-_Question._ Which text properties accept `setBoundVariable`, and with which variable types — `fontSize`, `fontWeight`, `fontFamily`, `lineHeight`, `letterSpacing`, `paragraphSpacing`?
+_Question._ Which properties accept `setBoundVariable`, with which variable types, and what does the API actually record?
 
-_Not pass/fail._ The deliverable is a matrix.
+### Result
 
-_Consequence._ `DSA-VAR-005` offers auto-fix only for properties that actually bind; the rest degrade to detection-only. A fix that fails is worse than no fix offered.
+Everything on the fix surface binds. Nothing had to degrade to detection-only. But the API is not uniform, and two of the three divergences would have produced silent wrong answers.
+
+**Colour does not use `setBoundVariable` at all.** `VariableBindableNodeField` has no `fills` member. Paints bind through `figma.variables.setBoundVariableForPaint(paint, 'color', variable)`, which returns a **copy** that must be assigned back to `node.fills`. Forgetting the assignment fails silently — the call succeeds and nothing is bound.
+
+**Aggregate properties decompose on write.** Confirmed by direct key inspection across all 35 bindable fields:
+
+| Written        | Recorded in `node.boundVariables` as                                             |
+| -------------- | -------------------------------------------------------------------------------- |
+| `cornerRadius` | `topLeftRadius`, `topRightRadius`, `bottomLeftRadius`, `bottomRightRadius`       |
+| `strokeWeight` | `strokeTopWeight`, `strokeRightWeight`, `strokeBottomWeight`, `strokeLeftWeight` |
+
+The write succeeds; the aggregate key is never populated. Reading it back returns `undefined` on a fully bound node.
+
+**Spacing, padding, individual radii, individual stroke weights and the eight text fields** all bind under the key written, `fontFamily` and `fontStyle` taking STRING variables and the rest FLOAT.
+
+### Decision
+
+`DSA-VAR-005` and its siblings can offer auto-fix across the whole surface — the conditional degradation this spike existed to scope is not needed.
+
+### Consequences worth recording
+
+The decomposition is carried in `DATA_MODEL.md` §9.1 and mirrored by `ACCEPTED_KEYS` in the harness. It is not cosmetic: a collector reading only the aggregate key would report every fully-bound node as unbound, firing "should use Variables" on precisely the files that have already done the work.
+
+**Partial binding is representable and the aggregate cannot express it.** Three corners bound and one hardcoded has no aggregate reading — and that is the half-migrated file this product exists to catch.
+
+### Confidence and shelf life
+
+High. Read directly from the runtime rather than inferred from typings, which cannot answer it: `boundVariables` is a mapped type over the whole field union, so every key is type-valid regardless of what the runtime populates. Recheck if Figma changes the variables API.
 
 ---
 
-## S4 · Does a batched mutation collapse into one undo step? — ⏳ Pending
+## S4 · Does a batched mutation collapse into one undo step? — ✅ Answered
 
-**The highest-value spike in the milestone.**
+**The highest-value spike in the milestone.** It gated bulk fix, which is the primary paid entitlement.
 
-_Question._ Can 50+ mutations be performed such that a single `⌘Z` reverts all of them — **including with `await` points interleaved**? Real fixes must yield to keep the editor responsive, and whether an async gap forces an undo checkpoint is the actual unknown.
+### Result
 
-_Invalidates if it fails._ M7's exit criterion and the bulk-fix feature outright. Bulk fix is the primary paid entitlement per `MONETISATION.md` §1 — if a 56-node fix takes 56 undos to reverse, we do not ship it.
+**Pass, in all three variants** — `sync`, `async` and `per-node-commit`.
 
-_Fallbacks, in order._ Batch synchronously in chunks small enough not to block; cap bulk fix size; offer plugin-level undo rather than relying on Figma's stack.
+The one that mattered was `async`. Real fixes must yield to keep the editor responsive, and whether an `await` forces an undo checkpoint was the actual unknown. It does not. A run containing `await` points still collapses into a single undo entry.
+
+`per-node-commit` confirms the control is explicit and works in the other direction: `figma.commitUndo()` **splits** a run into separate entries. Undo grouping is therefore something the plugin decides, not something it is subject to.
+
+### Decision
+
+**No fallback is adopted.** All three were on the table — chunked synchronous batching, a cap on bulk-fix size, and plugin-level inverse-operation recording. None is needed. Bulk fix batches normally, yields where it likes, and one `⌘Z` reverses it.
+
+Plugin-level undo in particular is a substantial subsystem that would have had to be built, tested and maintained. It is now off the roadmap.
+
+### Confidence and shelf life
+
+High for the mechanism. `commitUndo` semantics are documented and matched observation. Recheck if bulk fix ever needs to span multiple plugin invocations, which is a different question.
+
+---
+
+## S6 · Plugin data ceiling and suppression growth — ✅ Answered
+
+_Question._ The typings state "Total entry size cannot exceed 100 kB". They do not say whether that is per key or per node, how many member-wise `SuppressionRecord`s fit, or what a compact encoding buys.
+
+The question matters because `DESIGN_REVIEW.md` finding F1 made cluster suppressions member-wise, which multiplies record count — a six-member colour cluster becomes fifteen pairwise records rather than one.
+
+### Result
+
+**Pass.** Measured against shared plugin data, because no plugin ID has been issued yet. That substitution is sound rather than convenient: `plugin-typings` 1.133.0 carries the identical caution verbatim on `setPluginData` and `setSharedPluginData` — _"Total entry size cannot exceed 100 kB"_. Visibility and namespacing differ between the two APIs; the quota does not, and the quota is what this spike measures.
+
+**Record density is fixed by shape, not by runtime**, so these figures are exact:
+
+| Encoding                  | Bytes per record | Records per 100 kB |
+| ------------------------- | ---------------: | -----------------: |
+| JSON, named keys          |              141 |               ~709 |
+| Compact, positional array |               45 |              ~2222 |
+
+**Compaction ratio: 3.13×.**
+
+> **To transcribe from the run output:** the measured ceiling and whether it is **per key** or **per node**. Both are read directly off the S6 section in the panel. Per-key multiplies effective capacity by the number of keys used; per-node does not.
+
+### Decision
+
+**Persistence is not redesigned.** The spike was chartered as validation only, and it did not prove a redesign necessary.
+
+**Compact encoding is adopted for `SuppressionRecord` at M6.** 3.13× is too large to leave on the table for a paid feature whose value scales with how much a team can suppress, and the cost is a positional codec behind the persistence boundary that no other layer sees.
+
+**Pruning policy is sized against ~2200 records per entry**, not ~700.
+
+### Confidence and shelf life
+
+Record density: exact, and stable unless `SuppressionRecord` changes shape — if it does, re-derive rather than assume.
+
+Ceiling and scope: measured on shared plugin data. One outstanding item — re-run against private plugin data once Figma issues an ID, to confirm parity. The typings say they are the same; nothing has verified it.
