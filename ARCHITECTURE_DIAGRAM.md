@@ -15,7 +15,7 @@ So every diagram below carries a status, and unbuilt elements are drawn with das
 | --- | --------------------------- | ---------------------------------------------------------------------------------- |
 | 1   | Overall system architecture | 🟡 **Partial** — boundary now carries messages; no traversal yet                   |
 | 2   | Plugin message flow         | 🟡 **Partial** — full contract, correlation and timeouts built; scan/fix unhandled |
-| 3   | Scanner pipeline            | 🔴 **Specified only** — no traversal, no analysers                                 |
+| 3   | Scanner pipeline            | 🟡 **Partial** — traversal and collectors built; analysers are M3                  |
 | 4   | Data flow                   | 🔴 **Specified only**                                                              |
 | 5   | Build process               | 🟢 **Built** — both bundles emit; verified by `npm run smoke`                      |
 | 6   | Folder structure            | 🟢 **Built**                                                                       |
@@ -134,7 +134,11 @@ sequenceDiagram
 
 ---
 
-## 3. Scanner pipeline — 🔴 Specified only
+## 3. Scanner pipeline — 🟡 Partial
+
+**The traversal and the collectors are built** — M2.1, `src/main/engine/` and `src/main/collectors/`. The analysers that read the snapshot are M3 onwards, so the right-hand half of this diagram remains specified only.
+
+One walk produces one `FileSnapshot`. `ARCHITECTURE.md` §1.2 records that an earlier design gave each scanner its own `scan()`, which the natural implementation turns into seven traversals; that is why the collector knows nothing about rules and why the lint boundary keeps it that way.
 
 The seven-stage exclusion pipeline from `ARCHITECTURE.md` §5, plus the analyser fan-out. None of it is built; M2 and M3 own it.
 

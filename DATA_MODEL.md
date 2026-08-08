@@ -377,12 +377,26 @@ Three, not one. A **request** expects exactly one **response** and carries a `re
 
 ## 9. Snapshot contract (outline)
 
-The traversal in `main/` produces a `FileSnapshot` of plain objects; analysers consume it. Full node property coverage is finalised in M2 alongside the traversal engine — this section fixes only the principles:
+The traversal in `main/` produces a `FileSnapshot` of plain objects; analysers consume it. **Implemented at M2.1** in `src/types/snapshot.ts`, filled by `src/main/engine/` and `src/main/collectors/`. The principles this section fixed, and how each landed:
 
 - Plain, serialisable, no Figma node references, no lazy getters
 - Flat node array plus a parent-index map, not a nested tree — analysers overwhelmingly want filtered iteration, and a flat array with indices is both faster and simpler to test than recursive descent
 - Only properties some analyser actually needs; snapshotting everything is the main memory risk on large files
 - Pre-computed derived values that are expensive at the Figma boundary but cheap once extracted (resolved fills, effective opacity, bound variable IDs)
+
+**`parentIndex[i] < i` is guaranteed**, because the walk is pre-order with children pushed in reverse. That is what lets an ancestry walk terminate without a visited set, and it is asserted in the walk's tests rather than assumed — a break would surface as an infinite loop in an analyser, not as a wrong number in the snapshot.
+
+**Three things the collector deliberately does not do**, each because the alternative puts a decision in the wrong layer:
+
+It does not normalise colour. Components stay in 0–1 with alpha separate. Canonicalisation is owned by one implementation in `utils/colour` per §2, and doing it here would put the canonical form in two places.
+
+It does not resolve variable aliases. A chain can be arbitrarily long and can cycle, so an alias is recorded as the target's ID; the analyser has the whole catalogue and is where cycle detection belongs.
+
+It does not store text content, only a length. No rule reads copy, and it is the largest thing a snapshot could carry.
+
+**`figma.mixed` is a symbol, not a number.** `cornerRadius` across four corners, `fontSize` across characters, `fills` across children — each becomes a unique symbol when it varies. Every such read goes through a guard that yields `null`, because a symbol in the snapshot becomes `NaN` two layers away and is then reported as a finding about a value that does not exist.
+
+**Stopping is data, not an exception.** A node ceiling, a wall-clock timeout and a user cancellation all return a partial snapshot with `stats.truncated` and a reason. Cancellation is reported ahead of a timeout when both apply: telling someone their scan timed out when they cancelled it is a small lie that makes the tool feel broken.
 
 ### 9.1 Aggregate properties decompose on write
 
