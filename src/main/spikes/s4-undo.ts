@@ -1,3 +1,4 @@
+import { sweepNodes, tag } from './fixtures';
 import { ok, why, type ProbeResult, type SectionResult } from './types';
 
 /**
@@ -29,7 +30,10 @@ function fixture(): FrameNode {
   const existing = figma.currentPage.findOne((n) => n.name === FIXTURE);
   if (existing?.type === 'FRAME') return existing;
 
-  const frame = figma.createFrame();
+  // Tagged as well as named. The name keeps it findable between Run and Check
+  // — the user presses ⌘Z in between, so this fixture MUST survive — and the
+  // tag lets the shared sweep collect it.
+  const frame = tag(figma.createFrame(), 'S4');
   frame.name = FIXTURE;
   frame.resize(640, 400);
   frame.x = 0;
@@ -121,7 +125,14 @@ export function checkS4(variant: Variant): SectionResult {
   };
 }
 
-export function cleanupS4(): void {
-  const frame = figma.currentPage.findOne((n) => n.name === FIXTURE);
-  if (frame !== null) frame.remove();
+export function cleanupS4(): number {
+  // Sweep by tag, then fall back to the name for any fixture created before
+  // tagging existed.
+  let removed = sweepNodes('S4');
+  const stale = figma.currentPage.findOne((n) => n.name === FIXTURE);
+  if (stale !== null) {
+    stale.remove();
+    removed += 1;
+  }
+  return removed;
 }

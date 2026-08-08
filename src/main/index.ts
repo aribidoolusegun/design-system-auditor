@@ -17,6 +17,7 @@ import {
 } from '../bridge/index';
 // TEMPORARY — Session A harness. Delete with src/main/spikes/ at W4 close.
 import { runS3 } from './spikes/s3-binding';
+import { sweepAll } from './spikes/fixtures';
 import { checkS4, cleanupS4, runS4Mutation, type Variant } from './spikes/s4-undo';
 import { runS6 } from './spikes/s6-plugindata';
 
@@ -134,8 +135,18 @@ figma.ui.onmessage = (raw: unknown): void => {
 async function runSpike(action: SpikeAction): Promise<void> {
   try {
     if (action === 'cleanup') {
-      cleanupS4();
-      figma.notify('Spike fixture removed');
+      // Sweeps every harness-owned node from both spikes, plus the variable
+      // collections. cleanupS4 additionally catches fixtures created before
+      // tagging existed.
+      const legacy = cleanupS4();
+      const swept = await sweepAll();
+      const total = swept.nodes + legacy;
+      figma.notify(
+        `Removed ${String(total)} node${total === 1 ? '' : 's'}` +
+          (swept.collections > 0
+            ? ` and ${String(swept.collections)} variable collection${swept.collections === 1 ? '' : 's'}`
+            : ''),
+      );
       return;
     }
 
