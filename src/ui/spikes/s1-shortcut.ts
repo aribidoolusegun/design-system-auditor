@@ -46,31 +46,65 @@ const fail = (label: string, detail = ''): Probe => ({ label, ok: false, detail 
 export interface Candidate {
   /** Canonical label, as {@link describeChord} produces it. */
   readonly chord: string;
+  /**
+   * Spelled out for the checklist.
+   *
+   * `⌥` is Option/Alt and `⇧` is Shift; the symbols are easy to confuse, and a
+   * tester pressing Shift+F when the row said `⌥F` would see nothing record and
+   * reasonably report a bug in the harness. That happened.
+   */
+  readonly keys: string;
   readonly action: string;
   readonly collidesWith: string;
   readonly risk: 'session-fatal' | 'rebind' | 'cosmetic';
 }
 
 export const CANDIDATES: readonly Candidate[] = [
-  { chord: '⌘K', action: 'Command palette', collidesWith: 'Chrome address bar', risk: 'rebind' },
-  { chord: '⌘P', action: 'Palette fallback', collidesWith: 'browser Print', risk: 'rebind' },
+  {
+    chord: '⌘K',
+    keys: 'Cmd/Ctrl + K',
+    action: 'Command palette',
+    collidesWith: 'Chrome address bar',
+    risk: 'rebind',
+  },
+  {
+    chord: '⌘P',
+    keys: 'Cmd/Ctrl + P',
+    action: 'Palette fallback',
+    collidesWith: 'browser Print',
+    risk: 'rebind',
+  },
   {
     chord: '⌘R',
+    keys: 'Cmd/Ctrl + R',
     action: 'Rescan',
     collidesWith: 'browser Reload',
     // The one that is not a rebinding question. A reload mid-scan loses the run.
     risk: 'session-fatal',
   },
-  { chord: '⌘F', action: '(unbound)', collidesWith: 'browser Find', risk: 'cosmetic' },
-  { chord: '/', action: 'Focus filter', collidesWith: 'Firefox quick find', risk: 'rebind' },
+  {
+    chord: '⌘F',
+    keys: 'Cmd/Ctrl + F',
+    action: '(unbound)',
+    collidesWith: 'browser Find',
+    risk: 'cosmetic',
+  },
+  {
+    chord: '/',
+    keys: 'forward slash',
+    action: 'Focus filter',
+    collidesWith: 'Firefox quick find',
+    risk: 'rebind',
+  },
   {
     chord: '⌥F',
+    keys: 'Option/Alt + F  (not Shift)',
     action: 'Focus filter',
     collidesWith: 'menu bar on some platforms',
     risk: 'rebind',
   },
-  { chord: 'j', action: 'Next row', collidesWith: 'nothing', risk: 'cosmetic' },
-  { chord: '1', action: 'Overview tab', collidesWith: 'nothing', risk: 'cosmetic' },
+  { chord: 'j', keys: 'j', action: 'Next row', collidesWith: 'nothing', risk: 'cosmetic' },
+  { chord: '1', keys: '1', action: 'Overview tab', collidesWith: 'nothing', risk: 'cosmetic' },
 ];
 
 /**
@@ -89,10 +123,26 @@ export function describeChord(event: KeyboardEvent): string {
   if (event.altKey) parts.push('⌥');
   if (event.shiftKey) parts.push('⇧');
 
-  const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
-  // A bare single character keeps its own case-insensitive form; modified keys
-  // are upper-cased so `⌘k` and `⌘K` are one row rather than two.
-  return parts.length === 0 ? event.key : `${parts.join('')}${key}`;
+  // A bare key keeps `event.key`, which reflects the user's layout — pressing the
+  // key labelled `j` should read as `j` whatever the keyboard.
+  if (parts.length === 0) return event.key;
+
+  // A **modified** key must come from `event.code`, not `event.key`.
+  //
+  // This is not a preference. On macOS, Option composes an alternate glyph:
+  // `Option+F` arrives as `key: 'ƒ'` (U+0192), which upper-cases to `Ƒ` (U+0191)
+  // and produces `⌥Ƒ` — matching no candidate, so the chord is silently dropped.
+  // ⌘ and ⌃ do not compose, which is why every other candidate worked and only
+  // `⌥F` failed. `code` reports the physical key and is invariant to composition.
+  //
+  // The trade-off, stated: `code` names positions in US-layout terms, so on a
+  // non-QWERTY layout `KeyF` is wherever F sits on QWERTY rather than where the
+  // user's F is printed. Every shortcut library makes this trade, and it is the
+  // right way round here — the alternative is broken for Option chords on the
+  // platform most designers use.
+  const fromCode = /^(?:Key([A-Z])|Digit(\d))$/.exec(event.code);
+  const label = fromCode?.[1] ?? fromCode?.[2] ?? event.key.toUpperCase();
+  return `${parts.join('')}${label}`;
 }
 
 export interface Arrival {

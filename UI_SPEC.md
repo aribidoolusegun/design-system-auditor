@@ -645,6 +645,10 @@ This is the Raycast influence and it is load-bearing rather than decorative. In 
 | `F`                  | Apply fix                       |
 | `S`                  | Suppress                        |
 
+**Match modified chords on `event.code`, never `event.key`.** macOS composes Option+letter into an alternate glyph — `Option+F` arrives as `key: 'ƒ'` (U+0192), not `'f'` — so a handler keyed on `event.key` silently never fires for any Option binding. `⌘` and `⌃` do not compose, which is what makes the bug look like a one-off rather than a rule. Found in S1's own harness and fixed there; `SPIKES.md` §S1 carries the evidence. It applies to every keyboard handler in this product, the palette included.
+
+`⌥F` is the only Option binding in this table, which is one more reason to prefer `/` for Focus filter.
+
 **`⌘R` is the one binding in this table that can lose data.** In a browser it is Reload: if the chord is not preventable, pressing it mid-scan destroys the run the user was waiting on. That is a different class of failure from a palette needing a different chord, and it is why S1 probes the whole table rather than `⌘K` alone.
 
 Until S1 reports, Rescan must have an in-panel control that does not depend on the chord. The `[ Scan ]` button in the scope bar already satisfies this; the binding is an accelerator, never the only route.

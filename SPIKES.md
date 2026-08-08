@@ -103,6 +103,32 @@ The harness records eight chords: `⌘K`, `⌘P`, `⌘R`, `⌘F`, `/`, `⌥F`, `
 
 The second is not interception, and **no rebinding fixes it.** They are reported separately because conflating them would send M4 hunting for a different chord when the answer is an in-panel affordance.
 
+### Defect found and fixed during the first run — `⌥F` was never recordable on macOS
+
+**Reported symptom.** Every chord captured in Figma Desktop except one.
+
+**Root cause: ours, not Figma's and not Electron's.** macOS composes Option+letter into an alternate glyph. `Option+F` arrives as `key: 'ƒ'` — U+0192, LATIN SMALL LETTER F WITH HOOK — which the recorder upper-cased to `Ƒ` (U+0191) and rendered as `⌥Ƒ`. That matches no candidate, so the chord was dropped silently.
+
+`⌘` and `⌃` do not compose a character. That is precisely why every other candidate worked and only this one failed — a pattern that pointed straight at the modifier rather than at the client.
+
+| Delivered as                              | Before         | After  |
+| ----------------------------------------- | -------------- | ------ |
+| `⌥F` macOS — `key: 'ƒ'`, `code: 'KeyF'`   | `⌥Ƒ` ✗ dropped | `⌥F` ✓ |
+| `⌥F` Windows — `key: 'f'`, `code: 'KeyF'` | `⌥F` ✓         | `⌥F` ✓ |
+| `⌘K` — `key: 'k'`, `code: 'KeyK'`         | `⌘K` ✓         | `⌘K` ✓ |
+
+**Ruled out, and how.** Not interception by Figma or Electron: an intercepted chord never reaches the frame at all, and the event _did_ reach it — it was recorded under the wrong name. Not our listener registration either, since the same listener saw every other chord. The `code` value proves the physical key arrived.
+
+**The minimal fix.** For a **modified** key the label now comes from `event.code`, which reports the physical key and is invariant to composition. Bare keys still use `event.key`, so pressing the key labelled `j` reads as `j` whatever the layout.
+
+The trade-off is stated rather than hidden: `code` names positions in US-layout terms, so on a non-QWERTY keyboard `KeyF` is wherever F sits on QWERTY rather than where the user's F is printed. Every shortcut library makes this trade, and it is the right way round here — the alternative is broken for Option chords on the platform most designers use.
+
+Tamper-tested: reverting the fix fails four tests, including one built from the exact event Figma Desktop delivers.
+
+**A platform behaviour worth recording regardless of this bug.** Any future keyboard handling in this product — the palette at M4 included — must match modified chords on `code`, not `key`, or Option bindings will silently not fire on macOS. `UI_SPEC.md` §14.2 has no Option binding other than `⌥F`, which is one more reason to prefer `/` for Focus filter.
+
+**Also clarified in the harness.** The checklist rendered a bare `⌥`, which is easy to read as Shift — the two symbols are `⌥` Option and `⇧` Shift. Each row now spells the keys out, because a tester pressing Shift+F against a row reading `⌥F` sees nothing record and reasonably reports a harness bug. `⇧F` is not bound in §14.2 and is not a candidate, so nothing recording it is correct.
+
 ### One consequence already established, without running anything
 
 `alreadyPrevented` is narrower than it looks. Capture-phase listeners on the same target run in registration order, so the recorder only sees `defaultPrevented` if something registered _before_ it — and a preventer outside the frame never sets it, because the event does not reach the frame at all.

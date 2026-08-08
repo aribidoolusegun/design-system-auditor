@@ -31,28 +31,71 @@ function press(init: KeyboardEventInit): KeyboardEvent {
 
 describe('describeChord', () => {
   it.each([
-    [{ key: 'k', metaKey: true }, '⌘K'],
-    [{ key: 'K', metaKey: true }, '⌘K'],
+    [{ key: 'k', code: 'KeyK', metaKey: true }, '⌘K'],
+    [{ key: 'K', code: 'KeyK', metaKey: true }, '⌘K'],
     // macOS sends metaKey, Windows sends ctrlKey, and §14.2 writes the binding
     // once meaning "the platform's primary modifier". One symbol keeps the two
     // recordings comparable, which §5's "all four combinations" needs.
-    [{ key: 'k', ctrlKey: true }, '⌘K'],
-    [{ key: 'r', metaKey: true }, '⌘R'],
-    [{ key: 'f', altKey: true }, '⌥F'],
-    [{ key: '/' }, '/'],
-    [{ key: 'j' }, 'j'],
-    [{ key: '1' }, '1'],
-    [{ key: 'k', metaKey: true, shiftKey: true }, '⌘⇧K'],
-    [{ key: 'Escape' }, 'Escape'],
+    [{ key: 'k', code: 'KeyK', ctrlKey: true }, '⌘K'],
+    [{ key: 'r', code: 'KeyR', metaKey: true }, '⌘R'],
+    [{ key: '/', code: 'Slash' }, '/'],
+    [{ key: 'j', code: 'KeyJ' }, 'j'],
+    [{ key: '1', code: 'Digit1' }, '1'],
+    [{ key: 'k', code: 'KeyK', metaKey: true, shiftKey: true }, '⌘⇧K'],
+    [{ key: 'Escape', code: 'Escape' }, 'Escape'],
+    [{ key: '1', code: 'Digit1', metaKey: true }, '⌘1'],
   ])('canonicalises %o to %s', (init, expected) => {
     expect(describeChord(new KeyboardEvent('keydown', init))).toBe(expected);
+  });
+
+  /**
+   * The ⌥F regression, and the reason the key component comes from `event.code`.
+   *
+   * macOS composes Option+letter into an alternate glyph: Option+F arrives as
+   * `key: 'ƒ'` (U+0192), which upper-cases to `Ƒ` (U+0191) and produced `⌥Ƒ` —
+   * matching no candidate, so the chord was silently dropped. ⌘ and ⌃ do not
+   * compose, which is exactly why every other candidate recorded and only this
+   * one failed.
+   *
+   * Reported from Figma Desktop on macOS; the cause was ours, not Figma's or
+   * Electron's. SPIKES.md §S1 carries the investigation.
+   */
+  it.each([
+    ['macOS composes Option+F into ƒ', { key: 'ƒ', code: 'KeyF', altKey: true }],
+    ['Windows leaves Alt+F as f', { key: 'f', code: 'KeyF', altKey: true }],
+    ['Option+Shift+F composes differently again', { key: 'Ï', code: 'KeyF', altKey: true }],
+  ])('reads ⌥F correctly when %s', (_case, init) => {
+    expect(describeChord(new KeyboardEvent('keydown', init))).toContain('⌥');
+    expect(describeChord(new KeyboardEvent('keydown', init))).toMatch(/F$/);
+  });
+
+  it('falls back to the key when the code is not a letter or digit', () => {
+    // Slash, Escape, arrows: `code` names them unhelpfully for a chord label, and
+    // none of them compose under Option, so `key` is both correct and readable.
+    expect(
+      describeChord(new KeyboardEvent('keydown', { key: '/', code: 'Slash', metaKey: true })),
+    ).toBe('⌘/');
   });
 
   it('keeps a bare letter distinct from a modified one', () => {
     // `j` is a row-navigation key and `⌘J` is not bound at all. Collapsing them
     // would report navigation as working when only the chord had arrived.
-    expect(describeChord(new KeyboardEvent('keydown', { key: 'j' }))).toBe('j');
-    expect(describeChord(new KeyboardEvent('keydown', { key: 'j', metaKey: true }))).toBe('⌘J');
+    expect(describeChord(new KeyboardEvent('keydown', { key: 'j', code: 'KeyJ' }))).toBe('j');
+    expect(
+      describeChord(new KeyboardEvent('keydown', { key: 'j', code: 'KeyJ', metaKey: true })),
+    ).toBe('⌘J');
+  });
+
+  it('does not treat Shift+F as ⌥F — they are different chords', () => {
+    // ⇧F is not bound in UI_SPEC.md §14.2 and is not a candidate, so nothing
+    // recording it is correct. Worth pinning: the two are easy to conflate when
+    // reading `⌥` as a Shift symbol, which is what prompted this investigation.
+    expect(
+      describeChord(new KeyboardEvent('keydown', { key: 'F', code: 'KeyF', shiftKey: true })),
+    ).toBe('⇧F');
+    expect(
+      describeChord(new KeyboardEvent('keydown', { key: 'ƒ', code: 'KeyF', altKey: true })),
+    ).toBe('⌥F');
   });
 });
 
@@ -76,6 +119,19 @@ describe('createChordRecorder', () => {
     press({ key: 'k', metaKey: true });
 
     expect(recorder.arrivals().map((a) => a.chord)).toEqual(['⌘K']);
+  });
+
+  it('records ⌥F as delivered by macOS, with the composed glyph', () => {
+    const recorder = createChordRecorder();
+    stop = () => {
+      recorder.stop();
+    };
+
+    // The exact shape Figma Desktop on macOS delivers. Before the fix this
+    // produced `⌥Ƒ` and was dropped.
+    press({ key: 'ƒ', code: 'KeyF', altKey: true });
+
+    expect(recorder.arrivals().map((a) => a.chord)).toEqual(['⌥F']);
   });
 
   it('ignores keys that are not candidates', () => {

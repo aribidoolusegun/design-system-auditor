@@ -158,7 +158,8 @@ export function SpikePanel({ sections }: { readonly sections: readonly SpikeSect
                 key={candidate.chord}
                 style={{ color: seen ? 'var(--text-secondary)' : 'var(--text-tertiary)' }}
               >
-                {seen ? '✓' : '○'} {candidate.chord} · {candidate.action}
+                {seen ? '✓' : '○'} {candidate.chord} · {candidate.action}{' '}
+                <span style={{ color: 'var(--text-tertiary)' }}>— {candidate.keys}</span>
                 {candidate.risk === 'session-fatal' ? (
                   <span style={{ color: '#e5944d' }}> · session-fatal if lost</span>
                 ) : null}
