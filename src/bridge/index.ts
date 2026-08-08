@@ -43,8 +43,41 @@ export interface ResizeMessage {
   readonly height: number;
 }
 
-export type UiToMain = PingMessage | ResizeMessage;
-export type MainToUi = ReadyMessage | PongMessage;
+/**
+ * Session A spike harness — TEMPORARY. Removed with `src/main/spikes/` when
+ * W4 closes. SPIKE_RECOMMENDATIONS.md §7.
+ */
+export type SpikeAction =
+  | 'S3'
+  | 'S6'
+  | 'S4:sync'
+  | 'S4:async'
+  | 'S4:per-node-commit'
+  | 'S4:check:sync'
+  | 'S4:check:async'
+  | 'S4:check:per-node-commit'
+  | 'cleanup';
+
+export interface RunSpikeMessage {
+  readonly type: 'runSpike';
+  readonly action: SpikeAction;
+}
+
+export interface SpikeResultMessage {
+  readonly type: 'spikeResult';
+  readonly section: {
+    readonly id: string;
+    readonly title: string;
+    readonly results: readonly {
+      readonly label: string;
+      readonly ok: boolean;
+      readonly detail: string;
+    }[];
+  };
+}
+
+export type UiToMain = PingMessage | ResizeMessage | RunSpikeMessage;
+export type MainToUi = ReadyMessage | PongMessage | SpikeResultMessage;
 
 /** Window bounds. UI_SPEC.md §2.1. Shared so the UI can clamp while dragging. */
 export const WINDOW = {
@@ -78,6 +111,9 @@ export function isUiToMain(value: unknown): value is UiToMain {
   if (m.type === 'ping') {
     return typeof m.nonce === 'string' && typeof m.sentAt === 'number';
   }
+  if (m.type === 'runSpike') {
+    return typeof m.action === 'string';
+  }
   if (m.type === 'resize') {
     return (
       typeof m.width === 'number' &&
@@ -94,5 +130,6 @@ export function isMainToUi(value: unknown): value is MainToUi {
   if (typeof value !== 'object' || value === null) return false;
   const m = value as Record<string, unknown>;
   if (m.type === 'ready') return typeof m.runtime === 'object' && m.runtime !== null;
+  if (m.type === 'spikeResult') return typeof m.section === 'object' && m.section !== null;
   return m.type === 'pong' && typeof m.nonce === 'string' && typeof m.sentAt === 'number';
 }

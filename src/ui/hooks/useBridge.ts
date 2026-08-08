@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
-import { isMainToUi, type UiToMain } from '../../bridge/index';
+import { isMainToUi, type SpikeResultMessage, type UiToMain } from '../../bridge/index';
+
+export type SpikeSection = SpikeResultMessage['section'];
 
 export interface BridgeState {
   readonly status: 'waiting' | 'ok' | 'mismatch';
   readonly latencyMs: number | null;
   readonly runtime: Readonly<Record<string, boolean>> | null;
+  /** Session A spike output — TEMPORARY, removed at W4 close. */
+  readonly spikes: readonly SpikeSection[];
 }
 
 /** Posts a message to the sandbox. Only `main/` can act on it. */
@@ -23,6 +27,7 @@ export function useBridge(): BridgeState {
     status: 'waiting',
     latencyMs: null,
     runtime: null,
+    spikes: [],
   });
 
   useEffect(() => {
@@ -35,6 +40,11 @@ export function useBridge(): BridgeState {
       if (msg.type === 'ready') {
         setState((prev) => ({ ...prev, runtime: msg.runtime }));
         post({ type: 'ping', nonce: sent, sentAt: Date.now() });
+        return;
+      }
+
+      if (msg.type === 'spikeResult') {
+        setState((prev) => ({ ...prev, spikes: [...prev.spikes, msg.section] }));
         return;
       }
 

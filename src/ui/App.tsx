@@ -1,4 +1,5 @@
 import { ResizeHandle } from './components/ResizeHandle';
+import { SpikePanel } from './components/SpikePanel';
 import { useBridge } from './hooks/useBridge';
 import { useTheme } from './hooks/useTheme';
 
@@ -57,6 +58,7 @@ export function App(): React.JSX.Element {
             ))}
           </ul>
         ) : null}
+        <SpikePanel sections={bridge.spikes} />
       </main>
 
       <ResizeHandle />

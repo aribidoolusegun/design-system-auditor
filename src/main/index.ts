@@ -12,7 +12,13 @@ import {
   type MainToUi,
   type PongMessage,
   type ReadyMessage,
+  type SpikeAction,
+  type SpikeResultMessage,
 } from '../bridge/index';
+// TEMPORARY — Session A harness. Delete with src/main/spikes/ at W4 close.
+import { runS3 } from './spikes/s3-binding';
+import { checkS4, cleanupS4, runS4Mutation, type Variant } from './spikes/s4-undo';
+import { runS6 } from './spikes/s6-plugindata';
 
 /**
  * Window size is a property of the person, not the file — SETTINGS.md §2.
@@ -106,9 +112,47 @@ figma.ui.onmessage = (raw: unknown): void => {
     return;
   }
 
+  if (raw.type === 'runSpike') {
+    void runSpike(raw.action);
+    return;
+  }
+
   const pong: PongMessage = { type: 'pong', nonce: raw.nonce, sentAt: raw.sentAt };
   send(pong);
 };
+
+/** TEMPORARY — Session A harness. SPIKE_RECOMMENDATIONS.md §7. */
+async function runSpike(action: SpikeAction): Promise<void> {
+  try {
+    if (action === 'cleanup') {
+      cleanupS4();
+      figma.notify('Spike fixture removed');
+      return;
+    }
+
+    const section =
+      action === 'S3'
+        ? await runS3()
+        : action === 'S6'
+          ? runS6()
+          : action.startsWith('S4:check:')
+            ? checkS4(action.slice('S4:check:'.length) as Variant)
+            : await runS4Mutation(action.slice('S4:'.length) as Variant);
+
+    const message: SpikeResultMessage = { type: 'spikeResult', section };
+    send(message);
+  } catch (err) {
+    const message: SpikeResultMessage = {
+      type: 'spikeResult',
+      section: {
+        id: action,
+        title: `${action} — threw`,
+        results: [{ label: 'unhandled error', ok: false, detail: String(err) }],
+      },
+    };
+    send(message);
+  }
+}
 
 const ready: ReadyMessage = { type: 'ready', runtime: detectRuntime() };
 send(ready);
