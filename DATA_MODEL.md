@@ -350,9 +350,24 @@ Denormalising `name`, `type` and `pageName` onto every `NodeRef` (§3.2) is what
 
 Three-part strategy:
 
-**1 · Summary payload on completion.** Score, stats, recommendations, and issue _headers_ — `id`, `fingerprint`, `ruleId`, `category`, `severity`, `confidence`, `suppressed`, occurrence **count**, and one representative `NodeRef`. Exactly what a collapsed list row renders, and nothing more. Implemented as `IssueHeader` in `src/types/issue.ts`; the message that carries it is W6's to define.
+**1 · Summary payload on completion.** Score, stats, recommendations, and issue _headers_ — `id`, `fingerprint`, `ruleId`, `category`, `severity`, `confidence`, `suppressed`, occurrence **count**, and one representative `NodeRef`. Exactly what a collapsed list row renders, and nothing more. Implemented as `IssueHeader` in `src/types/issue.ts`, carried by `ScanCompleteResponse.summary` in `src/bridge/protocol.ts`.
 
-**2 · Windowed occurrence fetch.** Full occurrence arrays and `evidence` are requested on demand — when a group expands or the detail panel opens — for a bounded window of issues.
+**2 · Windowed occurrence fetch.** Full occurrence arrays and `evidence` are requested on demand — when a group expands or the detail panel opens — for a bounded window of issues. Implemented as the `requestOccurrences` request, present in the contract from the first commit because retrofitting pagination into a shipped protocol ripples through every list component.
+
+### 8.1 Message shapes
+
+Three, not one. A **request** expects exactly one **response** and carries a `requestId` to pair them; an **event** is fire-and-forget and carries no ID, because inventing one would imply a reply that never comes.
+
+| Direction | Requests                                                                                                                 | Events                  |
+| --------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
+| UI → main | `ping`, `getEntitlements`, `getSettings`, `setSettings`, `requestOccurrences`, `scan`, `applyFix`, `export`              | `uiReady`, `resize`     |
+| main → UI | `pong`, `entitlements`, `settings`, `settingsSaved`, `occurrences`, `scanComplete`, `fixApplied`, `exportReady`, `error` | `ready`, `scanProgress` |
+
+`scan`, `applyFix` and `export` are **declared but unhandled at M1**. An unhandled request answers `error` with code `not-implemented` — never nothing, because a request that produces no response leaves the UI waiting for its timeout, which reads to the user as a frozen panel rather than as a limitation.
+
+**Every request carries a `requestId` and every response echoes it.** Without correlation, concurrent requests on one channel are settled in arrival order, so an out-of-order reply hands a caller the wrong answer — worse than an error, because it looks like success.
+
+**`ready` carries `PROTOCOL_VERSION`.** Figma caches plugin bundles and the two halves are separate files, so a stale iframe against a fresh sandbox is a real state. Undetected it presents as inexplicable silence.
 
 **3 · String interning.** Page names, layer names, rule IDs and type names repeat heavily across a report. A shared string table with integer references typically cuts the payload by 60–80%, and falls out for free if the snapshot adopts the columnar layout described in `ARCHITECTURE.md` §6.4.
 

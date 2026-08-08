@@ -6,15 +6,17 @@
  */
 
 import {
+  BridgeHandlerError,
   clampWindow,
-  isUiToMain,
+  createBridgeServer,
+  PROTOCOL_VERSION,
   WINDOW,
+  type Handlers,
   type MainToUi,
-  type PongMessage,
-  type ReadyMessage,
   type SpikeAction,
-  type SpikeResultMessage,
+  type SpikeResultEvent,
 } from '../bridge/index';
+import { DEFAULT_PROJECT_SETTINGS, DEFAULT_USER_SETTINGS, FREE_ENTITLEMENTS } from '../types/index';
 // TEMPORARY — Session A harness. Delete with src/main/spikes/ at W4 close.
 import { runS3 } from './spikes/s3-binding';
 import { runS3Keys } from './spikes/s3-keys';
@@ -100,36 +102,88 @@ figma.showUI(__html__, {
   themeColors: true,
 });
 
+/**
+ * Request handlers.
+ *
+ * Every request produces exactly one response. A request with no handler here
+ * answers `not-implemented` rather than nothing at all — silence would leave the
+ * UI waiting for its timeout, which reads as a frozen panel.
+ *
+ * `scan`, `applyFix` and `export` are deliberately absent: they are declared in
+ * the contract so it stays stable, and M2 and M7 fill them in.
+ */
+const handlers: Handlers = {
+  ping: (request) => ({ sentAt: request.sentAt }),
+
+  // Settings and entitlements return their defaults at M1. Persistence is M6;
+  // what matters now is that the shapes and the round trip are real, so the UI
+  // can be built against them rather than against a mock.
+  getEntitlements: () => ({ entitlements: FREE_ENTITLEMENTS }),
+
+  getSettings: () => ({
+    project: DEFAULT_PROJECT_SETTINGS,
+    user: DEFAULT_USER_SETTINGS,
+    // Project settings live in document plugin data and need edit access.
+    //
+    // Dev Mode is the only read-only state the API exposes ahead of a write —
+    // there is no permissions query. A view-only *file* is indistinguishable
+    // from an editable one until the write is attempted, so `setSettings`
+    // surfaces `no-edit-access` when it fails rather than pretending to know
+    // in advance. SETTINGS.md §2.
+    canEditProject: figma.editorType !== 'dev',
+  }),
+
+  setSettings: () => {
+    if (figma.editorType === 'dev') {
+      throw new BridgeHandlerError(
+        'no-edit-access',
+        'Dev Mode is read-only. Project settings cannot be written here.',
+      );
+    }
+    // Persistence is M6. The round trip is real now so the UI can be built
+    // against it rather than against a mock.
+    return {};
+  },
+
+  requestOccurrences: () => ({ issues: [], hasMore: false }),
+};
+
+const server = createBridgeServer({
+  send,
+  handlers,
+  onEvent: (event) => {
+    switch (event.type) {
+      case 'uiReady':
+        // The UI announces itself once its listener exists. Replying here rather
+        // than sending eagerly at startup is the whole fix for the dropped
+        // handshake — see the note on UiReadyEvent in bridge/protocol.ts.
+        server.emit({
+          type: 'ready',
+          protocolVersion: PROTOCOL_VERSION,
+          runtime: detectRuntime(),
+        });
+        return;
+
+      case 'resize': {
+        const size = clampWindow(event.width, event.height);
+        figma.ui.resize(size.width, size.height);
+        persistSize(size);
+        return;
+      }
+
+      case 'runSpike':
+        void runSpike(event.action);
+        return;
+    }
+  },
+  onMalformed: () => {
+    // Ignored, never thrown on. A crash here takes the whole plugin down.
+    // M1_PLAN W6 acceptance.
+  },
+});
+
 figma.ui.onmessage = (raw: unknown): void => {
-  if (!isUiToMain(raw)) {
-    // Malformed inbound messages are ignored, never thrown on. A crash here
-    // takes the whole plugin down. M1_PLAN W6 acceptance.
-    return;
-  }
-
-  if (raw.type === 'uiReady') {
-    // The UI announces itself once its listener exists. Replying here rather
-    // than sending eagerly at startup is the whole fix for the dropped
-    // handshake — see the note on UiReadyMessage in bridge/index.ts.
-    const ready: ReadyMessage = { type: 'ready', runtime: detectRuntime() };
-    send(ready);
-    return;
-  }
-
-  if (raw.type === 'resize') {
-    const size = clampWindow(raw.width, raw.height);
-    figma.ui.resize(size.width, size.height);
-    persistSize(size);
-    return;
-  }
-
-  if (raw.type === 'runSpike') {
-    void runSpike(raw.action);
-    return;
-  }
-
-  const pong: PongMessage = { type: 'pong', nonce: raw.nonce, sentAt: raw.sentAt };
-  send(pong);
+  server.receive(raw);
 };
 
 /** TEMPORARY — Session A harness. SPIKE_RECOMMENDATIONS.md §7. */
@@ -165,7 +219,7 @@ async function runSpike(action: SpikeAction): Promise<void> {
               ? checkS4(action.slice('S4:check:'.length) as Variant)
               : await runS4Mutation(action.slice('S4:'.length) as Variant);
 
-    const message: SpikeResultMessage = { type: 'spikeResult', section };
+    const message: SpikeResultEvent = { type: 'spikeResult', section };
     send(message);
 
     // A result rendered below the fold is indistinguishable from one that never
@@ -175,7 +229,7 @@ async function runSpike(action: SpikeAction): Promise<void> {
       `${section.id}: ${String(section.results.length)} checks, ${String(failed)} failed`,
     );
   } catch (err) {
-    const message: SpikeResultMessage = {
+    const message: SpikeResultEvent = {
       type: 'spikeResult',
       section: {
         id: action,

@@ -1,6 +1,6 @@
 import { useCallback, type PointerEvent as ReactPointerEvent } from 'react';
 import { clampWindow } from '../../bridge/index';
-import { post } from '../hooks/useBridge';
+import { postToSandbox } from '../hooks/useBridge';
 
 /**
  * Corner drag handle — UI_SPEC.md §2.1, bounds 380–900 × 440–900.
@@ -29,7 +29,7 @@ export function ResizeHandle(): React.JSX.Element {
         startWidth + (move.clientX - startX),
         startHeight + (move.clientY - startY),
       );
-      post({ type: 'resize', width: size.width, height: size.height });
+      postToSandbox({ type: 'resize', width: size.width, height: size.height });
     };
 
     const onUp = (): void => {

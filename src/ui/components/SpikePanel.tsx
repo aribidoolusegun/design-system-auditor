@@ -1,5 +1,5 @@
 import type { SpikeSection } from '../hooks/useBridge';
-import { post } from '../hooks/useBridge';
+import { postToSandbox } from '../hooks/useBridge';
 import type { SpikeAction } from '../../bridge/index';
 
 /**
@@ -13,7 +13,7 @@ import type { SpikeAction } from '../../bridge/index';
  */
 export function SpikePanel({ sections }: { readonly sections: readonly SpikeSection[] }) {
   const run = (action: SpikeAction) => () => {
-    post({ type: 'runSpike', action });
+    postToSandbox({ type: 'runSpike', action });
   };
 
   const btn: React.CSSProperties = {

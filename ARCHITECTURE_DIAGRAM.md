@@ -11,15 +11,15 @@ You asked for diagrams that match the implementation exactly. Most of the implem
 
 So every diagram below carries a status, and unbuilt elements are drawn with dashed borders.
 
-| #   | Diagram                     | Status                                                             |
-| --- | --------------------------- | ------------------------------------------------------------------ |
-| 1   | Overall system architecture | 🟡 **Partial** — boundary now carries messages; no traversal yet   |
-| 2   | Plugin message flow         | 🟡 **Partial** — handshake and ping/pong built; scan/fix specified |
-| 3   | Scanner pipeline            | 🔴 **Specified only** — no traversal, no analysers                 |
-| 4   | Data flow                   | 🔴 **Specified only**                                              |
-| 5   | Build process               | 🟢 **Built** — both bundles emit; verified by `npm run smoke`      |
-| 6   | Folder structure            | 🟢 **Built**                                                       |
-| 7   | Module dependencies         | 🟢 **Built and mechanically enforced**                             |
+| #   | Diagram                     | Status                                                                             |
+| --- | --------------------------- | ---------------------------------------------------------------------------------- |
+| 1   | Overall system architecture | 🟡 **Partial** — boundary now carries messages; no traversal yet                   |
+| 2   | Plugin message flow         | 🟡 **Partial** — full contract, correlation and timeouts built; scan/fix unhandled |
+| 3   | Scanner pipeline            | 🔴 **Specified only** — no traversal, no analysers                                 |
+| 4   | Data flow                   | 🔴 **Specified only**                                                              |
+| 5   | Build process               | 🟢 **Built** — both bundles emit; verified by `npm run smoke`                      |
+| 6   | Folder structure            | 🟢 **Built**                                                                       |
+| 7   | Module dependencies         | 🟢 **Built and mechanically enforced**                                             |
 
 **Legend used throughout**
 
@@ -76,7 +76,9 @@ flowchart TB
 
 ## 2. Plugin message flow — 🟡 Partial
 
-**The `ready` → `ping` → `pong` handshake is built and verified** by `npm run smoke`, including nonce matching and rejection of malformed messages. Scan, occurrence-window and fix messages remain specified only — `ARCHITECTURE.md` §4, `DATA_MODEL.md` §8.
+**The whole contract is built** — `DATA_MODEL.md` §8.1. Every message type is declared, every request is correlated by `requestId`, every request produces exactly one response, and a request with no handler answers `error { not-implemented }` rather than nothing. `npm run smoke` verifies the handshake, the round trip, the unimplemented path and rejection of malformed messages; `src/bridge/bridge.test.ts` covers correlation under out-of-order replies, timeouts, handler failure and clone safety over all 22 message types (8 requests, 9 responses, 5 events).
+
+`scan`, `applyFix` and `export` are declared but **unhandled** until M2 and M7. That is the point of declaring them now: the contract stops changing shape while the UI is built against it.
 
 ```mermaid
 sequenceDiagram
@@ -87,34 +89,46 @@ sequenceDiagram
     participant M as main/ (sandbox)
     participant F as figma API
 
-    Note over UI,M: Handshake — task 3.3
-    M->>UI: ready { entitlements, settings }
+    Note over UI,M: Handshake — built
+    UI->>M: uiReady (event, no reply expected)
+    M-->>UI: ready { protocolVersion, runtime }
+    UI->>M: ping { requestId, sentAt }
+    M-->>UI: pong { requestId, sentAt }
 
-    Note over U,F: Scan — M2
+    Note over UI,M: Settings and entitlements — built, defaults until M6
+    UI->>M: getSettings { requestId }
+    M-->>UI: settings { requestId, project, user, canEditProject }
+
+    Note over U,F: Scan — M2, declared but unhandled
     U->>UI: click Scan
-    UI->>B: request scan { scope }
+    UI->>B: scan { requestId, scope }
     B->>M: postMessage
     loop every 2,000 nodes
         M->>F: traverse chunk
         F-->>M: nodes
-        M->>UI: progress { visited, total, phase }
+        M->>UI: scanProgress (event) { nodesVisited, phase, percent }
     end
     M->>M: analyse(snapshot, projectSettings)
     M->>M: score(issues, eligibleCounts, settings)
-    M-->>UI: summary { score, stats, issue headers }
+    M-->>UI: scanComplete { requestId, summary }
 
     Note over UI,M: Detail on demand — bounded payload
     U->>UI: expand a group
-    UI->>B: requestOccurrences { issueIds, window }
+    UI->>B: requestOccurrences { requestId, issueIds, offset, limit }
     B->>M: postMessage
-    M-->>UI: occurrences { NodeRef[] }
+    M-->>UI: occurrences { requestId, issues, hasMore }
 
     Note over U,F: Fix — M7
     U->>UI: apply fix
-    UI->>M: applyFix { descriptor }
-    M->>F: setBoundVariable (batched, single undo)
-    M-->>UI: result { applied, failed }
+    UI->>M: applyFix { requestId, issueId, nodeIds }
+    M->>F: setBoundVariable (batched, single undo — S4)
+    M-->>UI: fixApplied { requestId, applied, skipped }
+
+    Note over UI,M: Any request may fail
+    M-->>UI: error { requestId, code, message }
 ```
+
+**Why every request carries a `requestId`.** One channel carries every message in both directions. Without correlation, concurrent requests are settled in arrival order, so an out-of-order reply hands a caller the wrong answer — which is worse than an error, because it looks like success. A request that is never answered rejects on a timeout rather than hanging, because a panel that looks alive and says nothing is the most expensive failure to diagnose.
 
 **Why the payload is split.** A full report with 8,000 issues averaging 12 occurrences is roughly 96,000 denormalised `NodeRef`s — about 12 MB — and structured-cloning that blocks both processes. `DATA_MODEL.md` §8 specifies summary-then-window, and `requestOccurrences` exists in the contract from the first commit so pagination is never retrofitted.
 

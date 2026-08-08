@@ -198,6 +198,9 @@ const figmaStub = {
 
 const HTML_SENTINEL = '<!doctype html><!-- injected by figma -->';
 
+/** Yields to the microtask queue and one macrotask, so handler replies land. */
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 try {
   const originalError = console.error;
   console.error = (...args) => consoleErrors.push(args.join(' '));
@@ -237,6 +240,11 @@ if (typeof onmessage === 'function') onmessage({ type: 'uiReady' });
 const ready = outbound.find((m) => m?.type === 'ready');
 check('replies `ready` to `uiReady`', ready !== undefined);
 check(
+  '`ready` carries the protocol version',
+  ready !== undefined && typeof ready.protocolVersion === 'number',
+  ready ? `v${String(ready.protocolVersion)}` : '',
+);
+check(
   '`ready` carries runtime capability',
   ready !== undefined && typeof ready.runtime === 'object',
   ready
@@ -245,16 +253,51 @@ check(
 );
 
 if (typeof onmessage === 'function') {
-  const nonce = 'smoke-1234';
+  // `ping` is a correlated request now, not a bespoke message pair: `requestId`
+  // replaced the old `nonce`, which was a second name for the same idea. The
+  // properties asserted are unchanged — a reply arrives, and it is provably the
+  // reply to *this* request.
+  const requestId = 'smoke-1234';
   const sentAt = Date.now();
   outbound.length = 0;
 
-  onmessage({ type: 'ping', nonce, sentAt });
+  onmessage({ type: 'ping', requestId, sentAt });
+  // Handlers reply on a microtask — sync and async ones go down one path in the
+  // server, because having two paths is how one of them ends up without the
+  // error handling. So yield before asserting.
+  await tick();
   const pong = outbound.find((m) => m?.type === 'pong');
 
   check('ping produced a pong', pong !== undefined);
-  check('pong echoes the nonce', pong?.nonce === nonce);
+  check('pong echoes the requestId', pong?.requestId === requestId);
   check('pong echoes sentAt', pong?.sentAt === sentAt);
+
+  // Every request must produce exactly one response. A request with no handler
+  // answering nothing would leave the UI waiting for its timeout, which reads to
+  // the user as a frozen panel rather than as an error.
+  outbound.length = 0;
+  onmessage({ type: 'scan', requestId: 'smoke-scan', scope: { kind: 'file' } });
+  await tick();
+  const declined = outbound.find((m) => m?.type === 'error');
+  check(
+    'a declared-but-unimplemented request answers `error`',
+    declined?.error?.code === 'not-implemented',
+    declined?.error?.code ?? 'nothing sent',
+  );
+
+  outbound.length = 0;
+  onmessage({ type: 'getSettings', requestId: 'smoke-settings' });
+  await tick();
+  const settings = outbound.find((m) => m?.type === 'settings');
+  check(
+    'getSettings returns both tiers',
+    settings?.project !== undefined && settings?.user !== undefined,
+  );
+  check(
+    'getSettings reports project edit access',
+    typeof settings?.canEditProject === 'boolean',
+    `canEditProject=${String(settings?.canEditProject)}`,
+  );
 
   // Resize — UI_SPEC.md §2.1, bounds 380-900 x 440-900.
   resizes.length = 0;
@@ -282,7 +325,8 @@ if (typeof onmessage === 'function') {
   onmessage({ type: 'nonsense' });
   onmessage(null);
   onmessage('not an object');
-  onmessage({ type: 'ping' });
+  onmessage({ type: 'ping' }); // no requestId — undeliverable, so rejected
+  onmessage({ type: 'ping', requestId: '' }); // empty requestId, same reason
   onmessage({ type: 'resize', width: 'wide', height: null });
   onmessage({ type: 'resize', width: NaN, height: NaN });
   check('malformed messages are ignored, not thrown on', outbound.length === 0);
