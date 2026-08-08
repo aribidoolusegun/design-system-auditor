@@ -5,11 +5,16 @@
  * A valid ID cannot be generated — Figma issues it. PLUGIN_ID.md §3 has the
  * one-minute procedure, no publishing required.
  *
- *     npm run set-plugin-id 1234567890123456789
- *     npm run set-plugin-id --from ~/figma-throwaway/manifest.json
+ *     npm run set-plugin-id -- --from ~/figma-throwaway/manifest.json
+ *     npm run set-plugin-id <the-id-figma-issued>
  *
  * The `--from` form reads the ID out of the manifest Figma generated, which
  * removes the chance of mistyping a nineteen-digit number.
+ *
+ * No example here contains a pasteable number, deliberately: a previous version
+ * of this file and of PLUGIN_ID.md did, and it was pasted verbatim into the
+ * manifest. It passed every local check — numeric, right length — while Figma
+ * had never issued it, which is the one outcome worse than having no ID.
  *
  * **The edit is surgical, not a re-stringify.** An earlier version parsed the
  * manifest and wrote it back with JSON.stringify, which expanded every short
@@ -79,6 +84,27 @@ if (!/^\d{6,25}$/.test(id)) {
   say('Figma plugin IDs are numeric strings. A descriptive name is not a valid');
   say('ID — Figma will reject it on import and private plugin data will keep');
   say('throwing. See PLUGIN_ID.md.');
+  process.exit(1);
+}
+
+// Numeric is necessary but not sufficient. These are the literals that have
+// appeared in this repository's own documentation and test output, and pasting
+// a documentation example verbatim is the obvious way to end up with an ID
+// Figma has never issued — which is strictly worse than having none, because
+// figma.pluginId stays undefined while the manifest claims otherwise.
+const PLACEHOLDERS = new Set(['1234567890123456789', '9876543210987654321', '1451234567890123456']);
+
+if (PLACEHOLDERS.has(id) || /^(\d)\1+$/.test(id)) {
+  say(`Refusing to write "${id}" — that is a documentation placeholder.`);
+  say('');
+  say('It is numeric, so it looks valid, but Figma has never issued it. Importing');
+  say('it leaves figma.pluginId undefined while the manifest claims otherwise, and');
+  say('every private plugin-data call keeps throwing — worse than no ID at all.');
+  say('');
+  say('Get a real one: Figma desktop → Plugins → Development → New plugin…');
+  say('then point --from at the manifest Figma generates:');
+  say('');
+  say('  npm run set-plugin-id -- --from ~/path/to/that/manifest.json');
   process.exit(1);
 }
 

@@ -65,9 +65,18 @@ check('editorType is figma only', JSON.stringify(manifest.editorType) === '["fig
 // `id` Figma does not recognise is worse than none: it leaves figma.pluginId
 // undefined while the manifest claims otherwise, and every private
 // plugin-data call throws. So: absent is fine, malformed is not.
+// Numeric is necessary but not sufficient: a documentation placeholder is
+// numeric, passes every local check, and is never recognised by Figma — which
+// leaves figma.pluginId undefined while the manifest claims otherwise.
+const PLACEHOLDER_IDS = new Set([
+  '1234567890123456789',
+  '9876543210987654321',
+  '1451234567890123456',
+]);
 check(
   '`id` is absent or a valid Figma ID',
-  manifest.id === undefined || /^\d{6,25}$/.test(String(manifest.id)),
+  manifest.id === undefined ||
+    (/^\d{6,25}$/.test(String(manifest.id)) && !PLACEHOLDER_IDS.has(String(manifest.id))),
   manifest.id === undefined
     ? 'absent — S6 is blocked until one is set; see PLUGIN_ID.md'
     : `"${String(manifest.id)}"`,

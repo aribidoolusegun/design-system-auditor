@@ -44,8 +44,8 @@ Only S6 is blocked today. Everything else runs, and S6 reports what is missing i
 **Step 2 — install it here.** Either form works; the second avoids mistyping nineteen digits.
 
 ```bash
-npm run set-plugin-id 1234567890123456789
-npm run set-plugin-id -- --from ~/path/to/throwaway/manifest.json
+npm run set-plugin-id -- --from ~/path/to/throwaway/manifest.json   # preferred
+npm run set-plugin-id <paste-the-id-figma-generated>
 ```
 
 Note the `--` in the `--from` form: without it npm swallows the flag.
@@ -64,6 +64,7 @@ Then in Figma: **Plugins → Development → Import plugin from manifest…** �
 ### What the script guarantees
 
 - **Refuses anything that is not numeric.** A descriptive name is rejected outright, so the `"design-system-auditor-dev"` failure cannot recur silently.
+- **Refuses documentation placeholders.** Numeric is necessary but not sufficient. An earlier version of this page put a plausible nineteen-digit number in a copy-pasteable command block, and it was pasted verbatim — producing a manifest that passed every local check while Figma had never issued the ID. The script now rejects the literals that have appeared in this repository, and no command block here contains a pasteable number.
 - **Edits surgically.** It rewrites one value and leaves every other byte alone. An earlier version parsed and re-stringified the manifest, which expanded the short arrays onto three lines each and left the file failing `npm run format:check` — following this very procedure broke a CI gate for reasons that had nothing to do with the plugin ID.
 - **Replaces rather than duplicates** when run again with a different ID.
 - **Re-reads and verifies** what it wrote before reporting success.
@@ -75,7 +76,7 @@ Only `manifest.json`, and only by one line:
 
 ```diff
    "name": "Design System Auditor",
-+  "id": "1234567890123456789",
++  "id": "<the 19-digit number Figma issued>",
    "api": "1.0.0",
 ```
 
