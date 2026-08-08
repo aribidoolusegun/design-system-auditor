@@ -47,20 +47,30 @@
   box-sizing: border-box;
 }
 
-html,
-body {
+html {
   margin: 0;
   height: 100%;
 }
 
 body {
+  margin: 0;
   background: var(--bg-base);
   color: var(--text-primary);
   font: var(--font-ui);
-  /* The panel is a fixed-height window with content that grows — a scan
-     produces thousands of rows. `overflow: hidden` here silently clipped
-     everything past 640px with no scrollbar, which looked exactly like a
-     dead button. UI_SPEC.md §2.3. */
+
+  /* The panel is a fixed-height window whose content grows without bound — a
+     scan produces thousands of rows. Two rules matter here and they interact.
+
+     `overflow: hidden` used to be on this element. It clipped everything past
+     640px with no scrollbar, which is indistinguishable from a dead button.
+
+     `height: 100%` used to be here too, and is the subtler half. Because the
+     root element's overflow is `visible`, the body's overflow propagates to
+     the viewport and the body's own used value becomes `visible` — so a body
+     pinned to exactly the panel height is not the scroll container it appears
+     to be. Sizing it to its content instead makes the scrollable region
+     unambiguous in every engine. UI_SPEC.md §2.3. */
+  min-height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
 }
