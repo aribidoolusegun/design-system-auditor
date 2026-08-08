@@ -161,6 +161,13 @@ async function runSpike(action: SpikeAction): Promise<void> {
 
     const message: SpikeResultMessage = { type: 'spikeResult', section };
     send(message);
+
+    // A result rendered below the fold is indistinguishable from one that never
+    // ran. The toast makes completion observable wherever the panel is scrolled.
+    const failed = section.results.filter((r) => !r.ok).length;
+    figma.notify(
+      `${section.id}: ${String(section.results.length)} checks, ${String(failed)} failed`,
+    );
   } catch (err) {
     const message: SpikeResultMessage = {
       type: 'spikeResult',

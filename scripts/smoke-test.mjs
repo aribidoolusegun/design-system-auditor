@@ -97,6 +97,43 @@ check('no external <script src>', !/<script\b[^>]*\ssrc=/.test(html));
 check('no external <link href>', !/<link\b[^>]*\shref=/.test(html));
 check('JS is inlined', /<script[^>]*>[\s\S]{1000,}<\/script>/.test(html));
 
+// The panel is a fixed-height window whose content grows without bound — a
+// scan produces thousands of rows. `overflow: hidden` on the body clips
+// everything past the fold with no scrollbar, which is indistinguishable from
+// a dead button: the spike harness looked completely inert for exactly this
+// reason. Nothing may clip the vertical axis at the document level.
+// Resolve the vertical overflow the body actually ends up with. This has to
+// understand the two-value shorthand: the minifier folds
+// `overflow-y: auto; overflow-x: hidden` into `overflow: hidden auto`, where
+// the axes are x-then-y — so a naive search for `overflow:hidden` reports a
+// false positive on a rule that scrolls perfectly well.
+// Keep the rules whose selector list contains `body` as a whole selector.
+// Two traps here, both hit on the way to getting this right: matching
+// `...body{...}` with a single /g regex skips rules, because the delimiter
+// before the selector is consumed by the previous match — in
+// `html,body{...}body{...}` the second, decisive rule is never seen. And the
+// selector must be compared as a whole token, not searched for.
+const bodyRules = (html.match(/[^{}]*\{[^}]*\}/g) ?? []).filter((rule) =>
+  rule
+    .slice(0, rule.indexOf('{'))
+    .split(',')
+    .some((selector) => selector.trim() === 'body'),
+);
+let overflowY = 'visible';
+for (const rule of bodyRules) {
+  for (const [, prop, value] of rule.matchAll(/(overflow(?:-[xy])?)\s*:\s*([^;}]+)/g)) {
+    const parts = value.trim().split(/\s+/);
+    if (prop === 'overflow') overflowY = parts[1] ?? parts[0];
+    else if (prop === 'overflow-y') overflowY = parts[0];
+  }
+}
+check(
+  'the document scrolls vertically',
+  overflowY !== 'hidden' && overflowY !== 'clip',
+  `body resolves to overflow-y: ${overflowY}` +
+    (overflowY === 'hidden' ? ' — content past 640px would be unreachable' : ''),
+);
+
 const gz = gzipSync(html).length;
 check(
   'under the 300 KB gzipped budget',

@@ -57,9 +57,12 @@ body {
   background: var(--bg-base);
   color: var(--text-primary);
   font: var(--font-ui);
-  /* Theme changes are instant. Cross-fading a whole panel draws attention to
-     a change nobody asked to notice — UI_SPEC.md §13.2. */
-  overflow: hidden;
+  /* The panel is a fixed-height window with content that grows — a scan
+     produces thousands of rows. `overflow: hidden` here silently clipped
+     everything past 640px with no scrollbar, which looked exactly like a
+     dead button. UI_SPEC.md §2.3. */
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 code,
