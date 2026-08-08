@@ -1,4 +1,4 @@
-import { hasPluginId, NO_PLUGIN_ID_MESSAGE, pluginIdOrNull } from '../pluginId';
+import { hasPluginId, pluginIdOrNull } from '../pluginId';
 import { fail, ok, why, type ProbeResult, type SectionResult } from './types';
 
 /**
@@ -6,16 +6,50 @@ import { fail, ok, why, type ProbeResult, type SectionResult } from './types';
  *
  * Validation only. Persistence is not redesigned unless this proves it must be.
  *
- * The typings already state a limit: "Total entry size cannot exceed 100 kB".
- * What that does not say is whether 100 kB is per key or per node, how many
- * member-wise SuppressionRecords fit, or what a compact encoding buys.
+ * The typings state a limit: "Total entry size cannot exceed 100 kB". What that
+ * does not say is whether 100 kB is per key or per node, how many member-wise
+ * SuppressionRecords fit, or what a compact encoding buys.
  *
  * This matters because DESIGN_REVIEW.md finding F1 made cluster suppressions
  * member-wise, which multiplies record count — a six-member colour cluster
  * becomes fifteen pairwise records rather than one.
+ *
+ * **Storage backend.** The measurements are taken against private plugin data
+ * when a plugin ID exists. When it does not, they are taken against shared
+ * plugin data and labelled as such, because the two carry the *identical*
+ * quota caution in plugin-typings 1.133.0 — verbatim, on both
+ * `setPluginData` and `setSharedPluginData`. What differs between them is
+ * visibility and namespacing, not the ceiling. So every question this spike
+ * asks is answerable without an ID; only the claim "private data behaves the
+ * same" needs one, and that is reported as outstanding rather than assumed.
  */
 
+/** Namespace for the shared-data fallback. Mandatory on the shared API. */
+const NAMESPACE = 'dsa.spike';
 const KEY = 'dsa.spike.s6';
+
+/** A storage backend, so the measurements are written once. */
+interface Store {
+  readonly label: string;
+  get(key: string): string;
+  set(key: string, value: string): void;
+}
+
+const privateStore: Store = {
+  label: 'private · setPluginData',
+  get: (key) => figma.root.getPluginData(key),
+  set: (key, value) => {
+    figma.root.setPluginData(key, value);
+  },
+};
+
+const sharedStore: Store = {
+  label: 'shared · setSharedPluginData',
+  get: (key) => figma.root.getSharedPluginData(NAMESPACE, key),
+  set: (key, value) => {
+    figma.root.setSharedPluginData(NAMESPACE, key, value);
+  },
+};
 
 /** A SuppressionRecord of realistic shape — DATA_MODEL.md §5.2. */
 function record(i: number): unknown {
@@ -33,41 +67,16 @@ function compact(i: number): unknown {
   return [1, 'C2', `#1A1A${(i % 256).toString(16).padStart(2, '0')}FF`, '#1B1B1BFF', 1786310400];
 }
 
-export function runS6(): SectionResult {
+function measure(store: Store): ProbeResult[] {
   const results: ProbeResult[] = [];
-
-  // Private plugin data is the thing under test, so this probe cannot fall
-  // back to the shared API — that would measure something else. Instead it
-  // reports precisely what is missing rather than throwing.
-  if (!hasPluginId()) {
-    return {
-      id: 'S6',
-      title: 'S6 · plugin data ceiling — blocked',
-      results: [
-        fail('private plugin data unavailable', NO_PLUGIN_ID_MESSAGE),
-        ok(
-          'manifest id',
-          pluginIdOrNull() === null
-            ? 'absent — Figma has not assigned one'
-            : `declared as "${pluginIdOrNull() ?? ''}" but rejected by Figma`,
-        ),
-        ok(
-          'what this blocks',
-          'S6 only. S3, S4 and the plugin itself do not use private plugin data.',
-        ),
-      ],
-    };
-  }
-
-  const root = figma.root;
 
   // ── Documented ceiling, measured ──────────────────────────────────────────
   let maxBytes = 0;
   try {
     for (const size of [1_000, 10_000, 50_000, 90_000, 99_000, 100_000, 120_000, 200_000]) {
       try {
-        root.setPluginData(KEY, 'x'.repeat(size));
-        const back = root.getPluginData(KEY);
+        store.set(KEY, 'x'.repeat(size));
+        const back = store.get(KEY);
         if (back.length !== size) {
           results.push(
             fail(`write ${String(size)} B`, `read back ${String(back.length)} B — TRUNCATED`),
@@ -121,9 +130,9 @@ export function runS6(): SectionResult {
   try {
     const many = JSON.stringify(Array.from({ length: 500 }, (_, i) => record(i)));
     const t0 = Date.now();
-    root.setPluginData(KEY, many);
+    store.set(KEY, many);
     const t1 = Date.now();
-    const back = root.getPluginData(KEY);
+    const back = store.get(KEY);
     const t2 = Date.now();
     results.push(
       ok(
@@ -138,13 +147,11 @@ export function runS6(): SectionResult {
   // ── Is the ceiling per key, or per node? ──────────────────────────────────
   try {
     const chunk = 'y'.repeat(40_000);
-    root.setPluginData(`${KEY}.a`, chunk);
-    root.setPluginData(`${KEY}.b`, chunk);
-    root.setPluginData(`${KEY}.c`, chunk);
+    store.set(`${KEY}.a`, chunk);
+    store.set(`${KEY}.b`, chunk);
+    store.set(`${KEY}.c`, chunk);
     const total =
-      root.getPluginData(`${KEY}.a`).length +
-      root.getPluginData(`${KEY}.b`).length +
-      root.getPluginData(`${KEY}.c`).length;
+      store.get(`${KEY}.a`).length + store.get(`${KEY}.b`).length + store.get(`${KEY}.c`).length;
     results.push(
       ok(
         'ceiling scope',
@@ -153,13 +160,44 @@ export function runS6(): SectionResult {
           : `PER NODE — only ${String(total)} B survived across three keys`,
       ),
     );
-    root.setPluginData(`${KEY}.a`, '');
-    root.setPluginData(`${KEY}.b`, '');
-    root.setPluginData(`${KEY}.c`, '');
+    store.set(`${KEY}.a`, '');
+    store.set(`${KEY}.b`, '');
+    store.set(`${KEY}.c`, '');
   } catch (err) {
     results.push(ok('ceiling scope', `PER NODE — second key threw: ${why(err)}`));
   }
 
-  root.setPluginData(KEY, '');
-  return { id: 'S6', title: 'S6 · plugin data ceiling', results };
+  store.set(KEY, '');
+  return results;
+}
+
+export function runS6(): SectionResult {
+  if (hasPluginId()) {
+    return {
+      id: 'S6',
+      title: 'S6 · plugin data ceiling',
+      results: [ok('storage', privateStore.label), ...measure(privateStore)],
+    };
+  }
+
+  return {
+    id: 'S6',
+    title: 'S6 · plugin data ceiling (shared-data proxy)',
+    results: [
+      ok('storage', `${sharedStore.label} — no plugin ID`),
+      ok(
+        'why this is a valid proxy',
+        'plugin-typings 1.133.0 carries the identical caution on both APIs: ' +
+          '"Total entry size cannot exceed 100 kB". Visibility and namespacing ' +
+          'differ; the quota does not.',
+      ),
+      ...measure(sharedStore),
+      ok(
+        'manifest id',
+        pluginIdOrNull() === null
+          ? 'absent — rerun against private data once Figma issues one, to confirm parity'
+          : `declared as "${pluginIdOrNull() ?? ''}" but rejected by Figma`,
+      ),
+    ],
+  };
 }
