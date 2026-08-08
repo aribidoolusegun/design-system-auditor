@@ -1,8 +1,10 @@
 # Spike Recommendations — W4
 
-**Status:** analysis only. No spike implemented.
+**Status:** historical — pre-Session-A analysis. S3, S4 and S6 are now answered; S1 and S2 are not.
 **Depends on:** `M1_PLAN.md` §5 W4 · `SPIKES.md` · `MONETISATION.md` · `UI_SPEC.md`
 **Decision required:** confirm the ranking, and rule on the proposed addition in §6.
+
+> **Superseded for S3, S4 and S6 — 8 August 2026.** This document was written _before_ Session A to decide which spikes were worth running, and is kept as that record. Statements here about what is unknown or unmeasured describe the position at the time of writing, not now. For what was found, see `SPIKES.md`; for what was decided, `SESSION_A_DECISION.md`. S1 and S2 are still pending and this page remains current for them.
 
 ---
 

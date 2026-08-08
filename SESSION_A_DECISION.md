@@ -3,7 +3,7 @@
 **Date:** 8 August 2026
 **Spikes:** S3 (binding surface), S4 (undo batching), S6 (plugin data ceiling)
 **Status:** all three answered
-**Recommendation:** **Proceed.** No architectural change required. Four specification amendments, all additive.
+**Recommendation:** **Proceed.** No architectural change required. Six specification amendments, all applied.
 
 ---
 
@@ -105,14 +105,18 @@ Three implementation constraints are now fixed:
 
 ## 6. Specification changes
 
-| Document               | Change                                                                                                            | Status             |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------ |
-| `DATA_MODEL.md` §9.1   | Aggregate decomposition table and its three consequences for the collector                                        | **Done**           |
-| `SPIKES.md`            | S3, S4, S6 findings; status table updated                                                                         | **Done**           |
-| `DATA_MODEL.md` §5.2   | `SuppressionRecord` adopts compact positional encoding at M6; pruning sized against ~2200 records                 | **Needs sign-off** |
-| `RULES.md` `DSA-VAR-*` | Remove the conditional-auto-fix caveat — the whole surface binds. Note the colour copy-back and the decomposition | **Needs sign-off** |
+| Document                   | Change                                                                                                       | Status      |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------- |
+| `DATA_MODEL.md` §9.1       | Aggregate decomposition table and its three consequences for the collector                                   | **Applied** |
+| `SPIKES.md`                | S3, S4, S6 findings; status table updated                                                                    | **Applied** |
+| `DATA_MODEL.md` §5.3       | `SuppressionRecord` adopts positional on-disk encoding at M6; pruning sized against ~2200 records            | **Applied** |
+| `RULES.md` `DSA-VAR-*`     | Conditional-auto-fix caveat withdrawn; colour copy-back and radius decomposition noted on the affected rules | **Applied** |
+| `M1_PLAN.md` §8            | S3 and S4 risks retired, outcome recorded rather than the rows deleted                                       | **Applied** |
+| `SPIKE_RECOMMENDATIONS.md` | Bannered as pre-Session-A analysis; body left intact so the reasoning for running the spikes survives        | **Applied** |
 
-The two marked for sign-off change committed product decisions rather than recording a measurement, so they are proposed rather than applied.
+All six are applied as of 8 August 2026. Rows three and four changed committed product decisions rather than recording a measurement, and were held for sign-off before being made.
+
+This satisfies `M1_PLAN.md` §6 item 6 — _"any specification amended by a spike result is updated before M1 closes"_ — for S3, S4 and S6. Item 5 remains open: it requires all four spikes answered, and S1 and S2 are pending Session B.
 
 `ACCEPTED_KEYS` in `src/main/spikes/s3-binding.ts` already carries both mappings and needs no change. It is harness code and is deleted at W4 close — `DATA_MODEL.md` §9.1 is the surviving record.
 

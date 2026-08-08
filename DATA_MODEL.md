@@ -203,7 +203,46 @@ Persisted to **document plugin data**, not client storage. A suppression is a st
 
 **A lapsed subscription never un-suppresses.** Existing records continue to be honoured; the user simply cannot create or edit more. Silently reverting them would make a team's score jump on a billing hiccup and present the file as newly broken.
 
-Plugin data has a size ceiling, so records are stored compacted under a single key rather than one key each, and pruned when a fingerprint has not been seen in the last N scans.
+Records are stored under a single key rather than one key each, in the positional encoding specified in §5.3, and pruned when a fingerprint has not been seen in the last N scans.
+
+### 5.3 On-disk encoding — positional, not named
+
+**Decided at M6 on Session A evidence. `SESSION_A_DECISION.md` §2.3.**
+
+The interface above is the **in-memory** shape and does not change. What changes is what reaches plugin data.
+
+Measured against the real record shape, not a sample:
+
+| Encoding         | Bytes per record | Records per 100 kB |
+| ---------------- | ---------------: | -----------------: |
+| JSON, named keys |              141 |               ~709 |
+| Positional array |               45 |              ~2222 |
+
+**3.13×.** The named-key form spends roughly two thirds of every record restating `schemaVersion`, `ruleId`, `fingerprint`, `members` and `suppressedAt` — field names that are identical in all of them and already known to the reader.
+
+**Why this is worth doing rather than noted and skipped.** Persistent suppression is a paid entitlement whose value scales directly with how many exceptions a team can accumulate before hitting a wall. Tripling that headroom for the cost of a codec is a good trade. Against that: an encoding is a compatibility surface, and getting it wrong is expensive to undo. Three rules contain the risk.
+
+**The schema version is the first element, always.** A reader must be able to dispatch on version _before_ it knows the layout, which it cannot do if the version is positioned by a layout it has not yet identified.
+
+```ts
+// [schemaVersion, ruleId, fingerprint, members, suppressedAt, note?]
+type EncodedSuppression = readonly [
+  number,
+  string,
+  string | null,
+  readonly string[] | null,
+  number,
+  string?,
+];
+```
+
+`suppressedAt` is a Unix timestamp on disk and an ISO 8601 string in memory. The codec converts. §1 requires ISO strings in the shared vocabulary because they survive structured clone unambiguously; that constraint governs the wire and the in-memory shape, not the bytes at rest.
+
+**Field order is append-only.** New fields go on the end. Reordering or removing one silently reinterprets every record already written — a suppression for `DSA-COL-002` becomes a suppression for something else, and the failure is invisible because the result is still a well-formed record. Adding a field means a new `schemaVersion` and a reader that handles both.
+
+**The codec lives behind the persistence boundary and nothing else sees it.** `analysis/` and `ui/` deal only in `SuppressionRecord`. Two functions — `encode(record): EncodedSuppression` and `decode(encoded): SuppressionRecord` — with a round-trip property test over generated records. If the positional form leaks past that boundary, the saving stops being worth it, because the cost moves from one module to every module.
+
+**Pruning is sized against ~2200 records, not ~709.**
 
 **Private plugin data is namespaced by plugin ID, and the ID changes at publish.** Figma issues the real ID when the plugin is published; the development manifest carries a placeholder. Anything written under the placeholder becomes unreadable once the real ID is assigned — the typings are explicit: _"Data will become inaccessible if your plugin ID changes."_
 

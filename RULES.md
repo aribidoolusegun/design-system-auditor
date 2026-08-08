@@ -552,6 +552,8 @@ This category owns **all** "raw value should be bound to a variable" detection, 
 
 **Recommendation.** "Bind to `<collection/variable>`."
 
+**Implementation note — colour does not use `setBoundVariable`.** `VariableBindableNodeField` has no `fills` member. Paints bind via `figma.variables.setBoundVariableForPaint(paint, 'color', variable)`, which returns a **copy** that must be assigned back to `node.fills`. Omitting the assignment fails silently: the call succeeds and nothing is bound. Since this is the flagship fix, that failure mode would be the most visible bug in the product. `SESSION_A_DECISION.md` §2.2.
+
 **Why it exists.** **The flagship rule of the product.** It is certain, high-volume in real files, trivially explainable, and safely auto-fixable — the combination that turns a detection tool into something people pay for. Weighted 4 because an unbound colour breaks theming and mode-switching outright, which is a functional failure rather than a tidiness issue.
 
 ---
@@ -603,6 +605,10 @@ This category owns **all** "raw value should be bound to a variable" detection, 
 
 **Recommendation.** "Bind to `<collection/variable>`."
 
+**Implementation note — `cornerRadius` decomposes.** Writing `cornerRadius` succeeds but is recorded as `topLeftRadius`, `topRightRadius`, `bottomLeftRadius` and `bottomRightRadius`; the aggregate key is never populated. Two consequences for this rule. **Detection** must read the four corner keys — a node checked only against `boundVariables.cornerRadius` reads as unbound however thoroughly it has been bound, so the rule would fire on files that have already done the work. **Fix preview** counts four bindings per node, not one. `DATA_MODEL.md` §9.1 carries the mapping.
+
+**Partial binding is in scope for this rule.** Three corners bound and one hardcoded has no aggregate reading at all, and is precisely the half-migrated state worth reporting. The rule fires when _any_ corner is unbound and names which.
+
 **Why it exists.** Radius is the third token axis after colour and spacing, and the one most often left unbound because it changes least. Weighted 2 rather than 3 because an unbound radius degrades gracefully — it renders correctly, it just does not respond to theme changes. Note the deliberate split from `DSA-SPC-003`: that rule asks whether the value is on the scale, this one asks whether it is bound. A radius can pass either and fail the other.
 
 ---
@@ -615,12 +621,14 @@ This category owns **all** "raw value should be bound to a variable" detection, 
 | **Confidence**  | certain                                   |
 | **Scores**      | yes, weight **2**                         |
 | **Fingerprint** | value                                     |
-| **Auto-fix**    | conditional — see below                   |
+| **Auto-fix**    | **`bind-variable`** ✅                    |
 | **SPEC origin** | Variable Scanner → "Hardcoded typography" |
 
 **Detection.** Text properties (size, weight, family) not bound to variables where a matching variable exists.
 
-⚠️ **Requires an M1 capability spike.** Figma's variable binding surface for typography properties is narrower and has changed more recently than for colour and float. Before this rule ships, confirm against the current `plugin-typings` exactly which text properties accept `setBoundVariable`. If binding isn't available for a given property, the rule degrades to detection-only for that property rather than offering a fix that fails.
+**Spike resolved — the caveat is withdrawn.** This rule previously carried a conditional auto-fix pending an M1 capability spike, on the suspicion that typography binding was narrower than colour and float. S3 measured it: **all eight fields on `VariableBindableTextField` bind** — `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `paragraphSpacing`, `paragraphIndent` take FLOAT variables; `fontFamily` and `fontStyle` take STRING. Nothing degrades to detection-only. `SESSION_A_DECISION.md` §2.2.
+
+**Implementation note.** `fontFamily` and `fontStyle` need a STRING variable; passing a FLOAT throws. The fix must check `variable.resolvedType` before writing, or it will fail on exactly the properties users most want bound.
 
 ---
 
@@ -628,11 +636,11 @@ This category owns **all** "raw value should be bound to a variable" detection, 
 
 Per the locked scope, v1 ships two fix kinds:
 
-| Fix kind            | Rules                               | Status   |
-| ------------------- | ----------------------------------- | -------- |
-| `bind-variable`     | VAR-001, VAR-003, VAR-004, VAR-005* | v1.0     |
-| `apply-text-style`  | TYP-006                             | v1.0     |
-| `apply-paint-style` | COL-004                             | **v1.1** |
+| Fix kind            | Rules                              | Status   |
+| ------------------- | ---------------------------------- | -------- |
+| `bind-variable`     | VAR-001, VAR-003, VAR-004, VAR-005 | v1.0     |
+| `apply-text-style`  | TYP-006                            | v1.0     |
+| `apply-paint-style` | COL-004                            | **v1.1** |
 
 `apply-paint-style` is deliberately held back despite being technically trivial. Shipping three fix kinds means three sets of edge cases — locked layers, non-overridable instance properties, partial application — and the review already flagged undo safety as the risk to manage in M7. Two kinds done properly beats three done adequately.
 

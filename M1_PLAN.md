@@ -220,7 +220,9 @@ _Method._ Against a fixture with `FLOAT` and `STRING` variables, attempt binding
 
 _Pass._ Complete matrix recorded. Not pass/fail — the deliverable is the matrix.
 
-_Consequence._ `DSA-VAR-005` offers auto-fix only for properties that bind; the rest degrade to detection-only. A fix that fails is worse than no fix offered.
+_Consequence, as planned._ `DSA-VAR-005` offers auto-fix only for properties that bind; the rest degrade to detection-only. A fix that fails is worse than no fix offered.
+
+_Outcome._ Every property binds, so nothing degraded. `SPIKES.md` §S3.
 
 _Amends._ `RULES.md` `DSA-VAR-005`, `SPEC.md` §5.
 
@@ -370,17 +372,19 @@ The `Entitlements` **type** is built in M1; the service that populates it is M8.
 
 ## 8. Risk register
 
-| Risk                                         | Likelihood | Impact                                            | Mitigation                                                                                                                                                     |
-| -------------------------------------------- | ---------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **S4 fails — no single-undo batching**       | Low        | **Severe** — bulk fix is the primary paid feature | Run day 6. Three fallbacks ranked in S4. If all fail, `MONETISATION.md` §1 needs revisiting before M4 builds locked states around a feature that may not ship. |
-| S3 shows a narrow binding surface            | Medium     | Moderate                                          | `DSA-VAR-005` degrades to detection-only per property; three other `bind-variable` rules are unaffected                                                        |
-| S2 fails — no download                       | Low        | Moderate                                          | Clipboard fallback; export is paid, so a degraded path is a commercial issue not just a UX one                                                                 |
-| S1 fails — no `⌘K`                           | Medium     | Low                                               | Rebind; palette design is unaffected                                                                                                                           |
-| QuickJS incompatibility in the `main` bundle | Medium     | Moderate                                          | Conservative build target; test on real Figma from day 3, not day 12                                                                                           |
-| Vite single-file inlining fights Tailwind    | Medium     | Low                                               | Known-fiddly; 2d allocated to W2 for this reason                                                                                                               |
-| Scope creep into M2 traversal                | **High**   | Moderate                                          | §7 exists for this. The skeleton running makes "just a quick scan" feel free. It is not.                                                                       |
+| Risk                                         | Likelihood | Impact   | Mitigation                                                                                                            |
+| -------------------------------------------- | ---------- | -------- | --------------------------------------------------------------------------------------------------------------------- |
+| ~~**S4 fails — no single-undo batching**~~   | —          | —        | **Retired 8 Aug 2026.** Passed in all three variants; `await` does not force an undo checkpoint. No fallback adopted. |
+| ~~S3 shows a narrow binding surface~~        | —          | —        | **Retired 8 Aug 2026.** The whole surface binds; the conditional caveat on `DSA-VAR-005` is withdrawn.                |
+| S2 fails — no download                       | Low        | Moderate | Clipboard fallback; export is paid, so a degraded path is a commercial issue not just a UX one                        |
+| S1 fails — no `⌘K`                           | Medium     | Low      | Rebind; palette design is unaffected                                                                                  |
+| QuickJS incompatibility in the `main` bundle | Medium     | Moderate | Conservative build target; test on real Figma from day 3, not day 12                                                  |
+| Vite single-file inlining fights Tailwind    | Medium     | Low      | Known-fiddly; 2d allocated to W2 for this reason                                                                      |
+| Scope creep into M2 traversal                | **High**   | Moderate | §7 exists for this. The skeleton running makes "just a quick scan" feel free. It is not.                              |
 
 The last row is the likeliest thing to go wrong on this milestone, and it is a discipline problem rather than a technical one.
+
+The two retired rows are kept rather than deleted: a risk register that only ever shows live risks loses the record of what was feared and what it cost to find out. S1 and S2 remain open pending Session B.
 
 ---
 
