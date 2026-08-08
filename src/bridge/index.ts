@@ -72,6 +72,7 @@ export type SpikeAction =
   | 'S4:check:sync'
   | 'S4:check:async'
   | 'S4:check:per-node-commit'
+  | 'S3:keys'
   | 'cleanup';
 
 export interface RunSpikeMessage {

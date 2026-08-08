@@ -71,6 +71,9 @@ export function SpikePanel({ sections }: { readonly sections: readonly SpikeSect
         <button type="button" style={btn} onClick={run('S6')}>
           Run S6 · plugin data
         </button>
+        <button type="button" style={btn} onClick={run('S3:keys')}>
+          Run S3 · key diagnostic
+        </button>
       </div>
 
       <p style={{ color: 'var(--text-secondary)', margin: '10px 0 8px' }}>

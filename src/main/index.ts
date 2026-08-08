@@ -17,6 +17,7 @@ import {
 } from '../bridge/index';
 // TEMPORARY — Session A harness. Delete with src/main/spikes/ at W4 close.
 import { runS3 } from './spikes/s3-binding';
+import { runS3Keys } from './spikes/s3-keys';
 import { sweepAll } from './spikes/fixtures';
 import { checkS4, cleanupS4, runS4Mutation, type Variant } from './spikes/s4-undo';
 import { runS6 } from './spikes/s6-plugindata';
@@ -150,14 +151,19 @@ async function runSpike(action: SpikeAction): Promise<void> {
       return;
     }
 
+    // `S3:keys` is tested before the bare `S3`, and before the `S4:` prefix
+    // branches: the final arm is an unguarded fallthrough that assumes an
+    // `S4:` prefix, so any new action must be matched above it.
     const section =
-      action === 'S3'
-        ? await runS3()
-        : action === 'S6'
-          ? runS6()
-          : action.startsWith('S4:check:')
-            ? checkS4(action.slice('S4:check:'.length) as Variant)
-            : await runS4Mutation(action.slice('S4:'.length) as Variant);
+      action === 'S3:keys'
+        ? await runS3Keys()
+        : action === 'S3'
+          ? await runS3()
+          : action === 'S6'
+            ? runS6()
+            : action.startsWith('S4:check:')
+              ? checkS4(action.slice('S4:check:'.length) as Variant)
+              : await runS4Mutation(action.slice('S4:'.length) as Variant);
 
     const message: SpikeResultMessage = { type: 'spikeResult', section };
     send(message);
