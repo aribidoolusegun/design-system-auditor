@@ -113,6 +113,7 @@ describe('App', () => {
   it('renders a spike result and keeps the controls in place', async () => {
     const sandbox = stubSandbox();
     const view = await render(<App />);
+    const controlsBefore = view.container.querySelectorAll('button').length;
 
     await view.flush(() => {
       sandbox.reply({
@@ -131,8 +132,11 @@ describe('App', () => {
 
     expect(view.text()).toContain('setBoundVariable surface');
     // The regression that took two attempts: results must not displace the
-    // controls, whichever order they are rendered in.
-    expect(view.container.querySelectorAll('button')).toHaveLength(10);
+    // controls, whichever order they are rendered in. Compared against the
+    // count taken before rather than a literal — a hard-coded number turns
+    // "added a button" into a failing assertion about scrolling.
+    expect(view.container.querySelectorAll('button')).toHaveLength(controlsBefore);
+    expect(controlsBefore).toBeGreaterThan(0);
     view.unmount();
   });
 

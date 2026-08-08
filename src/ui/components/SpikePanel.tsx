@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import type { SpikeSection } from '../hooks/useBridge';
 import { postToSandbox } from '../hooks/useBridge';
 import type { SpikeAction } from '../../bridge/index';
+import { runS2 } from '../spikes/s2-download';
 
 /**
  * Session A harness UI — TEMPORARY.
@@ -14,6 +16,44 @@ import type { SpikeAction } from '../../bridge/index';
 export function SpikePanel({ sections }: { readonly sections: readonly SpikeSection[] }) {
   const run = (action: SpikeAction) => () => {
     postToSandbox({ type: 'runSpike', action });
+  };
+
+  const [s2Busy, setS2Busy] = useState(false);
+
+  /**
+   * S2 runs here, not in the sandbox: whether a sandboxed iframe may start a
+   * download is a property of this frame.
+   *
+   * Kept inside the click handler rather than moved behind an `await` first — the
+   * download attempt has to stay within the user's gesture, or the browser blocks
+   * it for reasons unrelated to the sandbox and the spike answers the wrong
+   * question.
+   */
+  const runDownloadProbe = () => {
+    setS2Busy(true);
+    void runS2()
+      .then((section) => {
+        postToSandbox({ type: 'spikeReport', section });
+      })
+      .catch((error: unknown) => {
+        postToSandbox({
+          type: 'spikeReport',
+          section: {
+            id: 'S2',
+            title: 'S2 · iframe download — threw',
+            results: [
+              {
+                label: 'probe failed',
+                ok: false,
+                detail: error instanceof Error ? error.message : String(error),
+              },
+            ],
+          },
+        });
+      })
+      .finally(() => {
+        setS2Busy(false);
+      });
   };
 
   const btn: React.CSSProperties = {
@@ -46,6 +86,19 @@ export function SpikePanel({ sections }: { readonly sections: readonly SpikeSect
         </button>
         <button type="button" style={btn} onClick={run('S3:keys')}>
           Run S3: key diagnostic
+        </button>
+      </div>
+
+      <p style={{ color: 'var(--text-secondary)', margin: '10px 0 8px' }}>
+        S2 needs you too: it attempts a real download, and a blocked one throws nothing. Run it on{' '}
+        <strong>both</strong> the desktop app and the browser, then check your Downloads folder.
+      </p>
+      <div>
+        <button type="button" style={btn} onClick={runDownloadProbe} disabled={s2Busy}>
+          {s2Busy ? 'Running…' : 'Run S2 · download'}
+        </button>
+        <button type="button" style={btn} onClick={run('S2:textnode')}>
+          Run S2 · text-node fallback
         </button>
       </div>
 

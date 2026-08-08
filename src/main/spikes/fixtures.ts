@@ -22,7 +22,7 @@
 /** Every harness-owned node and collection name begins with this. */
 export const COLLECTION_PREFIX = 'DSA Spike';
 
-export type Owner = 'S3' | 'S4';
+export type Owner = 'S2' | 'S3' | 'S4';
 
 /** Name prefix for one owner's nodes. */
 export function prefixFor(owner: Owner): string {
@@ -62,7 +62,7 @@ export async function sweepCollections(): Promise<number> {
 
 /** Everything the harness has ever created on this page. */
 export async function sweepAll(): Promise<{ nodes: number; collections: number }> {
-  const nodes = sweepNodes('S3') + sweepNodes('S4');
+  const nodes = sweepNodes('S2') + sweepNodes('S3') + sweepNodes('S4');
   const collections = await sweepCollections();
   return { nodes, collections };
 }

@@ -18,6 +18,7 @@ import {
 } from '../bridge/index';
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_USER_SETTINGS, FREE_ENTITLEMENTS } from '../types/index';
 // TEMPORARY — Session A harness. Delete with src/main/spikes/ at W4 close.
+import { runS2TextNode } from './spikes/s2-textnode';
 import { runS3 } from './spikes/s3-binding';
 import { runS3Keys } from './spikes/s3-keys';
 import { sweepAll } from './spikes/fixtures';
@@ -174,6 +175,19 @@ const server = createBridgeServer({
       case 'runSpike':
         void runSpike(event.action);
         return;
+
+      case 'spikeReport': {
+        // S2 runs in the iframe — whether a sandboxed frame may download is a
+        // property of the frame, not of this process. The section is echoed back
+        // so every spike result renders through one path, and the toast is raised
+        // here because the iframe has no figma.notify.
+        server.emit({ type: 'spikeResult', section: event.section });
+        const failed = event.section.results.filter((r) => !r.ok).length;
+        figma.notify(
+          `${event.section.id}: ${String(event.section.results.length)} checks, ${String(failed)} failed`,
+        );
+        return;
+      }
     }
   },
   onMalformed: () => {
@@ -209,15 +223,17 @@ async function runSpike(action: SpikeAction): Promise<void> {
     // branches: the final arm is an unguarded fallthrough that assumes an
     // `S4:` prefix, so any new action must be matched above it.
     const section =
-      action === 'S3:keys'
-        ? await runS3Keys()
-        : action === 'S3'
-          ? await runS3()
-          : action === 'S6'
-            ? runS6()
-            : action.startsWith('S4:check:')
-              ? checkS4(action.slice('S4:check:'.length) as Variant)
-              : await runS4Mutation(action.slice('S4:'.length) as Variant);
+      action === 'S2:textnode'
+        ? await runS2TextNode()
+        : action === 'S3:keys'
+          ? await runS3Keys()
+          : action === 'S3'
+            ? await runS3()
+            : action === 'S6'
+              ? runS6()
+              : action.startsWith('S4:check:')
+                ? checkS4(action.slice('S4:check:'.length) as Variant)
+                : await runS4Mutation(action.slice('S4:'.length) as Variant);
 
     const message: SpikeResultEvent = { type: 'spikeResult', section };
     send(message);

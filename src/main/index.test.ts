@@ -114,6 +114,35 @@ describe('sandbox entry point', () => {
     expect(double.storage.get('ui.windowSize')).toEqual({ width: 700, height: 800 });
   });
 
+  it('echoes a UI-reported spike section back, and raises a toast', () => {
+    // S2 runs in the iframe. The section is echoed so every spike result renders
+    // through one path, and the toast is raised here because the iframe has no
+    // figma.notify.
+    double.send({
+      type: 'spikeReport',
+      section: {
+        id: 'S2',
+        title: 'S2 · iframe download — browser',
+        results: [
+          { label: 'Blob constructor', ok: true, detail: '' },
+          { label: 'HUMAN CHECK REQUIRED', ok: false, detail: 'check Downloads' },
+        ],
+      },
+    });
+
+    expect(double.posted[0]).toMatchObject({
+      type: 'spikeResult',
+      section: { id: 'S2' },
+    });
+    expect(double.notifications).toEqual(['S2: 2 checks, 1 failed']);
+  });
+
+  it('rejects a spikeReport with no section rather than echoing rubbish', () => {
+    double.send({ type: 'spikeReport' });
+    expect(double.posted).toHaveLength(0);
+    expect(double.notifications).toHaveLength(0);
+  });
+
   it('ignores malformed messages rather than crashing the plugin', () => {
     for (const junk of [null, 'text', 42, {}, { type: 'nope' }, { type: 'ping' }]) {
       expect(() => {

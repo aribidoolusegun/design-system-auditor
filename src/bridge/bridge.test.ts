@@ -288,6 +288,17 @@ describe('malformed input crashes neither side', () => {
     expect(() => client.receive(value)).not.toThrow();
   });
 
+  it('validates spikeReport, which carries a UI-produced section', () => {
+    // S2 is the one spike whose subject is the iframe, so the section travels
+    // UI → main. The validator must accept it and reject a section-less report.
+    expect(isUiToMain({ type: 'spikeReport', section: { id: 'S2', title: '', results: [] } })).toBe(
+      true,
+    );
+    expect(isUiToMain({ type: 'spikeReport' })).toBe(false);
+    expect(isUiToMain({ type: 'spikeReport', section: null })).toBe(false);
+    expect(isUiToMain({ type: 'spikeReport', section: 'nope' })).toBe(false);
+  });
+
   it('accepts a well-formed request and rejects a nearly-well-formed one', () => {
     expect(isUiToMain({ type: 'ping', requestId: 'r1', sentAt: 1 })).toBe(true);
     expect(isUiToMain({ type: 'ping', requestId: 'r1', sentAt: 'soon' })).toBe(false);
@@ -330,6 +341,7 @@ describe('structured-clone safety over every message type', () => {
     { type: 'uiReady' },
     { type: 'resize', width: 500, height: 700 },
     { type: 'runSpike', action: 'S3' },
+    { type: 'spikeReport', section: { id: 'S2', title: 'S2', results: [] } },
     { type: 'ping', requestId: 'r', sentAt: 1 },
     { type: 'getEntitlements', requestId: 'r' },
     { type: 'getSettings', requestId: 'r' },
@@ -376,7 +388,7 @@ describe('structured-clone safety over every message type', () => {
    * class of bug this suite exists to catch.
    */
   it('covers every declared message type', () => {
-    expect(new Set(uiToMain.map((m) => m.type)).size).toBe(11);
+    expect(new Set(uiToMain.map((m) => m.type)).size).toBe(12);
     expect(new Set(mainToUi.map((m) => m.type)).size).toBe(11);
   });
 });

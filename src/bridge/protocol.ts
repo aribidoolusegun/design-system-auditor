@@ -309,6 +309,7 @@ export interface ScanProgressEvent {
  * W4 closes. SPIKE_RECOMMENDATIONS.md §7.
  */
 export type SpikeAction =
+  | 'S2:textnode'
   | 'S3'
   | 'S6'
   | 'S4:sync'
@@ -340,7 +341,24 @@ export interface SpikeResultEvent {
   };
 }
 
-export type UiEvent = UiReadyEvent | ResizeEvent | RunSpikeEvent;
+/**
+ * TEMPORARY — see {@link SpikeAction}.
+ *
+ * S2 is the one spike whose subject lives in the *iframe*: whether a sandboxed
+ * frame may trigger a download is a property of the frame, not of the sandbox.
+ * So the UI produces the section and hands it over, rather than asking `main/` to
+ * produce one it cannot observe.
+ *
+ * Reported rather than rendered locally so every spike result travels one path
+ * and appears in one place, and so `main/` can raise the toast — the iframe has
+ * no `figma.notify`.
+ */
+export interface SpikeReportEvent {
+  readonly type: 'spikeReport';
+  readonly section: SpikeResultEvent['section'];
+}
+
+export type UiEvent = UiReadyEvent | ResizeEvent | RunSpikeEvent | SpikeReportEvent;
 export type MainEvent = ReadyEvent | ScanProgressEvent | SpikeResultEvent;
 
 export type UiToMain = BridgeRequest | UiEvent;
@@ -382,7 +400,7 @@ const RESPONSE_TYPES: readonly BridgeResponse['type'][] = [
   'error',
 ];
 
-const UI_EVENT_TYPES: readonly UiEvent['type'][] = ['uiReady', 'resize', 'runSpike'];
+const UI_EVENT_TYPES: readonly UiEvent['type'][] = ['uiReady', 'resize', 'runSpike', 'spikeReport'];
 const MAIN_EVENT_TYPES: readonly MainEvent['type'][] = ['ready', 'scanProgress', 'spikeResult'];
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -433,6 +451,7 @@ export function isUiToMain(value: unknown): value is UiToMain {
   if (UI_EVENT_TYPES.includes(m.type as UiEvent['type'])) {
     if (m.type === 'resize') return isFiniteNumber(m.width) && isFiniteNumber(m.height);
     if (m.type === 'runSpike') return typeof m.action === 'string';
+    if (m.type === 'spikeReport') return asRecord(m.section) !== null;
     return true;
   }
   return isBridgeRequest(value);

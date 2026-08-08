@@ -5,14 +5,14 @@
 
 Each spike is timeboxed to half a day. A spike that overruns has answered its question — the thing is hard — and the fallback is adopted.
 
-| Spike  | Question                                                       | Status                       |
-| ------ | -------------------------------------------------------------- | ---------------------------- |
-| **S5** | What ECMAScript level does the Figma sandbox actually support? | ✅ **Answered** — 8 Aug 2026 |
-| **S3** | What is the variable-binding surface across the fix surface?   | ✅ **Answered** — 8 Aug 2026 |
-| **S4** | Does a batched mutation collapse into one undo step?           | ✅ **Answered** — 8 Aug 2026 |
-| **S6** | What is the plugin-data ceiling, and how many records fit?     | ✅ **Answered** — 8 Aug 2026 |
-| S1     | Does `⌘K` reach the plugin iframe?                             | ⏳ Pending                   |
-| S2     | Can the iframe trigger a file download?                        | ⏳ Pending                   |
+| Spike  | Question                                                       | Status                        |
+| ------ | -------------------------------------------------------------- | ----------------------------- |
+| **S5** | What ECMAScript level does the Figma sandbox actually support? | ✅ **Answered** — 8 Aug 2026  |
+| **S3** | What is the variable-binding surface across the fix surface?   | ✅ **Answered** — 8 Aug 2026  |
+| **S4** | Does a batched mutation collapse into one undo step?           | ✅ **Answered** — 8 Aug 2026  |
+| **S6** | What is the plugin-data ceiling, and how many records fit?     | ✅ **Answered** — 8 Aug 2026  |
+| S1     | Does `⌘K` reach the plugin iframe?                             | ⏳ Pending                    |
+| S2     | Can the iframe trigger a file download?                        | 🟡 **Harness built** — run it |
 
 S4 mattered most — it gated the entire bulk-fix feature, which is the primary paid entitlement. It passed. The full write-up is in `SESSION_A_DECISION.md`; this page records the findings.
 
@@ -87,13 +87,38 @@ _Fallback._ Rebind to `⌘P`, or an in-panel affordance if no chord survives.
 
 ---
 
-## S2 · Can the iframe trigger a file download? — ⏳ Pending
+## S2 · Can the iframe trigger a file download? — 🟡 Harness built, needs running
 
 _Question._ Does blob-URL-plus-anchor download work inside Figma's sandboxed iframe, on desktop and web?
 
 _Invalidates if it fails._ Export in M7 and `UI_SPEC.md` §10. Export is a paid entitlement, so a degraded path is a commercial problem as well as a UX one.
 
-_Fallback._ Copy-to-clipboard payload, or write the export into a Figma text node.
+_Fallback._ Copy-to-clipboard payload, or write the export into a Figma text node. **Both are probed** — the clipboard in the iframe, the text node in the sandbox.
+
+### Why this one cannot be fully automated
+
+**A page cannot detect whether a download happened.** Clicking an anchor with a `download` attribute either produces a file or silently does nothing, and no event, promise or exception distinguishes the two. That is deliberate on the platform's part, and it is why the section ends with a `HUMAN CHECK REQUIRED` row rather than a verdict.
+
+The probe therefore separates two things: every signal that _is_ determinable — `Blob`, `URL.createObjectURL`, the `download` attribute, whether the frame's own `sandbox` attribute is even readable — and a real attempt with an identifiable filename. The second needs a human to look in a Downloads folder, exactly as S4 needed one to press ⌘Z.
+
+`window.frameElement` is expected to throw `SecurityError` cross-origin. That result is reported as a **pass**, not a failure: it establishes that the capability cannot be feature-detected and must be attempted, which is the finding.
+
+### How to run it
+
+1. **Run S2 · download** in the panel. Then look for `design-system-auditor-s2-probe.csv` in your Downloads folder.
+2. **Run S2 · text-node fallback.** It writes 100, 1,000 and 8,000-row CSVs into a text node and reads each back, so a silent truncation is caught. The fixture is swept immediately.
+3. **Repeat step 1 in the other client.** `SPIKE_RECOMMENDATIONS.md` §4: _"a desktop-only pass is not a pass — it is a conditional one that the UI has to handle."_ The section title records which client it ran in.
+4. Paste both sections back.
+
+### What to record
+
+|                                  | Desktop app | Browser |
+| -------------------------------- | ----------- | ------- |
+| File appeared in Downloads       | ?           | ?       |
+| Clipboard fallback resolved      | ?           | ?       |
+| Text node round-trips 8,000 rows | ?           | ?       |
+
+If the two clients diverge, that is the outcome §4 warns about and the export modal in `UI_SPEC.md` §10 has to detect and adapt rather than offering a button that does nothing on one of them.
 
 ---
 
