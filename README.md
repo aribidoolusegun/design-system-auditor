@@ -2,7 +2,7 @@
 
 A commercial Figma plugin that scans design files for design-system inconsistencies, scores the result, and fixes a defined subset automatically.
 
-**Status:** specification phase. No application code yet.
+**Status:** M1 — foundation, bridge and shared types built. No traversal and no analysers yet; those are M2 onwards.
 
 ---
 
@@ -41,9 +41,110 @@ Entitlement never changes the score.
 
 ---
 
+## Getting started
+
+**Requirements**
+
+|          |                                                                 |
+| -------- | --------------------------------------------------------------- |
+| Node     | **22 or later** — enforced by `engines` in `package.json`       |
+| Figma    | The **desktop app** is required to load a plugin in development |
+| Platform | macOS, Windows or Linux                                         |
+
+```bash
+git clone <this repository>
+cd Plugin
+npm install
+npm run build
+```
+
+`npm run build` writes exactly two files, which is what `manifest.json` points at:
+
+```
+dist/main.js    the sandbox bundle — IIFE, no imports, no DOM
+dist/ui.html    the iframe — a single file with CSS and JS inlined
+```
+
+### Load it in Figma
+
+1. Open the Figma **desktop app** — the browser cannot load a plugin from disk.
+2. Open any file.
+3. **Plugins → Development → Import plugin from manifest…**
+4. Select `manifest.json` from this repository's root.
+5. **Plugins → Development → Design System Auditor.**
+
+The panel opens at 480 × 640 and reports the bridge status and the sandbox's runtime capability. If it says `waiting` for more than three seconds, the sandbox is not answering — open **Plugins → Development → Open console** and see `SMOKE_TEST.md`.
+
+**After every code change, rebuild and re-run the plugin.** Figma reads `dist/`, not the source, and there is no hot reload — you re-run the plugin from the menu each time.
+
+`npm run dev` rebuilds both bundles on save, which removes the build step from that loop but not the re-run.
+
+### A plugin ID is needed for one thing only
+
+Figma issues plugin IDs and they cannot be generated. Everything works without one **except private plugin data**, which persistent suppressions will use at M6. `PLUGIN_ID.md` has the one-minute procedure; the short version:
+
+```bash
+# In Figma: Plugins → Development → New plugin… (throwaway)
+npm run set-plugin-id -- --from ~/path/to/that/manifest.json
+npm run build
+```
+
+---
+
+## Development
+
+```bash
+npm run build          # both bundles, clean first
+npm run dev            # rebuild both on save; Ctrl-C stops both watchers
+npm run typecheck      # tsc --build across all six projects
+npm run lint           # ESLint, type-aware
+npm run format         # Prettier, write
+npm test               # Vitest — node and jsdom projects in one run
+npm run test:watch     # the same, watching
+npm run test:coverage   # with thresholds enforced
+npm run smoke          # builds, then asserts bundle shape and the message round trip
+npm run ci             # everything below, in order — run this before pushing
+```
+
+### `npm run ci` is seven gates
+
+| Gate                | What it protects                                                                |
+| ------------------- | ------------------------------------------------------------------------------- |
+| `verify:registry`   | The 31-rule registry is generated from `RULES.md`; drift is a build failure     |
+| `verify:boundaries` | 22 cases proving `analysis/` cannot import Figma, React or the bridge           |
+| `typecheck`         | Six TypeScript projects; the `lib` split is what makes a stray `document.` fail |
+| `lint`              | Type-aware, including tests and config                                          |
+| `format:check`      | Prettier                                                                        |
+| `test:coverage`     | 90% for `analysis/`, 60% elsewhere                                              |
+| `smoke`             | Bundle shape, size budgets, and the full handshake against a simulated sandbox  |
+
+**Two things the toolchain will not let you do**, both on purpose:
+
+`analysis/` cannot import from Figma, React, `main/`, `ui/` or `bridge/`. It is enforced twice — by the TypeScript project references and by ESLint — because it is the claim that makes the layer testable, and a claim nothing enforces is a comment.
+
+`src/types/rule-registry.ts` is generated. Edit `RULES.md` and run `npm run generate:registry`; editing the output fails CI.
+
+### Layout
+
+```
+src/
+  main/       Figma sandbox. Thin by design — creates the UI, routes requests
+  ui/         React iframe. Renders results; never computes them
+  bridge/     The typed message contract. No DOM, no Figma — provably portable
+  types/      Shared vocabulary. Everything structured-clone safe
+  analysis/   Pure analysers and scoring. M2 onwards
+  utils/      Environment-agnostic helpers. M2 onwards
+test/         Cross-layer helpers: fixtures, property runner
+scripts/      Build and verification tooling
+```
+
+---
+
 ## Built with
 
-TypeScript · React · Vite · Tailwind CSS · Figma Plugin API · Vitest
+TypeScript · React · Vite · Figma Plugin API · Vitest
+
+Tailwind is installed and **under review** — `DEPENDENCIES.md` §6.3. Nothing depends on it yet.
 
 ---
 
