@@ -1,36 +1,38 @@
 # Documentation Index
 
-**Design System Auditor** — 16 documents, M0 complete, no application code written.
-**Last verified:** 7 August 2026 · 102 file references and 137 cross-document section references checked, **0 broken**.
+**Design System Auditor** — 23 documents. M0 complete; M1 in progress through W3.
+**Last verified:** 8 August 2026 · all cross-document references resolve, **0 broken**.
 
 ---
 
 ## 1. At a glance
 
-| Document               | Purpose                                            | Milestone  | Status                      |
-| ---------------------- | -------------------------------------------------- | ---------- | --------------------------- |
-| `INDEX.md`             | This map                                           | Living     | ✅ Current                  |
-| `PROJECT.md`           | Overview, locked decisions, doc map                | Living     | ✅ Current                  |
-| `README.md`            | Public-facing summary                              | Living     | ✅ Current                  |
-| `TODO.md`              | Milestone checklist                                | Living     | ✅ Current                  |
-| `SPEC.md`              | Product requirements, scopes, NFR budgets          | M0         | ✅ Definitive               |
-| `ARCHITECTURE.md`      | Process boundary, layers, data flow, performance   | M0 → M1/M2 | ✅ Definitive               |
-| `DATA_MODEL.md`        | `Issue`, fingerprints, settings, report, payload   | M0 → M1    | ✅ Definitive               |
-| `RULES.md`             | 31 rules, weights, detection, SPEC traceability    | M0 → M3/M5 | ⚠️ One provisional constant |
-| `HEALTH_SCORE.md`      | Scoring algorithm, penalties, grades, examples     | M0 → M3    | ⚠️ Constants pending M6     |
-| `SETTINGS.md`          | Every key, storage tiers, presets                  | M0 → M1/M6 | ⚠️ Two constants pending M2 |
-| `IGNORE_HEURISTICS.md` | Structural exclusion, icon/illustration/logo       | M0 → M2    | ⚠️ Thresholds pending M5    |
-| `COLOUR_SIMILARITY.md` | Conversion, CIEDE2000, clustering, matching        | M0 → M3    | ✅ Definitive               |
-| `UI_SPEC.md`           | Every screen, state, theme, keyboard model         | M0 → M4    | ✅ Definitive               |
-| `MONETISATION.md`      | Free/paid boundary, entitlements, locked states    | M0 → M8    | ⚠️ Pricing open             |
-| `M1_PLAN.md`           | Readiness review, M1 task breakdown, spikes, risks | M1         | ✅ Approved                 |
-| `DEPENDENCIES.md`      | Dependency policy, justifications, rejections      | M1         | ✅ Current                  |
-| `CHANGELOG.md`         | What shipped, task by task                         | Living     | ✅ Current                  |
-| `DESIGN_REVIEW.md`     | 24 findings, resolution log, milestone plan        | M0         | ✅ Current                  |
-| `REVIEW_AND_PLAN.md`   | First review, decisions 1–5                        | —          | 📜 Historical               |
-| `SPIKES.md`            | Five spike findings; S5 answered, four pending     | M1         | ⚠️ 1 of 5 answered          |
+| Document                   | Purpose                                            | Milestone  | Status                      |
+| -------------------------- | -------------------------------------------------- | ---------- | --------------------------- |
+| `INDEX.md`                 | This map                                           | Living     | ✅ Current                  |
+| `PROJECT.md`               | Overview, locked decisions, doc map                | Living     | ✅ Current                  |
+| `README.md`                | Public-facing summary                              | Living     | ✅ Current                  |
+| `TODO.md`                  | Milestone checklist                                | Living     | ✅ Current                  |
+| `SPEC.md`                  | Product requirements, scopes, NFR budgets          | M0         | ✅ Definitive               |
+| `ARCHITECTURE.md`          | Process boundary, layers, data flow, performance   | M0 → M1/M2 | ✅ Definitive               |
+| `DATA_MODEL.md`            | `Issue`, fingerprints, settings, report, payload   | M0 → M1    | ✅ Definitive               |
+| `RULES.md`                 | 31 rules, weights, detection, SPEC traceability    | M0 → M3/M5 | ⚠️ One provisional constant |
+| `HEALTH_SCORE.md`          | Scoring algorithm, penalties, grades, examples     | M0 → M3    | ⚠️ Constants pending M6     |
+| `SETTINGS.md`              | Every key, storage tiers, presets                  | M0 → M1/M6 | ⚠️ Two constants pending M2 |
+| `IGNORE_HEURISTICS.md`     | Structural exclusion, icon/illustration/logo       | M0 → M2    | ⚠️ Thresholds pending M5    |
+| `COLOUR_SIMILARITY.md`     | Conversion, CIEDE2000, clustering, matching        | M0 → M3    | ✅ Definitive               |
+| `UI_SPEC.md`               | Every screen, state, theme, keyboard model         | M0 → M4    | ✅ Definitive               |
+| `MONETISATION.md`          | Free/paid boundary, entitlements, locked states    | M0 → M8    | ⚠️ Pricing open             |
+| `M1_PLAN.md`               | Readiness review, M1 task breakdown, spikes, risks | M1         | ✅ Approved                 |
+| `DEPENDENCIES.md`          | Dependency policy, justifications, rejections      | M1         | ✅ Current                  |
+| `CHANGELOG.md`             | What shipped, task by task                         | Living     | ✅ Current                  |
+| `DESIGN_REVIEW.md`         | 24 findings, resolution log, milestone plan        | M0         | ✅ Current                  |
+| `REVIEW_AND_PLAN.md`       | First review, decisions 1–5                        | —          | 📜 Historical               |
+| `SPIKES.md`                | Five spike findings; S5 answered, four pending     | M1         | ⚠️ 1 of 5 answered          |
+| `SPIKE_RECOMMENDATIONS.md` | W4 ranking, risk and decision per spike            | M1         | ⚠️ Awaiting approval        |
+| `SMOKE_TEST.md`            | 37 automated assertions + manual Figma procedure   | Living     | ✅ Current                  |
 
-**Nothing is implemented.** Every document is specification. `Milestone` is where the code that satisfies it gets written.
+**M1 is partly implemented.** The build, the boundary enforcement, the bridge handshake and the plugin skeleton exist and are verified by `npm run ci`. No analyser, no traversal, no rule — those begin at M2. `Milestone` is where the code satisfying each document gets written.
 
 ---
 
@@ -194,6 +196,15 @@ For someone joining cold:
 **Owner milestone** — Living. Updated at every task close.
 **Last reviewed** — 7 Aug 2026.
 **Implementation status** — n/a.
+
+### `SPIKE_RECOMMENDATIONS.md`
+
+**Purpose** — Ranks the four pending W4 spikes by cost of being wrong, with objective, technical risk, product impact, expected outcome and a recommended decision for each. Proposes a fifth (S6, plugin data ceiling) and a two-session sequencing plan.
+**Depends on** — `SPIKES.md`, `M1_PLAN.md`, `MONETISATION.md`, `UI_SPEC.md`, `RULES.md`, `DATA_MODEL.md`.
+**Used by** — none.
+**Owner milestone** — M1 W4. Superseded by `SPIKES.md` once each spike is answered.
+**Last reviewed** — 8 Aug 2026.
+**Implementation status** — Analysis only. No spike implemented.
 
 ### `DESIGN_REVIEW.md`
 
