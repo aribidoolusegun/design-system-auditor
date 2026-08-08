@@ -1,0 +1,226 @@
+/**
+ * Document-level catalogues: styles, variables, collections.
+ *
+ * Separate from `node.ts` because these are read **once per scan**, not once per
+ * node, and every one of them is asynchronous under
+ * `documentAccess: "dynamic-page"`. Mixing them into the per-node path would put
+ * an `await` inside the hot loop for data that does not change.
+ *
+ * **Why the catalogues are collected at all.** Half the rules compare a node
+ * against what the file *offers*: `DSA-COL-004` needs the local paint styles to
+ * say "this raw colour matches one you already have", and every `DSA-VAR-*` rule
+ * needs the variables to say "bind it to this". Without the catalogues those rules
+ * can detect a raw value but cannot name the thing to use instead — which is the
+ * half users act on.
+ */
+
+import type {
+  PaintSnapshot,
+  RgbaSnapshot,
+  StyleSnapshot,
+  VariableCollectionSnapshot,
+  VariableSnapshot,
+} from '../../types/index';
+
+/**
+ * The document API surface this module reads.
+ *
+ * Structural for the same reason `CollectableNode` is: a test supplies plain
+ * objects, and the compiler still checks every access. Naming `PluginAPI` here
+ * would mean stubbing hundreds of members to exercise five.
+ */
+export interface DocumentSource {
+  getLocalPaintStylesAsync(): Promise<readonly unknown[]>;
+  getLocalTextStylesAsync(): Promise<readonly unknown[]>;
+  getLocalEffectStylesAsync(): Promise<readonly unknown[]>;
+  getLocalGridStylesAsync(): Promise<readonly unknown[]>;
+  getLocalVariablesAsync(): Promise<readonly unknown[]>;
+  getLocalVariableCollectionsAsync(): Promise<readonly unknown[]>;
+}
+
+export interface DocumentCatalogues {
+  readonly localStyles: readonly StyleSnapshot[];
+  readonly localVariables: readonly VariableSnapshot[];
+  readonly variableCollections: readonly VariableCollectionSnapshot[];
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
+}
+
+function str(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function num(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+/**
+ * A paint style's paints, reduced to the same shape a node's fills take.
+ *
+ * One shape rather than two means the colour analyser compares like with like
+ * instead of carrying a branch for "is this from a node or a style".
+ */
+function stylePaints(value: unknown): readonly PaintSnapshot[] {
+  if (!Array.isArray(value)) return [];
+
+  const paints: PaintSnapshot[] = [];
+  for (const raw of value) {
+    const paint = asRecord(raw);
+    if (paint === null) continue;
+    if (paint.type !== 'SOLID') {
+      paints.push({ kind: 'gradient', visible: paint.visible !== false, opacity: 1 });
+      continue;
+    }
+    const colour = asRecord(paint.color);
+    paints.push({
+      kind: 'solid',
+      visible: paint.visible !== false,
+      opacity: num(paint.opacity, 1),
+      colour: {
+        r: num(colour?.r, 0),
+        g: num(colour?.g, 0),
+        b: num(colour?.b, 0),
+        a: num(paint.opacity, 1),
+      },
+    });
+  }
+  return paints;
+}
+
+function collectStyles(
+  raw: readonly unknown[],
+  type: StyleSnapshot['type'],
+): readonly StyleSnapshot[] {
+  const styles: StyleSnapshot[] = [];
+  for (const item of raw) {
+    const style = asRecord(item);
+    if (style === null) continue;
+
+    const paints = type === 'paint' ? stylePaints(style.paints) : undefined;
+    styles.push({
+      id: str(style.id),
+      name: str(style.name),
+      type,
+      isRemote: style.remote === true,
+      ...(paints === undefined ? {} : { paints }),
+    });
+  }
+  return styles;
+}
+
+/**
+ * A variable's value in one mode.
+ *
+ * An **alias** is recorded as the target variable's ID rather than resolved. A
+ * chain of aliases can be arbitrarily long and can cycle, and resolving it here
+ * would put graph-walking in a collector — the analyser has the whole catalogue
+ * and can resolve with cycle detection where that logic belongs.
+ */
+function variableValue(value: unknown): RgbaSnapshot | number | string | boolean {
+  const record = asRecord(value);
+
+  if (record !== null && record.type === 'VARIABLE_ALIAS') {
+    return str(record.id);
+  }
+  if (record !== null && typeof record.r === 'number') {
+    return {
+      r: num(record.r, 0),
+      g: num(record.g, 0),
+      b: num(record.b, 0),
+      a: num(record.a, 1),
+    };
+  }
+  if (typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean') {
+    return value;
+  }
+  // Unreadable rather than absent. An empty string keeps the mode key present, so
+  // an analyser can see the mode exists and that its value could not be read.
+  return '';
+}
+
+const RESOLVED_TYPES = new Set(['BOOLEAN', 'COLOR', 'FLOAT', 'STRING']);
+
+function collectVariables(raw: readonly unknown[]): readonly VariableSnapshot[] {
+  const variables: VariableSnapshot[] = [];
+
+  for (const item of raw) {
+    const variable = asRecord(item);
+    if (variable === null) continue;
+
+    const resolvedType = str(variable.resolvedType);
+    if (!RESOLVED_TYPES.has(resolvedType)) continue;
+
+    const modes = asRecord(variable.valuesByMode) ?? {};
+    const valuesByMode: Record<string, RgbaSnapshot | number | string | boolean> = {};
+    for (const [modeId, value] of Object.entries(modes)) {
+      valuesByMode[modeId] = variableValue(value);
+    }
+
+    variables.push({
+      id: str(variable.id),
+      name: str(variable.name),
+      collectionId: str(variable.variableCollectionId),
+      resolvedType: resolvedType as VariableSnapshot['resolvedType'],
+      isRemote: variable.remote === true,
+      valuesByMode,
+    });
+  }
+
+  return variables;
+}
+
+function collectCollections(raw: readonly unknown[]): readonly VariableCollectionSnapshot[] {
+  const collections: VariableCollectionSnapshot[] = [];
+
+  for (const item of raw) {
+    const collection = asRecord(item);
+    if (collection === null) continue;
+
+    const modes = Array.isArray(collection.modes) ? collection.modes : [];
+    const modeIds = modes.map((mode) => str(asRecord(mode)?.modeId)).filter((id) => id !== '');
+
+    collections.push({
+      id: str(collection.id),
+      name: str(collection.name),
+      isRemote: collection.remote === true,
+      modeIds,
+      defaultModeId: str(collection.defaultModeId, modeIds[0] ?? ''),
+    });
+  }
+
+  return collections;
+}
+
+/**
+ * Reads every catalogue.
+ *
+ * The six calls run **concurrently**. They are independent reads and on a large
+ * design-system file they are not free — serialising them would add their sum to
+ * every scan for no reason. A single failure fails the scan, which is correct:
+ * without the variables catalogue the `DSA-VAR-*` rules would silently report
+ * every bound value as unbound, and a scan that quietly analyses less than it
+ * claims is worse than one that reports an error.
+ */
+export async function collectDocument(source: DocumentSource): Promise<DocumentCatalogues> {
+  const [paint, text, effect, grid, variables, collections] = await Promise.all([
+    source.getLocalPaintStylesAsync(),
+    source.getLocalTextStylesAsync(),
+    source.getLocalEffectStylesAsync(),
+    source.getLocalGridStylesAsync(),
+    source.getLocalVariablesAsync(),
+    source.getLocalVariableCollectionsAsync(),
+  ]);
+
+  return {
+    localStyles: [
+      ...collectStyles(paint, 'paint'),
+      ...collectStyles(text, 'text'),
+      ...collectStyles(effect, 'effect'),
+      ...collectStyles(grid, 'grid'),
+    ],
+    localVariables: collectVariables(variables),
+    variableCollections: collectCollections(collections),
+  };
+}

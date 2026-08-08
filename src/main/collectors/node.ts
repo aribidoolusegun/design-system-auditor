@@ -1,0 +1,366 @@
+/**
+ * Figma node → plain object — `ARCHITECTURE.md` §3, `DATA_MODEL.md` §9.
+ *
+ * **Impure and thin, on purpose.** Every reference to the Figma API in the
+ * collection path lives here or beside it. There is no logic worth the name: no
+ * thresholds, no comparisons, no judgements. If a decision appears in this file
+ * it belongs in `analysis/`, and the lint boundary exists to make that
+ * non-negotiable rather than a matter of taste.
+ *
+ * **Structurally typed, not `SceneNode`.** The parameter is a narrow shape
+ * describing only what is read. That is what lets the collector be tested against
+ * plain objects with no Figma at all — the same reason the bridge injects its
+ * transport. Reading through `SceneNode` would compile, and then every test would
+ * need a hundred-member double.
+ *
+ * **Figma reports `mixed` as a symbol.** `cornerRadius`, `fontSize`,
+ * `strokeWeight` and most text properties become `figma.mixed` when they vary.
+ * That is not a number and not `undefined`, so a naive read produces a symbol in
+ * the snapshot and a `NaN` three layers later. Every such read goes through
+ * {@link numberOrNull}.
+ */
+
+import type {
+  AutoLayoutSnapshot,
+  BoundVariablesSnapshot,
+  ComponentSnapshot,
+  CornerSnapshot,
+  NodeSnapshot,
+  PaintKind,
+  PaintSnapshot,
+  StrokeSnapshot,
+  StyleRefSnapshot,
+  TextSnapshot,
+} from '../../types/index';
+
+/**
+ * What the collector reads. Every member optional, because node types differ and
+ * a `TextNode` has no `layoutMode`.
+ */
+export interface CollectableNode {
+  readonly id: string;
+  readonly name: string;
+  readonly type: string;
+  readonly visible?: boolean;
+  readonly locked?: boolean;
+  readonly opacity?: number;
+  readonly width?: number;
+  readonly height?: number;
+  readonly children?: readonly CollectableNode[];
+
+  readonly fills?: unknown;
+  readonly strokes?: unknown;
+  readonly strokeWeight?: unknown;
+  readonly strokeTopWeight?: unknown;
+  readonly strokeRightWeight?: unknown;
+  readonly strokeBottomWeight?: unknown;
+  readonly strokeLeftWeight?: unknown;
+
+  readonly cornerRadius?: unknown;
+  readonly topLeftRadius?: unknown;
+  readonly topRightRadius?: unknown;
+  readonly bottomRightRadius?: unknown;
+  readonly bottomLeftRadius?: unknown;
+
+  readonly fillStyleId?: unknown;
+  readonly strokeStyleId?: unknown;
+  readonly textStyleId?: unknown;
+  readonly effectStyleId?: unknown;
+  readonly gridStyleId?: unknown;
+
+  readonly boundVariables?: unknown;
+
+  readonly layoutMode?: unknown;
+  readonly layoutWrap?: unknown;
+  readonly itemSpacing?: unknown;
+  readonly counterAxisSpacing?: unknown;
+  readonly paddingTop?: unknown;
+  readonly paddingRight?: unknown;
+  readonly paddingBottom?: unknown;
+  readonly paddingLeft?: unknown;
+  readonly primaryAxisSizingMode?: unknown;
+  readonly counterAxisSizingMode?: unknown;
+
+  readonly characters?: unknown;
+  readonly fontName?: unknown;
+  readonly fontSize?: unknown;
+  readonly lineHeight?: unknown;
+  readonly letterSpacing?: unknown;
+  readonly textAlignHorizontal?: unknown;
+  readonly textCase?: unknown;
+  readonly textDecoration?: unknown;
+  readonly paragraphSpacing?: unknown;
+  readonly paragraphIndent?: unknown;
+
+  readonly mainComponent?: { readonly id?: unknown; readonly remote?: unknown } | null;
+  readonly componentProperties?: unknown;
+  readonly variantProperties?: unknown;
+  readonly description?: unknown;
+  readonly remote?: unknown;
+}
+
+export interface NodeContext {
+  readonly pageIndex: number;
+  readonly depth: number;
+  readonly insideInstance: boolean;
+  readonly effectivelyHidden: boolean;
+  readonly effectiveOpacity: number;
+}
+
+/**
+ * A number, or `null` for Figma's `mixed`.
+ *
+ * `figma.mixed` is a unique symbol, so `typeof value === 'number'` is the only
+ * safe test — and it is the difference between `null` in the snapshot and a
+ * symbol that becomes `NaN` in an analyser.
+ */
+function numberOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function numberOr(value: unknown, fallback: number): number {
+  return numberOrNull(value) ?? fallback;
+}
+
+function stringOrNull(value: unknown): string | null {
+  // Figma uses the empty string for "no style", not `undefined`. Normalising it to
+  // `null` means an analyser tests one thing rather than two.
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
+const PAINT_KINDS: Readonly<Record<string, PaintKind>> = {
+  SOLID: 'solid',
+  GRADIENT_LINEAR: 'gradient',
+  GRADIENT_RADIAL: 'gradient',
+  GRADIENT_ANGULAR: 'gradient',
+  GRADIENT_DIAMOND: 'gradient',
+  IMAGE: 'image',
+  VIDEO: 'video',
+  PATTERN: 'pattern',
+};
+
+function collectPaints(value: unknown): readonly PaintSnapshot[] {
+  // `fills` is `mixed` on a node whose children differ. Not an error, and not
+  // something to guess at — an empty array says "nothing readable here".
+  if (!Array.isArray(value)) return [];
+
+  const paints: PaintSnapshot[] = [];
+  for (const raw of value as readonly Record<string, unknown>[]) {
+    const type = typeof raw.type === 'string' ? raw.type : '';
+    const kind = PAINT_KINDS[type] ?? 'unknown';
+
+    const bound = raw.boundVariables as Record<string, { id?: unknown }> | undefined;
+    const boundId = typeof bound?.color?.id === 'string' ? bound.color.id : undefined;
+
+    const colourSource = raw.color as Record<string, unknown> | undefined;
+    const colour =
+      kind === 'solid' && colourSource !== undefined
+        ? {
+            r: numberOr(colourSource.r, 0),
+            g: numberOr(colourSource.g, 0),
+            b: numberOr(colourSource.b, 0),
+            // Figma keeps a solid paint's alpha in `opacity`, not in `color`.
+            a: numberOr(raw.opacity, 1),
+          }
+        : undefined;
+
+    paints.push({
+      kind,
+      visible: raw.visible !== false,
+      opacity: numberOr(raw.opacity, 1),
+      ...(colour === undefined ? {} : { colour }),
+      ...(boundId === undefined ? {} : { boundVariableId: boundId }),
+    });
+  }
+  return paints;
+}
+
+/** The four corner keys an aggregate `cornerRadius` write decomposes into. */
+const CORNER_KEYS = [
+  'topLeftRadius',
+  'topRightRadius',
+  'bottomRightRadius',
+  'bottomLeftRadius',
+] as const;
+
+/** The four edge keys an aggregate `strokeWeight` write decomposes into. */
+const STROKE_KEYS = [
+  'strokeTopWeight',
+  'strokeRightWeight',
+  'strokeBottomWeight',
+  'strokeLeftWeight',
+] as const;
+
+/**
+ * Bound variables, plus the two aggregate verdicts — `DATA_MODEL.md` §9.1.
+ *
+ * The runtime never populates `cornerRadius` or `strokeWeight`; it writes the four
+ * constituents. A collector reading the aggregate key would report every fully
+ * bound node as unbound, and the variable rules would then fire on exactly the
+ * files that have already done the work.
+ */
+function collectBoundVariables(value: unknown): BoundVariablesSnapshot {
+  const byField: Record<string, string> = {};
+
+  if (typeof value === 'object' && value !== null) {
+    for (const [field, alias] of Object.entries(value as Record<string, unknown>)) {
+      // A text field maps to an array of aliases, one per character range; a node
+      // field maps to a single alias. Only the first is recorded — no rule reads
+      // per-range bindings, and recording them all would be unbounded.
+      const first = Array.isArray(alias) ? (alias as unknown[])[0] : alias;
+      const id = (first as { id?: unknown } | undefined)?.id;
+      if (typeof id === 'string') byField[field] = id;
+    }
+  }
+
+  return {
+    byField,
+    cornerRadiusFullyBound: CORNER_KEYS.every((key) => key in byField),
+    strokeWeightFullyBound: STROKE_KEYS.every((key) => key in byField),
+  };
+}
+
+function collectCorners(node: CollectableNode): CornerSnapshot | null {
+  const topLeft = numberOrNull(node.topLeftRadius);
+  if (topLeft === null && numberOrNull(node.cornerRadius) === null) return null;
+
+  return {
+    uniform: numberOrNull(node.cornerRadius),
+    topLeft: numberOr(node.topLeftRadius, 0),
+    topRight: numberOr(node.topRightRadius, 0),
+    bottomRight: numberOr(node.bottomRightRadius, 0),
+    bottomLeft: numberOr(node.bottomLeftRadius, 0),
+  };
+}
+
+function collectStrokeWeights(node: CollectableNode): StrokeSnapshot | null {
+  if (node.strokeWeight === undefined && node.strokeTopWeight === undefined) return null;
+
+  return {
+    uniform: numberOrNull(node.strokeWeight),
+    top: numberOr(node.strokeTopWeight, numberOr(node.strokeWeight, 0)),
+    right: numberOr(node.strokeRightWeight, numberOr(node.strokeWeight, 0)),
+    bottom: numberOr(node.strokeBottomWeight, numberOr(node.strokeWeight, 0)),
+    left: numberOr(node.strokeLeftWeight, numberOr(node.strokeWeight, 0)),
+  };
+}
+
+function collectAutoLayout(node: CollectableNode): AutoLayoutSnapshot | null {
+  const mode = node.layoutMode;
+  if (mode !== 'HORIZONTAL' && mode !== 'VERTICAL' && mode !== 'GRID') return null;
+
+  const wrap = node.layoutWrap === 'WRAP';
+  return {
+    mode,
+    wrap,
+    itemSpacing: numberOr(node.itemSpacing, 0),
+    // Only meaningful when wrapped; `null` rather than 0 so an analyser cannot
+    // mistake "not applicable" for "no gap".
+    counterAxisSpacing: wrap ? numberOrNull(node.counterAxisSpacing) : null,
+    paddingTop: numberOr(node.paddingTop, 0),
+    paddingRight: numberOr(node.paddingRight, 0),
+    paddingBottom: numberOr(node.paddingBottom, 0),
+    paddingLeft: numberOr(node.paddingLeft, 0),
+    primaryAxisSizing: node.primaryAxisSizingMode === 'AUTO' ? 'AUTO' : 'FIXED',
+    counterAxisSizing: node.counterAxisSizingMode === 'AUTO' ? 'AUTO' : 'FIXED',
+  };
+}
+
+function unitValue(value: unknown): { value: number; unit: string } | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const record = value as Record<string, unknown>;
+  const unit = typeof record.unit === 'string' ? record.unit : null;
+  if (unit === null) return null;
+  // `{ unit: 'AUTO' }` carries no value, which is meaningful rather than missing.
+  return { value: numberOr(record.value, 0), unit };
+}
+
+function collectText(node: CollectableNode): TextSnapshot | null {
+  if (node.type !== 'TEXT') return null;
+
+  const font = node.fontName as { family?: unknown; style?: unknown } | undefined;
+  const familyIsMixed = typeof font?.family !== 'string';
+
+  return {
+    length: typeof node.characters === 'string' ? node.characters.length : 0,
+    fontFamily: typeof font?.family === 'string' ? font.family : null,
+    fontStyle: typeof font?.style === 'string' ? font.style : null,
+    fontSize: numberOrNull(node.fontSize),
+    lineHeight: unitValue(node.lineHeight),
+    letterSpacing: unitValue(node.letterSpacing),
+    textAlignHorizontal:
+      typeof node.textAlignHorizontal === 'string' ? node.textAlignHorizontal : 'LEFT',
+    textCase: typeof node.textCase === 'string' ? node.textCase : null,
+    textDecoration: typeof node.textDecoration === 'string' ? node.textDecoration : null,
+    paragraphSpacing: numberOr(node.paragraphSpacing, 0),
+    paragraphIndent: numberOr(node.paragraphIndent, 0),
+    // Any `mixed` read is the signal. A node with two fonts cannot be judged
+    // against a type scale as a single value, and a rule that tried would report
+    // a finding about a value that does not exist.
+    hasMixedStyling: familyIsMixed || numberOrNull(node.fontSize) === null,
+  };
+}
+
+function collectComponent(node: CollectableNode): ComponentSnapshot | null {
+  const isComponentish =
+    node.type === 'INSTANCE' || node.type === 'COMPONENT' || node.type === 'COMPONENT_SET';
+  if (!isComponentish) return null;
+
+  const main = node.mainComponent;
+  const properties = node.componentProperties;
+  const overrideCount =
+    typeof properties === 'object' && properties !== null ? Object.keys(properties).length : 0;
+
+  const variants = node.variantProperties;
+
+  return {
+    mainComponentId: typeof main?.id === 'string' ? main.id : null,
+    isRemote: main?.remote === true || node.remote === true,
+    overrideCount,
+    isVariant: typeof variants === 'object' && variants !== null,
+    hasDescription: typeof node.description === 'string' && node.description.trim() !== '',
+  };
+}
+
+function collectStyles(node: CollectableNode): StyleRefSnapshot {
+  return {
+    fill: stringOrNull(node.fillStyleId),
+    stroke: stringOrNull(node.strokeStyleId),
+    text: stringOrNull(node.textStyleId),
+    effect: stringOrNull(node.effectStyleId),
+    grid: stringOrNull(node.gridStyleId),
+  };
+}
+
+export function collectNode(node: CollectableNode, context: NodeContext): NodeSnapshot {
+  return {
+    id: node.id,
+    name: node.name,
+    type: node.type,
+    pageIndex: context.pageIndex,
+    depth: context.depth,
+
+    visible: node.visible !== false,
+    effectivelyHidden: context.effectivelyHidden,
+    locked: node.locked === true,
+    opacity: numberOr(node.opacity, 1),
+    effectiveOpacity: context.effectiveOpacity,
+
+    width: numberOr(node.width, 0),
+    height: numberOr(node.height, 0),
+
+    fills: collectPaints(node.fills),
+    strokes: collectPaints(node.strokes),
+    strokeWeights: collectStrokeWeights(node),
+    corners: collectCorners(node),
+    styles: collectStyles(node),
+    boundVariables: collectBoundVariables(node.boundVariables),
+
+    autoLayout: collectAutoLayout(node),
+    text: collectText(node),
+    component: collectComponent(node),
+
+    insideInstance: context.insideInstance,
+    childCount: node.children?.length ?? 0,
+  };
+}

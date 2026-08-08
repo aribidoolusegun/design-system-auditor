@@ -86,7 +86,7 @@ export interface PaintSnapshot {
  * **This is where `DATA_MODEL.md` §9.1 bites.** Writing `cornerRadius` produces
  * four corner keys and writing `strokeWeight` produces four edge keys — the
  * aggregate key is never populated. So the collector records what it finds rather
- * than what was written, and {@link boundAggregate} exists so an analyser can ask
+ * than what was written, and the two aggregate flags below exist so an analyser can ask
  * the question it actually cares about without re-deriving the mapping.
  */
 export interface BoundVariablesSnapshot {
