@@ -205,6 +205,13 @@ Persisted to **document plugin data**, not client storage. A suppression is a st
 
 Plugin data has a size ceiling, so records are stored compacted under a single key rather than one key each, and pruned when a fingerprint has not been seen in the last N scans.
 
+**Private plugin data is namespaced by plugin ID, and the ID changes at publish.** Figma issues the real ID when the plugin is published; the development manifest carries a placeholder. Anything written under the placeholder becomes unreadable once the real ID is assigned — the typings are explicit: _"Data will become inaccessible if your plugin ID changes."_
+
+The consequence for this project: **suppressions recorded during development do not survive publication.** That is acceptable — development files are not production data — but it must not be discovered at M8. Two obligations follow:
+
+- Do not treat pre-publication suppressions as migratable. There is no path; the old namespace is simply unreadable.
+- Once published, the ID is fixed forever and must never be edited. Changing it silently orphans every suppression every customer has recorded.
+
 ---
 
 ## 6. Health score

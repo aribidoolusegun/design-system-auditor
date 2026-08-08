@@ -12,9 +12,20 @@
  * **Scoped by owner** because S4's fixture has to survive between `Run` and
  * `Check` — the user presses ⌘Z in between. An unscoped sweep run by S3 would
  * delete it mid-test.
+ *
+ * **Shared plugin data, not private.** `getPluginData` is namespaced by plugin
+ * ID and throws outright when the manifest has none — which is exactly what
+ * broke here. `getSharedPluginData` takes an explicit namespace and needs no
+ * ID at all. That is also the honest semantic: a marker saying "this node is a
+ * throwaway test fixture" is not private information, and nothing is lost if
+ * another plugin can read it.
+ *
+ * Suppressions keep using **private** plugin data — `DATA_MODEL.md` §5.2 — and
+ * so does S6, which exists to measure that exact API.
  */
 
-const TAG = 'dsa.spike';
+const NAMESPACE = 'dsa';
+const TAG = 'spike';
 
 /** Variable collections are not nodes, so they are swept by name prefix. */
 export const COLLECTION_PREFIX = 'DSA Spike';
@@ -23,7 +34,7 @@ export type Owner = 'S3' | 'S4';
 
 /** Marks a node as harness-owned so a later sweep can find it. */
 export function tag<T extends SceneNode>(node: T, owner: Owner): T {
-  node.setPluginData(TAG, owner);
+  node.setSharedPluginData(NAMESPACE, TAG, owner);
   return node;
 }
 
@@ -35,7 +46,7 @@ export function tag<T extends SceneNode>(node: T, owner: Owner): T {
  * was caused by exactly that — a `remove()` after a call designed to throw.
  */
 export function sweepNodes(owner: Owner): number {
-  const doomed = figma.currentPage.findAll((n) => n.getPluginData(TAG) === owner);
+  const doomed = figma.currentPage.findAll((n) => n.getSharedPluginData(NAMESPACE, TAG) === owner);
   for (const node of doomed) node.remove();
   return doomed.length;
 }

@@ -61,6 +61,14 @@ check(
   'SPEC.md §6.4 — no file content leaves the device',
 );
 check('editorType is figma only', JSON.stringify(manifest.editorType) === '["figma"]');
+check(
+  'has a non-empty `id`',
+  typeof manifest.id === 'string' && manifest.id.length > 0,
+  // getPluginData / setPluginData are namespaced by plugin ID and throw
+  // outright without one: "Cannot get private plugin data in a plugin without
+  // an ID." Suppressions depend on that API — DATA_MODEL.md §5.2.
+  manifest.id ? String(manifest.id) : 'MISSING — private plugin data will throw at runtime',
+);
 
 // ── 3. Sandbox bundle is loadable ───────────────────────────────────────────
 section('Sandbox bundle — dist/main.js');
