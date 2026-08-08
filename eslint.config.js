@@ -230,7 +230,12 @@ export default tseslint.config(
     files: ['*.js', '*.mjs', '*.config.js', 'scripts/**/*.mjs', 'scripts/**/*.js'],
     languageOptions: {
       ...tseslint.configs.disableTypeChecked.languageOptions,
-      globals: { process: 'readonly', console: 'readonly' },
+      globals: {
+        process: 'readonly',
+        console: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+      },
     },
   },
 

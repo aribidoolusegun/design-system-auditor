@@ -1,0 +1,65 @@
+import { ResizeHandle } from './components/ResizeHandle';
+import { useBridge } from './hooks/useBridge';
+import { useTheme } from './hooks/useTheme';
+
+/**
+ * M1 panel — UI_SPEC.md.
+ *
+ * Proves the foundation and carries the spike S5 probe readout. No views, no
+ * issue list, no design system beyond the token subset. Those are M4.
+ */
+export function App(): React.JSX.Element {
+  const theme = useTheme();
+  const bridge = useBridge();
+
+  const entries = bridge.runtime ? Object.entries(bridge.runtime) : [];
+  const supported = entries.filter(([, ok]) => ok).length;
+
+  const status =
+    bridge.status === 'waiting'
+      ? 'waiting…'
+      : bridge.status === 'ok'
+        ? 'round trip ok'
+        : 'nonce mismatch';
+
+  return (
+    <>
+      <main style={{ padding: 'var(--space-4)' }}>
+        <h1 style={{ font: '600 15px/1.4 Inter, system-ui, sans-serif', margin: '0 0 12px' }}>
+          Design System Auditor
+        </h1>
+
+        <p style={{ margin: '0 0 4px' }}>
+          Bridge: <strong>{status}</strong>
+          {bridge.latencyMs !== null ? (
+            <span className="mono" style={{ color: 'var(--text-secondary)' }}>
+              {' '}
+              · {bridge.latencyMs} ms
+            </span>
+          ) : null}
+        </p>
+
+        <p style={{ color: 'var(--text-secondary)', margin: '0 0 4px' }}>
+          Runtime: {supported} of {entries.length} APIs available
+        </p>
+
+        <p style={{ color: 'var(--text-tertiary)', margin: 0 }}>Theme: {theme}</p>
+
+        {entries.length > 0 ? (
+          <ul className="mono" style={{ listStyle: 'none', margin: '12px 0 0', padding: 0 }}>
+            {entries.map(([name, ok]) => (
+              <li
+                key={name}
+                style={{ color: ok ? 'var(--text-secondary)' : 'var(--text-tertiary)' }}
+              >
+                {ok ? '✓' : '✗'} {name}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </main>
+
+      <ResizeHandle />
+    </>
+  );
+}

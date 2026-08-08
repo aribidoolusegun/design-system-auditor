@@ -1,0 +1,68 @@
+/*
+ * Token layer — UI_SPEC.md §3.
+ *
+ * Our own tokens, not Figma's `--figma-color-*`. UI_SPEC.md §3.1: looking
+ * native is the wrong target for a paid product, because it means looking
+ * identical to every free plugin.
+ *
+ * Figma's theme is read only as a light/dark signal (see hooks/useTheme.ts),
+ * and these values come from UI_SPEC.md §3.2 and §13.1.
+ *
+ * This is the subset the M1 panel actually uses. The full palette — severity
+ * colours, the type scale, elevation — lands at M4 with the real UI.
+ */
+
+:root {
+  --bg-base: #0c0d0f;
+  --bg-raised: #141619;
+  --border-subtle: #1f2226;
+  --text-primary: #e8eaed;
+  --text-secondary: #9ba1a9;
+  --text-tertiary: #5f666e;
+  --accent: #5b8def;
+
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+
+  --font-ui: 13px/1.5 'Inter', system-ui, sans-serif;
+  --font-mono: 12px/1.6 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/*
+ * Light is not an inversion — UI_SPEC.md §13.1. The accent darkens because
+ * #5B8DEF on white fails AA for text.
+ */
+:root[data-theme='light'] {
+  --bg-base: #ffffff;
+  --bg-raised: #f7f8f9;
+  --border-subtle: #e5e7ea;
+  --text-primary: #16181b;
+  --text-secondary: #5f666e;
+  --text-tertiary: #8b9198;
+  --accent: #3b6fd4;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font: var(--font-ui);
+  /* Theme changes are instant. Cross-fading a whole panel draws attention to
+     a change nobody asked to notice — UI_SPEC.md §13.2. */
+  overflow: hidden;
+}
+
+code,
+.mono {
+  font: var(--font-mono);
+}

@@ -1,8 +1,8 @@
 /**
  * Typed message contract across the sandbox/iframe boundary.
  *
- * ARCHITECTURE.md §4, DATA_MODEL.md §8. This is the smoke-test slice only —
- * `ready`, `ping`, `pong`. The full contract, including the summary-plus-window
+ * ARCHITECTURE.md §4, DATA_MODEL.md §8. This is the M1 slice — handshake,
+ * round trip, resize. The full contract, including the summary-plus-window
  * payload, lands at M1 task 6.
  *
  * Everything here must be structured-clone safe: plain objects, no classes,
@@ -31,8 +31,38 @@ export interface PongMessage {
   readonly sentAt: number;
 }
 
-export type UiToMain = PingMessage;
+/**
+ * Sent while the user drags the resize handle.
+ *
+ * Only the sandbox can resize the plugin window, so the iframe cannot do this
+ * itself — it reports the size it wants and `main/` clamps and applies it.
+ */
+export interface ResizeMessage {
+  readonly type: 'resize';
+  readonly width: number;
+  readonly height: number;
+}
+
+export type UiToMain = PingMessage | ResizeMessage;
 export type MainToUi = ReadyMessage | PongMessage;
+
+/** Window bounds. UI_SPEC.md §2.1. Shared so the UI can clamp while dragging. */
+export const WINDOW = {
+  defaultWidth: 480,
+  defaultHeight: 640,
+  minWidth: 380,
+  minHeight: 440,
+  maxWidth: 900,
+  maxHeight: 900,
+} as const;
+
+/** Clamps a requested size into the bounds above. */
+export function clampWindow(width: number, height: number): { width: number; height: number } {
+  return {
+    width: Math.round(Math.min(WINDOW.maxWidth, Math.max(WINDOW.minWidth, width))),
+    height: Math.round(Math.min(WINDOW.maxHeight, Math.max(WINDOW.minHeight, height))),
+  };
+}
 
 /**
  * Narrows an unknown inbound value to a UI→main message.
@@ -44,7 +74,19 @@ export type MainToUi = ReadyMessage | PongMessage;
 export function isUiToMain(value: unknown): value is UiToMain {
   if (typeof value !== 'object' || value === null) return false;
   const m = value as Record<string, unknown>;
-  return m.type === 'ping' && typeof m.nonce === 'string' && typeof m.sentAt === 'number';
+
+  if (m.type === 'ping') {
+    return typeof m.nonce === 'string' && typeof m.sentAt === 'number';
+  }
+  if (m.type === 'resize') {
+    return (
+      typeof m.width === 'number' &&
+      typeof m.height === 'number' &&
+      Number.isFinite(m.width) &&
+      Number.isFinite(m.height)
+    );
+  }
+  return false;
 }
 
 /** Narrows an unknown inbound value to a main→UI message. */

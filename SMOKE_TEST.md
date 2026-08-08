@@ -1,7 +1,7 @@
 # Foundation Smoke Test
 
 **Purpose:** verify the foundation works end to end before any feature is built.
-**Run:** `npm run smoke` — builds, then checks 31 assertions.
+**Run:** `npm run smoke` — builds, then checks 37 assertions.
 
 ---
 
@@ -22,7 +22,7 @@ Six acceptance criteria were set. Four are fully automated; two need a Figma ins
 
 ---
 
-## 2. Automated checks — 31 assertions
+## 2. Automated checks — 37 assertions
 
 ```
 npm run smoke
@@ -34,9 +34,11 @@ npm run smoke
 
 **Sandbox bundle (6).** Is an IIFE. No top-level `import`/`export`, no `require()`, no `import.meta`, no DOM globals. Any of these means a plugin that silently never starts.
 
-**UI bundle (4).** No external `<script src>` or `<link href>` — Figma will not fetch them. JS inlined. Under the 300 KB gzipped budget from `UI_SPEC.md` §2: currently **59 KB gzipped, 188 KB raw**.
+**Sandbox budget (1).** Under 150 KB gzipped — `SPEC.md` §6.1. Currently **0.7 KB**.
 
-**Message round trip (11).** Covered in §3.
+**UI bundle (4).** No external `<script src>` or `<link href>` — Figma will not fetch them. JS inlined. Under the 300 KB gzipped budget from `UI_SPEC.md` §2: currently **60 KB gzipped, 192 KB raw**.
+
+**Message round trip (14) and size persistence (2).** Covered in §3.
 
 ---
 
@@ -50,19 +52,23 @@ new Function('figma', '__html__', main)(figmaStub, sentinel)
 
 The harness then asserts the exchange the real UI would drive:
 
-| Assertion                                 | Why it matters                                                         |
-| ----------------------------------------- | ---------------------------------------------------------------------- |
-| Bundle evaluates without throwing         | A syntax or reference error here is a dead plugin                      |
-| `showUI` called with `__html__`           | The UI is created from the injected HTML, not a path                   |
-| Window is 480 × 640                       | `UI_SPEC.md` §2.1                                                      |
-| A message handler was registered          | Otherwise the UI talks to nothing                                      |
-| `ready` sent on start                     | The handshake the UI waits for                                         |
-| `ready` carries runtime capability        | Spike S5 data — §6                                                     |
-| A ping produces a pong                    | The round trip itself                                                  |
-| Pong echoes the nonce                     | Proves it is _this_ reply, not a coincidence                           |
-| Pong echoes `sentAt`                      | Lets the UI measure latency                                            |
-| Malformed messages ignored, not thrown on | `null`, a string, a missing field — a crash here takes the plugin down |
-| No `console.error` during evaluation      |                                                                        |
+| Assertion                                 | Why it matters                                                                           |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Bundle evaluates without throwing         | A syntax or reference error here is a dead plugin                                        |
+| `showUI` called with `__html__`           | The UI is created from the injected HTML, not a path                                     |
+| Window is 480 × 640                       | `UI_SPEC.md` §2.1                                                                        |
+| A message handler was registered          | Otherwise the UI talks to nothing                                                        |
+| `ready` sent on start                     | The handshake the UI waits for                                                           |
+| `ready` carries runtime capability        | Spike S5 data — §6                                                                       |
+| A ping produces a pong                    | The round trip itself                                                                    |
+| Pong echoes the nonce                     | Proves it is _this_ reply, not a coincidence                                             |
+| Pong echoes `sentAt`                      | Lets the UI measure latency                                                              |
+| Resize applies an in-range size           | UI_SPEC.md §2.1                                                                          |
+| Resize clamps to 380×440 and 900×900      | The sandbox is the authority on window size, not the iframe                              |
+| Malformed messages ignored, not thrown on | `null`, a string, a missing field, `NaN` dimensions — a crash here takes the plugin down |
+| Size written to `clientStorage`           | Persists across sessions — SETTINGS.md §2                                                |
+| Writes debounced to one per burst         | A drag emits a message per pointer move                                                  |
+| No `console.error` during evaluation      |                                                                                          |
 
 The nonce check is the one that earns its place. Without it, a handler that replied to everything with a constant would pass.
 
@@ -95,8 +101,12 @@ Roughly two minutes. Do this after any change to the build, the manifest, or the
 | `Bridge: round trip ok · N ms`        | The exchange completed and the nonce matched |
 | `Runtime: N of 10 APIs available`     | Spike S5 — record this                       |
 | A list of ten APIs with ✓ or ✗        |                                              |
+| `Theme: dark` or `Theme: light`       | Matches Figma's appearance                   |
+| A drag handle in the bottom-right     | Resizes within 380–900 × 440–900             |
 
-6. **Plugins → Development → Open console.** Expect no errors. Warnings from Figma about a missing plugin `id` are expected before publishing and are not failures.
+6. **Drag the bottom-right corner.** The panel resizes and stops at the bounds. Close and reopen the plugin — it should return at the size you left it.
+7. **Switch Figma between light and dark appearance** while the panel is open. `Theme:` updates live, with no reload.
+8. **Plugins → Development → Open console.** Expect no errors. Warnings from Figma about a missing plugin `id` are expected before publishing and are not failures.
 
 **If the panel is blank** — the inliner has regressed. `dist/ui.html` should contain no `src=` or `href=` attributes; `npm run smoke` asserts this.
 

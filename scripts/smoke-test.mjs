@@ -104,6 +104,11 @@ let shownHtml = null;
 let shownOptions = null;
 const consoleErrors = [];
 
+/** Sizes passed to figma.ui.resize(). */
+const resizes = [];
+/** clientStorage writes, keyed. */
+const stored = new Map();
+
 const figmaStub = {
   showUI(h, options) {
     shownHtml = h;
@@ -113,11 +118,21 @@ const figmaStub = {
     postMessage(msg) {
       outbound.push(msg);
     },
+    resize(width, height) {
+      resizes.push({ width, height });
+    },
     set onmessage(fn) {
       onmessage = fn;
     },
     get onmessage() {
       return onmessage;
+    },
+  },
+  clientStorage: {
+    getAsync: (key) => Promise.resolve(stored.get(key)),
+    setAsync: (key, value) => {
+      stored.set(key, value);
+      return Promise.resolve();
     },
   },
   notify: () => undefined,
@@ -166,15 +181,55 @@ if (typeof onmessage === 'function') {
   check('pong echoes the nonce', pong?.nonce === nonce);
   check('pong echoes sentAt', pong?.sentAt === sentAt);
 
+  // Resize — UI_SPEC.md §2.1, bounds 380-900 x 440-900.
+  resizes.length = 0;
+  onmessage({ type: 'resize', width: 700, height: 800 });
+  check(
+    'resize applies an in-range size',
+    resizes.at(-1)?.width === 700 && resizes.at(-1)?.height === 800,
+  );
+
+  onmessage({ type: 'resize', width: 100, height: 100 });
+  check(
+    'resize clamps below the minimum',
+    resizes.at(-1)?.width === 380 && resizes.at(-1)?.height === 440,
+    '380x440 floor',
+  );
+
+  onmessage({ type: 'resize', width: 5000, height: 5000 });
+  check(
+    'resize clamps above the maximum',
+    resizes.at(-1)?.width === 900 && resizes.at(-1)?.height === 900,
+    '900x900 ceiling',
+  );
+
   outbound.length = 0;
   onmessage({ type: 'nonsense' });
   onmessage(null);
   onmessage('not an object');
   onmessage({ type: 'ping' });
+  onmessage({ type: 'resize', width: 'wide', height: null });
+  onmessage({ type: 'resize', width: NaN, height: NaN });
   check('malformed messages are ignored, not thrown on', outbound.length === 0);
 }
 
 check('no console.error during evaluation', consoleErrors.length === 0, consoleErrors.join('; '));
+
+// ── 5b. Size persistence ────────────────────────────────────────────────────
+section('Window size persistence');
+
+await new Promise((resolve) => setTimeout(resolve, 400));
+
+check(
+  'a resize is written to clientStorage',
+  stored.has('ui.windowSize'),
+  stored.has('ui.windowSize') ? JSON.stringify(stored.get('ui.windowSize')) : 'nothing stored',
+);
+check(
+  'writes are debounced to one per burst',
+  stored.size === 1,
+  `${String(stored.size)} key(s) written for three resizes`,
+);
 
 // ── 6. Verdict ──────────────────────────────────────────────────────────────
 process.stdout.write(

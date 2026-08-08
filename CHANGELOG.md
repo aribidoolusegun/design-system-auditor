@@ -158,17 +158,35 @@ The sandbox budget is generous on purpose. It exists because 31 analysers, CIEDE
 
 **Task 2.3 deferred to M4.** Tailwind and the `UI_SPEC.md` §3 token layer. Tailwind is still under review — 21 exclusive packages, 13 platform binaries — and there is no UI to apply tokens to until M4. Wiring it now would be speculative and would have to be unpicked if the review goes the other way.
 
+### W3 — Plugin skeleton polish ✅
+
+Tasks 3.1, 3.2 and 3.4. (3.3, the round trip, landed with the smoke test.)
+
+**3.1 — Window sizing and persistence.** Figma plugin windows are not natively resizable; the plugin must supply the affordance, and only the sandbox may call `figma.ui.resize`. Added a corner drag handle that reports a desired size; `main/` clamps it to 380–900 × 440–900 and applies it. Size persists to `figma.clientStorage` — a preference about the person, not the file, per `SETTINGS.md` §2.
+
+**3.2 — Theme detection.** `useTheme` reads Figma's `figma-light` / `figma-dark` class as a **light/dark signal only** and applies our own tokens, per `UI_SPEC.md` §3.1. A `MutationObserver`, not polling — the class changes rarely and an interval would burn frames beside a live canvas. Added `theme/tokens.css` with the subset the M1 panel uses; the full palette is M4.
+
+**3.4 — Error boundary and top-level handlers.** `ErrorBoundary` catches render failures and shows the message instead of a white rectangle. A class component because `componentDidCatch` still has no hook equivalent. `window.onerror` and `unhandledrejection` handlers catch what React cannot — a throwing event handler, an uncaught promise — both of which otherwise vanish silently inside the iframe.
+
+**`ui/` now follows `ARCHITECTURE.md` §3** — `components/`, `hooks/`, `theme/`.
+
+**Smoke test extended 31 → 37 assertions.** Resize applies in range, clamps at both bounds, ignores `NaN` dimensions; the size reaches `clientStorage`; writes debounce to one per burst.
+
+| Bundle         | Budget           | Before | After      |
+| -------------- | ---------------- | ------ | ---------- |
+| `dist/main.js` | < 150 KB gzipped | 0.5 KB | **0.7 KB** |
+| `dist/ui.html` | < 300 KB gzipped | 59 KB  | **60 KB**  |
+
 ---
 
 ### Not yet done
 
 Listed so the entries above are not read as more than they are.
 
-|                                                                    | Task    |
-| ------------------------------------------------------------------ | ------- |
-| Plugin skeleton polish — resize persistence, theme, error boundary | 3.1–3.4 |
-| Four spikes — S1–S4; S5 answered                                   | 4       |
-| Types module, bridge contract, test infrastructure                 | 5–7     |
+|                                                    | Task |
+| -------------------------------------------------- | ---- |
+| Four spikes — S1–S4; S5 answered                   | 4    |
+| Types module, bridge contract, test infrastructure | 5–7  |
 
 All seven CI gates pass: boundaries, typecheck, lint, format, test, build, smoke.
 

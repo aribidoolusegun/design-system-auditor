@@ -1,32 +1,50 @@
 /**
  * Figma sandbox entry point — ARCHITECTURE.md §1.1.
  *
- * Smoke-test slice: create the UI, answer a ping, report runtime capability.
- * No traversal, no analysers, no mutation. Those are M2 onwards.
+ * M1 slice: create the UI, persist its size, answer a ping, report runtime
+ * capability. No traversal, no analysers, no mutation. Those are M2 onwards.
  */
 
-import { isUiToMain, type MainToUi, type PongMessage, type ReadyMessage } from '../bridge/index';
-
-/** Window size from UI_SPEC.md §2.1. Resize persistence is task 3.1. */
-const UI_WIDTH = 480;
-const UI_HEIGHT = 640;
+import {
+  clampWindow,
+  isUiToMain,
+  WINDOW,
+  type MainToUi,
+  type PongMessage,
+  type ReadyMessage,
+} from '../bridge/index';
 
 /**
- * Feature detection for spike S5 — DEPENDENCIES.md §6.6.
+ * Window size is a property of the person, not the file — SETTINGS.md §2.
+ * `clientStorage` is per-user and per-machine, which is exactly right for a
+ * preference about how big someone likes their panel.
+ */
+const SIZE_KEY = 'ui.windowSize';
+
+interface StoredSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+function isStoredSize(value: unknown): value is StoredSize {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return typeof v.width === 'number' && typeof v.height === 'number';
+}
+
+/**
+ * Feature detection for spike S5 — SPIKES.md.
  *
- * The sandbox `lib` is pinned to ES2017 because @figma/plugin-typings still
- * ships `lib: ["es6"]` and the real ceiling is unverified. Vite transpiles
- * syntax but does not polyfill library APIs, so guessing high means a runtime
- * throw. This reports what actually exists so the floor can be raised on
- * evidence rather than assumption.
+ * Answered on 8 Aug 2026: everything through ES2022 is present, `Object.groupBy`
+ * (ES2024) is not. The probe stays because Figma's sandbox is versioned by their
+ * client, so the reading is a snapshot rather than a contract. Re-checking costs
+ * one plugin launch.
+ *
+ * Every lookup is untyped on purpose — a direct reference would only compile at
+ * a `lib` level we are trying to verify, which is circular.
  */
 function detectRuntime(): Record<string, boolean> {
   const g = globalThis as unknown as Record<string, unknown>;
-
-  // Every lookup is untyped on purpose. The ES2017 `lib` pin means a direct
-  // reference to `Object.fromEntries` or `Promise.allSettled` is a compile
-  // error — which is the pin working, and is why the detector cannot name the
-  // APIs it is detecting.
   const fn = (owner: unknown, key: string): boolean =>
     typeof (owner as Record<string, unknown> | null)?.[key] === 'function';
 
@@ -48,12 +66,43 @@ function send(message: MainToUi): void {
   figma.ui.postMessage(message);
 }
 
-figma.showUI(__html__, { width: UI_WIDTH, height: UI_HEIGHT, themeColors: true });
+/**
+ * Persisting is debounced because a drag emits a message per pointer move, and
+ * `clientStorage` writes are asynchronous. Without this, one drag queues dozens
+ * of writes that all resolve after the user has stopped.
+ */
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+function persistSize(size: StoredSize): void {
+  if (saveTimer !== undefined) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    void figma.clientStorage.setAsync(SIZE_KEY, size).catch(() => {
+      // A failed preference write is not worth interrupting the user for.
+      // The size still applies for this session; it just will not be restored.
+    });
+  }, 300);
+}
+
+// The UI is created immediately at the default size rather than waiting on
+// storage. Reading first would delay the panel appearing on every launch to
+// save a single resize on some of them.
+figma.showUI(__html__, {
+  width: WINDOW.defaultWidth,
+  height: WINDOW.defaultHeight,
+  themeColors: true,
+});
 
 figma.ui.onmessage = (raw: unknown): void => {
   if (!isUiToMain(raw)) {
     // Malformed inbound messages are ignored, never thrown on. A crash here
     // takes the whole plugin down. M1_PLAN W6 acceptance.
+    return;
+  }
+
+  if (raw.type === 'resize') {
+    const size = clampWindow(raw.width, raw.height);
+    figma.ui.resize(size.width, size.height);
+    persistSize(size);
     return;
   }
 
@@ -63,3 +112,15 @@ figma.ui.onmessage = (raw: unknown): void => {
 
 const ready: ReadyMessage = { type: 'ready', runtime: detectRuntime() };
 send(ready);
+
+// Restore the persisted size after the panel is already up.
+void figma.clientStorage
+  .getAsync(SIZE_KEY)
+  .then((stored: unknown) => {
+    if (!isStoredSize(stored)) return;
+    const size = clampWindow(stored.width, stored.height);
+    figma.ui.resize(size.width, size.height);
+  })
+  .catch(() => {
+    // Corrupt or unreadable preference — the default size is already applied.
+  });
