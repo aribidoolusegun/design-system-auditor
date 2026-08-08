@@ -47,10 +47,11 @@ export default tseslint.config(
   ...tseslint.configs.strictTypeChecked,
   ...tseslint.configs.stylisticTypeChecked,
 
-  // Type-aware linting for source only. Root-level config files are plain JS
-  // and are handled by the final block.
+  // Type-aware linting for source, plus the Vite configs — they are TypeScript
+  // and tsconfig.node.json covers them, so there is no reason to check them
+  // less strictly than the code they build.
   {
-    files: ['src/**/*.ts', 'src/**/*.tsx'],
+    files: ['src/**/*.ts', 'src/**/*.tsx', 'vite.*.config.ts'],
     languageOptions: {
       parserOptions: {
         projectService: true,

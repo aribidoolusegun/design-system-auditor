@@ -116,7 +116,7 @@ Each is a real library that would work. Each is rejected for a stated reason.
 | `@vitejs/plugin-react`                             | See §6.2 — a real trade-off, not a trivial cut                                                                                                                                                                                                                                                                      |
 | `zod`, `valibot`                                   | `SETTINGS.md` §12 requires **per-key** validation where an invalid value falls back individually and never discards the whole object. Schema libraries are all-or-nothing per parse unless fought. Our validators are ~120 lines and give exactly the specified semantics.                                          |
 | `chroma-js`, `colord`, `culori`                    | `COLOUR_SIMILARITY.md` specifies the exact pipeline and `HEALTH_SCORE.md` §11.8 requires bit-identical determinism. Most of these default ΔE to CIE76 — the metric `COLOUR_SIMILARITY.md` §5.2 rejects with measured evidence. We need our own regardless; a library would be a second, disagreeing implementation. |
-| `lodash`, `ramda`                                  | `Object.groupBy`, `structuredClone` and `Map` cover everything we need                                                                                                                                                                                                                                              |
+| `lodash`, `ramda`                                  | `Map`, `Set` and the ES2017 array methods cover everything we need. Note the sandbox `lib` is pinned to ES2017 — `Object.groupBy` (ES2024) and `structuredClone` are **not** assumed available; see §6.6.                                                                                                           |
 | `dayjs`, `date-fns`                                | `DATA_MODEL.md` §1 mandates ISO 8601 strings. Formatting is `Intl.DateTimeFormat`.                                                                                                                                                                                                                                  |
 | `uuid`, `nanoid`                                   | `crypto.randomUUID()` exists in both runtimes; `Issue.id` is per-run and a counter suffices                                                                                                                                                                                                                         |
 | `axios`, `ky`                                      | **The manifest declares no network access.** `SPEC.md` §6.4                                                                                                                                                                                                                                                         |
@@ -181,6 +181,18 @@ This is flagged rather than acted on because it contradicts `PROJECT.md`, and sp
 **Why that is acceptable:** a 480 px panel, a sub-two-second reload budget, and the state most worth preserving during development — a scan result — will be loadable from a fixture long before the UI is complex enough to miss it.
 
 **Revisit at M4** if iterating on the issue list proves painful. `@vitejs/plugin-react-swc` is a lighter drop-in.
+
+### 6.6 Sandbox library floor is ES2017
+
+`@figma/plugin-typings` ships its own tsconfig with `lib: ["es6"]` and the note _"Figma plugins run in an environment with es6 but no browser symbols"_. That guidance is likely dated — the sandbox has moved on — but the real ceiling is unverified.
+
+The distinction that matters: **Vite transpiles syntax, it does not polyfill library APIs.** Optional chaining and `async`/`await` are downlevelled safely. `Object.hasOwn`, `Array.prototype.at`, `String.replaceAll` and `structuredClone` are not — they type-check and then throw at runtime.
+
+So `tsconfig.shared`, `tsconfig.analysis` and `tsconfig.main` pin `lib: ["ES2017"]`, matching the Vite build target. `ui/` stays on ES2022 + DOM, because browsers are modern.
+
+An earlier draft of §5.3 claimed `Object.groupBy` and `structuredClone` replaced Lodash. Both were over-promises: one is ES2024, the other is a host API the sandbox may not provide. Corrected above.
+
+**Spike S5 raises this floor with evidence** rather than by assumption — M1_PLAN §5 W4.
 
 ### 6.5 npm, not pnpm
 

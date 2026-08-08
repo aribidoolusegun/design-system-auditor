@@ -240,6 +240,22 @@ _Invalidates if failed._ **M7's exit criterion, and the bulk fix feature outrigh
 
 ---
 
+---
+
+**S5 · What ECMAScript level does the Figma sandbox actually support?** — 0.5d
+
+_Question._ Which library APIs exist in the sandbox runtime? `Object.hasOwn`, `Array.prototype.at`, `String.replaceAll`, `structuredClone`, `Object.groupBy`, `Intl`.
+
+_Why it exists._ Added during task 2.1. Vite transpiles **syntax** but does not polyfill **library** APIs, so a `lib` setting above the runtime's real level type-checks and then throws. `@figma/plugin-typings` still ships `lib: ["es6"]`; the sandbox chain is currently pinned to ES2017 on that basis, which is conservative and probably leaves capability unused.
+
+_Method._ A feature-detection probe in the skeleton plugin (task 3.3) reporting `typeof` for each API, run on desktop and web.
+
+_Pass._ A capability matrix recorded in `SPIKES.md`.
+
+_Consequence._ Raise `lib` in `tsconfig.shared/analysis/main` and the Vite `target` to the highest verified level. Cheap ergonomics win; costs nothing to defer.
+
+_Amends._ `tsconfig.*.json`, `vite.main.config.ts`, `DEPENDENCIES.md` §6.6.
+
 ### W5 · Types module — 2d
 
 | #   | Task                                                                                      | Effort |

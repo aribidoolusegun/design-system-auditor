@@ -89,6 +89,27 @@ Done as one unit: enforcement without a CI gate is advice, not a rule.
 
 **Partially mechanisable.** "The UI must never implement business rules" is enforced as far as imports allow: `ui/` cannot import analysers or domain maths. A hand-written ΔE calculation inside a component is not detectable by a linter, and stays a review concern — `COLOUR_SIMILARITY.md` §1 naming `utils/colour` the sole owner is what makes a duplicate visible.
 
+### Task 2.1 — Vite build, sandbox target ✅
+
+- Added `vite.main.config.ts` — `dist/main.js`, single IIFE, `target: es2017`, zero externals
+- Added `tsconfig.node.json` — build tooling gets type-checked; Node types stay out of `src/`
+- Added `npm run clean`; `build` now cleans once up front so neither config depends on running first
+- Vite configs moved under type-aware linting
+
+**Verified with a temporary probe, then reverted.** The placeholder entry tree-shakes to 0 bytes, which proves nothing — so the config was exercised with real code importing `analysis/` → `utils/` and calling `figma`. Result: **254 bytes, single IIFE**, both layers inlined, `figma` calls preserved, no module syntax, no DOM.
+
+**The safety plugin fires.** An inline `generateBundle` hook rejects top-level `import`/`export`, `require()`, `import.meta` and browser globals in the emitted chunk. Tamper-tested — a `document.title` reference fails the build with `main.js is not loadable by the Figma sandbox`. An unresolvable import also fails, since `external: []` forces everything to be inlined.
+
+**Two corrections this task forced**
+
+`minify: 'esbuild'` does not work — Vite 8 ships Rolldown/Oxc and no longer bundles esbuild. Now `minify: 'oxc'`.
+
+**The sandbox library floor is now ES2017, down from ES2022.** `@figma/plugin-typings` still ships `lib: ["es6"]` with the note _"es6 but no browser symbols"_. Vite transpiles **syntax** but does not polyfill **library** APIs, so a `lib` above the runtime's real level type-checks and then throws. `tsconfig.shared`, `.analysis` and `.main` are pinned to ES2017 to match the bundle target; `ui/` stays ES2022 + DOM.
+
+This also caught an over-promise in `DEPENDENCIES.md` §5.3, which justified dropping Lodash partly on `Object.groupBy` (ES2024) and `structuredClone` (a host API the sandbox may not provide). Corrected, with the reasoning in the new §6.6.
+
+**Spike S5 added** — feature-detect the sandbox's real capability during task 3.3 and raise the floor with evidence rather than assumption. M1 now has five spikes.
+
 ---
 
 ### Not yet done
@@ -97,13 +118,13 @@ Listed so the entries above are not read as more than they are.
 
 |                                                    | Task    |
 | -------------------------------------------------- | ------- |
-| Vite **configured** — dual build targets           | 2.1–2.2 |
+| Vite **configured** — UI target                    | 2.2     |
 | `manifest.json`                                    | 2.4     |
 | Plugin skeleton, message round trip                | 3.1–3.4 |
 | Four spikes                                        | 4       |
 | Types module, bridge contract, test infrastructure | 5–7     |
 
-`npm run build` fails until tasks 2.1–2.2 land. Every other CI step passes.
+`npm run build:ui` fails until task 2.2 lands. Every other CI step passes, including `build:main`.
 
 ---
 
