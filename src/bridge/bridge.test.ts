@@ -441,24 +441,9 @@ describe('structured-clone safety over every message type', () => {
           pagesScanned: 1,
           truncated: false,
           dismissedCount: 0,
-          // Every key, because `Record<ExclusionReason, number>` demands them. Note
-          // that `ExclusionReason` here is *not* `ExclusionReasonCode` from
-          // types/eligibility.ts — see the divergence noted in TODO.md §M3.
-          excluded: {
-            page: 0,
-            hidden: 0,
-            locked: 0,
-            'instance-internal': 0,
-            'name-pattern': 0,
-            icon: 2,
-            illustration: 0,
-            logo: 0,
-            'zero-area': 0,
-            transparent: 0,
-            clipped: 0,
-            cover: 0,
-            'loose-canvas': 0,
-          },
+          // Sparse, since M3: only reasons that fired appear. The previous shape
+          // demanded all thirteen members of a second, now-deleted vocabulary.
+          excluded: { icon: 2 },
           eligibleNodes: {
             colour: 4,
             typography: 1,

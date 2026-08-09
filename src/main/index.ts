@@ -17,6 +17,8 @@ import {
   type MainToUi,
 } from '../bridge/index';
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_USER_SETTINGS, FREE_ENTITLEMENTS } from '../types/index';
+import { analyse } from '../analysis/index';
+import type { ScanScope } from '../types/index';
 import { createScanSession, ScanInProgressError } from './engine/session';
 import { recordSnapshot } from './recorder';
 
@@ -105,11 +107,12 @@ figma.showUI(__html__, {
  * answers `not-implemented` rather than nothing at all — silence would leave the
  * UI waiting for its timeout, which reads as a frozen panel.
  *
- * `scan`, `applyFix` and `export` are deliberately absent: they are declared in
- * the contract so it stays stable, and M3 and M7 fill them in. `scan` is *not*
- * answered at M2 on purpose — see the note on `RecordSnapshotRequest` in
- * bridge/protocol.ts: with no rules registered the honest score is 100/100 on
- * every file, and shipping that is worse than answering `not-implemented`.
+ * `applyFix` and `export` are deliberately absent: they are declared in the contract
+ * so it stays stable, and M7 fills them in.
+ *
+ * `scan` answered `not-implemented` through M2 on purpose — with no rules registered
+ * the honest arithmetic was 100/100 on every file. M3 registered the colour analyser
+ * and the scoring engine, so it answers for real from here.
  */
 const perf = DEFAULT_USER_SETTINGS.performance;
 
@@ -148,44 +151,23 @@ const handlers: Handlers = {
 
   requestOccurrences: () => ({ issues: [], hasMore: false }),
 
-  recordSnapshot: async (request) => {
-    // Progress is emitted from inside the handler, so the events interleave with
-    // the traversal rather than arriving in a burst after it. That is the whole
-    // point of the exercise: `server.emit` posts immediately, and the walk yields
-    // to the event loop every chunk, which is what keeps the editor responsive.
-    let result;
-    try {
-      result = await session.run({
-        scope: request.scope,
-        settings: DEFAULT_PROJECT_SETTINGS,
-        // From the settings tier that owns them, not from `DEFAULT_LIMITS`. The two
-        // hold the same three numbers today, and taking them from here means a
-        // change in SETTINGS.md reaches the traversal instead of quietly disagreeing
-        // with it. Persistence is M6; the wiring is right now.
-        limits: {
-          maxNodes: perf.maxNodes,
-          chunkSize: perf.chunkSize,
-          scanTimeoutMs: perf.scanTimeoutMs,
-        },
-        onProgress: (progress) => {
-          server.emit({
-            type: 'scanProgress',
-            phase: progress.phase,
-            nodesVisited: progress.nodesVisited,
-            percent: progress.percent,
-          });
-        },
-      });
-    } catch (thrown) {
-      // Translated rather than left to the generic `handler-failed`, so the UI can
-      // say "a scan is already running" instead of showing a stack trace for a
-      // double-click.
-      if (thrown instanceof ScanInProgressError) {
-        throw new BridgeHandlerError('handler-failed', thrown.message);
-      }
-      throw thrown;
-    }
+  scan: async (request) => {
+    const result = await traverse(request.scope);
 
+    // The analysers and the score run here rather than in the session, because the
+    // session's job is the traversal. `analyse` is pure and takes the eligibility the
+    // session already computed, so nothing walks the file twice.
+    const summary = analyse(result.snapshot, {
+      project: DEFAULT_PROJECT_SETTINGS,
+      performance: perf,
+      eligibility: result.eligibility,
+    });
+
+    return { summary };
+  },
+
+  recordSnapshot: async (request) => {
+    const result = await traverse(request.scope);
     const { snapshot } = result;
     const recorded = recordSnapshot(
       snapshot,
@@ -207,10 +189,50 @@ const handlers: Handlers = {
  * The one in-flight traversal.
  *
  * Module scope, because a `cancelScan` event arrives on a different message than
- * the `recordSnapshot` request it interrupts. Anything narrower than this would
- * mean the cancel had nothing to reach.
+ * the request it interrupts. Anything narrower than this would mean the cancel had
+ * nothing to reach.
  */
 const session = createScanSession();
+
+/**
+ * Runs a traversal with progress and cancellation, for whichever handler asked.
+ *
+ * Shared by `scan` and `recordSnapshot`, which want the same traversal and different
+ * things afterwards. Progress is emitted from inside, so the events interleave with the
+ * walk rather than arriving in a burst after it — `server.emit` posts immediately and
+ * the walk yields every chunk, which together are what keep the editor responsive.
+ */
+async function traverse(scope: ScanScope) {
+  try {
+    return await session.run({
+      scope,
+      settings: DEFAULT_PROJECT_SETTINGS,
+      // From the settings tier that owns them, not from `DEFAULT_LIMITS`. The two hold
+      // the same three numbers today, and taking them from here means a change in
+      // SETTINGS.md reaches the traversal instead of quietly disagreeing with it.
+      limits: {
+        maxNodes: perf.maxNodes,
+        chunkSize: perf.chunkSize,
+        scanTimeoutMs: perf.scanTimeoutMs,
+      },
+      onProgress: (progress) => {
+        server.emit({
+          type: 'scanProgress',
+          phase: progress.phase,
+          nodesVisited: progress.nodesVisited,
+          percent: progress.percent,
+        });
+      },
+    });
+  } catch (thrown) {
+    // Translated rather than left to the generic `handler-failed`, so the UI can say
+    // "a scan is already running" instead of showing a stack trace for a double-click.
+    if (thrown instanceof ScanInProgressError) {
+      throw new BridgeHandlerError('handler-failed', thrown.message);
+    }
+    throw thrown;
+  }
+}
 
 const server = createBridgeServer({
   send,

@@ -84,9 +84,12 @@ describe('sandbox entry point', () => {
   });
 
   it('answers a declared-but-unhandled request with not-implemented', async () => {
-    // Never nothing: a request that produces no response leaves the UI waiting
-    // for its timeout, which reads as a frozen panel rather than a limitation.
-    double.send({ type: 'scan', requestId: 'r3', scope: { kind: 'file' } });
+    // Never nothing: a request that produces no response leaves the UI waiting for its
+    // timeout, which reads as a frozen panel rather than a limitation.
+    //
+    // `applyFix` stands in for `scan` here since M3 — `scan` is answered now, and this
+    // property is about the *shape* of the reply to anything that is not.
+    double.send({ type: 'applyFix', requestId: 'r3', issueId: 'i1', nodeIds: [] });
     await settle();
     expect(double.posted[0]).toMatchObject({
       type: 'error',
@@ -374,17 +377,52 @@ describe('recordSnapshot through the sandbox', () => {
     expect(posted(double, 'error')).toHaveLength(0);
   });
 
-  it('still answers `not-implemented` for scan', async () => {
-    // Deliberate, not an oversight: with no rules registered the honest score is
-    // 100/100 on every file. M3 fills it in.
+  it('answers scan with a real summary — M3', async () => {
+    // Through M2 this asserted `not-implemented`, deliberately: with no rules
+    // registered the honest arithmetic was 100/100 on every file. The colour analyser
+    // and the scoring engine changed that, and this is the assertion that says so.
     const double = createFigmaDouble({ pages: document });
     await boot(double);
 
     double.send({ type: 'scan', requestId: 'r1', scope: { kind: 'file' } });
     await settle();
 
-    expect(posted<{ error: { code: string } }>(double, 'error')[0]?.error.code).toBe(
-      'not-implemented',
-    );
+    expect(posted(double, 'error')).toHaveLength(0);
+
+    const [complete] = posted<{
+      summary: {
+        score: { overall: number; grade: string; categories: unknown[] };
+        stats: { nodesVisited: number };
+        settingsHash: string;
+        issues: unknown[];
+        severityTotals: Record<string, number>;
+        ruleCounts: unknown[];
+      };
+    }>(double, 'scanComplete');
+
+    expect(complete).toBeDefined();
+    expect(complete?.summary.score.overall).toBeGreaterThanOrEqual(0);
+    expect(complete?.summary.score.overall).toBeLessThanOrEqual(100);
+    expect(complete?.summary.score.grade).toMatch(/^(?:A\+|[A-DF])$/u);
+    expect(complete?.summary.settingsHash).toMatch(/^[0-9a-f]{8}$/u);
+    expect(Array.isArray(complete?.summary.issues)).toBe(true);
+    expect(Array.isArray(complete?.summary.ruleCounts)).toBe(true);
+    expect(complete?.summary.severityTotals).toHaveProperty('critical');
+  });
+
+  it('rejects a second scan while one is running', async () => {
+    // The session guard, reached through the bridge rather than in isolation. A user
+    // double-clicking Run is the case, and it must produce a message rather than two
+    // full traversals of a large file.
+    const double = createFigmaDouble({ pages: document });
+    await boot(double);
+
+    double.send({ type: 'scan', requestId: 'a', scope: { kind: 'file' } });
+    double.send({ type: 'scan', requestId: 'b', scope: { kind: 'file' } });
+    await settle();
+
+    const errors = posted<{ requestId: string }>(double, 'error');
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.requestId).toBe('b');
   });
 });

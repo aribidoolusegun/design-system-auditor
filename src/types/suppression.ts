@@ -10,28 +10,6 @@
 import type { Fingerprint } from './core';
 import type { RuleId } from './rules';
 
-/**
- * Why a node never reached an analyser.
- *
- * Counted per reason in `ScanStats.excluded` so the UI can be honest about what
- * was skipped. A tool that silently ignores half a file and reports a clean
- * bill of health is worse than one that finds nothing.
- */
-export type ExclusionReason =
-  | 'page'
-  | 'hidden'
-  | 'locked'
-  | 'instance-internal'
-  | 'name-pattern'
-  | 'icon'
-  | 'illustration'
-  | 'logo'
-  | 'zero-area'
-  | 'transparent'
-  | 'clipped'
-  | 'cover'
-  | 'loose-canvas';
-
 /** Bumped whenever {@link EncodedSuppression} changes shape. */
 export const SUPPRESSION_SCHEMA_VERSION = 1;
 

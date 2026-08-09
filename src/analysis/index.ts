@@ -55,3 +55,27 @@ export {
   valueFingerprint,
 } from './rules/context';
 export type { AnalyserContext, IssueDraft } from './rules/context';
+
+export { analyse } from './report';
+export type { AnalyseOptions, AnalyserInput, ScanResult } from './report';
+
+export {
+  CATEGORY_WEIGHT,
+  GRADE_BANDS,
+  gradeFor,
+  occurrenceFactor,
+  roundScore,
+  SEVERITY_MULTIPLIER,
+  ZERO_POINT,
+} from './scoring/constants';
+export { categoryScore, effectiveSeverity, issueCost, score } from './scoring/score';
+export type { ScoreOptions } from './scoring/score';
+export { ruleCounts, severityTotals, visibleIssues } from './scoring/totals';
+export {
+  gradeAfter,
+  MAX_RECOMMENDATIONS,
+  recommend,
+  recommendationsFor,
+} from './scoring/recommend';
+export type { RecommendationOptions } from './scoring/recommend';
+export { settingsHash } from './scoring/settings-hash';

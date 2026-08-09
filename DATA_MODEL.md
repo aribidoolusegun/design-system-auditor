@@ -445,6 +445,25 @@ The collector still does no analysis: it records the box, the flag and the id. T
 
 ---
 
+## 9.3 One exclusion vocabulary, not two — M3
+
+`ScanStats.excluded` used to be keyed by `ExclusionReason` in `types/suppression.ts`, a
+thirteen-member union that named the same concept as `ExclusionReasonCode` in
+`types/eligibility.ts` with different spellings — `clipped` against `clipped-out`,
+`cover` against `cover-frame` — and that lacked the three override reasons the pipeline
+emits (`component-definition`, `explicit-selection`, `participates-in-system`).
+
+The pipeline produced one vocabulary and the report demanded the other, so every scan
+would have needed a translation table that could only ever lose information. Converged
+on `ExclusionReasonCode` and the duplicate deleted. The field is now **sparse**: a
+reason nothing triggered is absent rather than present at zero, which also removes the
+requirement to restate all thirteen keys at every construction site.
+
+Nothing persisted either vocabulary, so no migration was needed. Doing it at M3 rather
+than at M6 is the whole reason it was cheap.
+
+---
+
 ## 10. Open items deferred to later milestones
 
 | Item                         | Deferred to | Why                                              |

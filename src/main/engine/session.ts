@@ -19,6 +19,7 @@
 
 import { runExclusionPipeline } from '../../analysis/index';
 import {
+  type EligibilityReport,
   type ExclusionReasonCode,
   type FileSnapshot,
   type ProjectSettings,
@@ -45,6 +46,15 @@ export interface SessionProgress {
 
 export interface SessionResult {
   readonly snapshot: FileSnapshot;
+  /**
+   * The pipeline's own output, not just its summary.
+   *
+   * Returned so a caller that needs per-node eligibility — the analysers do — does not
+   * re-run a pass over every node in the file to get it back. The pipeline is O(n) over
+   * a 250,000-node array; running it twice per scan is the kind of waste that is
+   * invisible in a test and measurable in the editor.
+   */
+  readonly eligibility: EligibilityReport;
   readonly exclusions: readonly { readonly reason: ExclusionReasonCode; readonly count: number }[];
   readonly durationMs: number;
 }
@@ -167,6 +177,7 @@ export function createScanSession(): ScanSession {
             eligibleNodes: eligibility.eligibleNodes,
             stats: { ...snapshot.stats, excludedCount: countExcluded(eligibility.nodes) },
           },
+          eligibility,
           exclusions: rankReasons(eligibility.excludedByReason),
           durationMs: clock() - startedAt,
         };

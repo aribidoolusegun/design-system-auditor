@@ -6,7 +6,19 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ---
 
-## M3 — Colour analyser and scoring · _in progress_
+## M3 — Colour analyser and scoring · _complete_
+
+### M3.2 — the scoring engine
+
+- `analysis/scoring/` — constants, `score()`, totals, recommendations and `settingsHash`, each in its own module. Constants are separated from arithmetic because `HEALTH_SCORE.md` §6 commits M6 to retuning them: _"If the corpus shows clustering, the constants move — the formula does not."_
+- All three worked examples in §10 reproduce, including Example C's N/A renormalisation — the case §10 calls _"the single most important edge case in the whole model"_. Without it that file scores 56 and Grade D instead of 86 and Grade A.
+- The nine §11 invariants moved from the W7 stub onto the real scorer **unchanged**, as property tests at two hundred generated files each. Writing them first is what makes them worth anything: they could not have been tuned to fit an implementation that did not exist.
+- `analysis/report.ts` assembles the result. Analysers stay independent — adding typography at M5 is one more entry in `ANALYSERS` and nothing else changes.
+- `scan` answers `scanComplete` for the first time: score, grade, severity totals, rule counts, category breakdown, recommendations and `settingsHash`.
+- **Found a rounding bug in my own recommendation code.** `estimatedScoreGain` was the difference of two _rounded_ overalls, which double-rounds — §10's worked case moves 84.1 → 89.5 for a gain of 5.4, and the rounded pair reports 6. Caught by asserting the specification's stated number rather than the code's output. §11 amended to say so.
+- **Converged two exclusion vocabularies.** `ScanStats.excluded` used `ExclusionReason` (13 members, `clipped`, `cover`); the pipeline emits `ExclusionReasonCode` (`clipped-out`, `cover-frame`, plus three override reasons). The duplicate is deleted rather than mapped, and the field is now sparse. Nothing persisted either, so there was no migration — which is the entire reason it was cheap to do now instead of at M6.
+- `settingsHash` covers exclusions as well as detection. Easy to omit on the reasoning that exclusions are "not detection", and that omission would present two runs with different _denominators_ as a comparable trend.
+- 91 new tests, 644 total. 26 tamper cases; three came back vacuous and are now labelled as cost guards rather than counted as coverage.
 
 ### M3.1 — the colour analyser
 

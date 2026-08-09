@@ -275,8 +275,10 @@ if (typeof onmessage === 'function') {
   // Every request must produce exactly one response. A request with no handler
   // answering nothing would leave the UI waiting for its timeout, which reads to
   // the user as a frozen panel rather than as an error.
+  // `applyFix` stands in for `scan` here since M3 — `scan` is answered now, and the
+  // property under test is the shape of the reply to anything that is *not*.
   outbound.length = 0;
-  onmessage({ type: 'scan', requestId: 'smoke-scan', scope: { kind: 'file' } });
+  onmessage({ type: 'applyFix', requestId: 'smoke-fix', issueId: 'i1', nodeIds: [] });
   await tick();
   const declined = outbound.find((m) => m?.type === 'error');
   check(

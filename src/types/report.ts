@@ -2,10 +2,11 @@
  * Scan output — DATA_MODEL.md §6, §7.
  */
 
+import type { ExclusionReasonCode } from './eligibility';
 import type { Issue } from './issue';
+import type { Severity } from './core';
 import type { RuleCategory, RuleId } from './rules';
 import type { ScanScope } from './scope';
-import type { ExclusionReason } from './suppression';
 
 /** Bumped whenever {@link AuditReport} changes shape. */
 export const REPORT_SCHEMA_VERSION = 1;
@@ -56,7 +57,18 @@ export interface ScanStats {
   readonly truncated: boolean;
   /** Session dismissals — DATA_MODEL.md §5.1. */
   readonly dismissedCount: number;
-  readonly excluded: Readonly<Record<ExclusionReason, number>>;
+  /**
+   * Exclusion reason → how many nodes carried it. Sparse: a reason nothing triggered
+   * is absent rather than present at zero.
+   *
+   * **Converged on `ExclusionReasonCode` at M3.** This field previously used a second
+   * vocabulary, `ExclusionReason` in `types/suppression.ts`, which named the same
+   * concept with different spellings (`clipped` against `clipped-out`, `cover` against
+   * `cover-frame`) and lacked the three override reasons the pipeline emits. Two names
+   * for one idea in a persisted shape is a migration waiting to happen, so the
+   * duplicate is deleted rather than mapped.
+   */
+  readonly excluded: Readonly<Partial<Record<ExclusionReasonCode, number>>>;
   /**
    * First-class data, not a derived convenience.
    *
@@ -103,4 +115,34 @@ export interface AuditReport {
   readonly score: HealthScore;
   readonly issues: readonly Issue[];
   readonly recommendations: readonly Recommendation[];
+}
+
+/**
+ * How many issues carry each severity — after suppression, before display filters.
+ *
+ * Separate from the score because they answer different questions. The score asks how
+ * healthy the file is; this asks how much there is to do. A file can score well and
+ * still hold two hundred `low` findings, and someone planning an afternoon's work
+ * wants the second number.
+ */
+export type SeverityTotals = Readonly<Record<Severity, number>>;
+
+/**
+ * Per-rule roll-up — one entry per rule that produced at least one issue.
+ *
+ * **`issues` and `occurrences` are different numbers**, and the gap between them is
+ * the point of `DATA_MODEL.md` §2's fingerprint strategy: a value-scoped rule can
+ * produce a single issue covering four hundred nodes. Reporting only the issue count
+ * would make the most widespread problem in a file look like the smallest.
+ */
+export interface RuleCount {
+  readonly ruleId: RuleId;
+  readonly category: RuleCategory;
+  /** Effective severity — the user's override where set, else the registry default. */
+  readonly severity: Severity;
+  readonly issues: number;
+  readonly occurrences: number;
+  readonly suppressed: number;
+  /** Contribution to this category's numerator. Always `0` for an advisory rule. */
+  readonly weightedViolations: number;
 }

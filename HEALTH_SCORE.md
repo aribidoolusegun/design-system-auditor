@@ -364,7 +364,21 @@ The UI must show "2 categories not applicable" alongside the grade. A score comp
 
 ## 11. Invariants
 
-Assertions that hold for every report. These become the first property tests in M6.
+Assertions that hold for every report.
+
+> **Implemented at M3** in `src/analysis/scoring/`, and these are property tests rather
+> than examples — two hundred generated files per invariant. They were written at M1
+> against a stub scorer and moved onto the real one unchanged, which is the point: the
+> invariants were not tuned to fit an implementation that did not yet exist.
+>
+> Two things the implementation had to settle that this section did not say outright.
+> **Invariant 5 covers a category entering the breakdown**, not only a denominator
+> growing — adding the first eligible node to a previously N/A category admits it at
+> score 100, which cannot lower a weighted mean of values that are all ≤ 100.
+> **`estimatedScoreGain` must be computed from unrounded overalls.** Taking it as the
+> difference of two rounded scores double-rounds: §10's own worked case moves 84.1 →
+> 89.5, a gain of 5.4, which the rounded pair reports as 6. That is a point of
+> overstatement in a sentence promising a user what a morning's work buys them.
 
 1. `0 ≤ categoryScore ≤ 100` for every category
 2. `0 ≤ overall ≤ 100`

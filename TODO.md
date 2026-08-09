@@ -74,10 +74,17 @@ Milestones are specified in `DESIGN_REVIEW.md` §5. Each ends at a demonstrable 
 
 - [x] Rule registry — M0, generated from `RULES.md`
 - [x] Colour analyser — `DSA-COL-001` to `-004`, LAB grid bucketing — M3.1, `analysis/colour/`
-- [ ] **Scoring engine complete** — density normalisation, category weights, N/A handling, dual suppressed/unsuppressed
-- [ ] `score()` pure and independent of the snapshot
+- [x] **Scoring engine complete** — M3.2, `analysis/scoring/`. Density normalisation, category weights, N/A renormalisation, dual suppressed/unsuppressed
+- [x] `score()` pure and independent of the snapshot — takes issues plus denominators, nothing else
+- [x] `scan` answers `scanComplete` — score, grade, severity totals, rule counts, category breakdown, recommendations
 
-**Exit:** colour issues and a defensible score from fixtures with zero Figma mocking; all nine `HEALTH_SCORE.md` §11 invariants as passing property tests.
+**Exit:** colour issues and a defensible score from fixtures with zero Figma mocking; all nine `HEALTH_SCORE.md` §11 invariants as passing property tests. ✅ **M3 complete.**
+
+Carried out of M3.2:
+
+- [ ] **The §6 zero-point constants are provisional.** §6 commits M6 to validating them against fifteen or more real files, targeting mature systems at 85–95, average files 65–80, neglected files below 50. Until then the _formula_ is verified and the _calibration_ is not.
+- [ ] **`enabledByDefault` and `RuleOverride.enabled` are still not consulted.** The registry and the settings both carry them; nothing filters on either. Needs the settings tier — M6.
+- [ ] **Recommendation copy is the rule's own name and rationale.** §10's worked sentence — _"Apply text styles to 18 unstyled text nodes — estimated +5 points, Grade B → A"_ — needs per-rule remediation copy. `gradeAfter` supplies the grade half; M5 writes the wording alongside the four rules already missing rationale.
 
 **M3.1 complete** — the colour analyser, fixture-tested. No scoring and no bridge wiring: `scan` still answers `not-implemented`, because it cannot return a `scanComplete` without a score. Remaining in M3: the scoring engine, then wiring `scan`.
 

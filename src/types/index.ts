@@ -21,7 +21,9 @@ export type {
   Grade,
   HealthScore,
   Recommendation,
+  RuleCount,
   ScanStats,
+  SeverityTotals,
 } from './report';
 export { REPORT_SCHEMA_VERSION } from './report';
 
@@ -89,5 +91,5 @@ export {
   USER_SETTINGS_SCHEMA_VERSION,
 } from './settings';
 
-export type { EncodedSuppression, ExclusionReason, SuppressionRecord } from './suppression';
+export type { EncodedSuppression, SuppressionRecord } from './suppression';
 export { SUPPRESSION_SCHEMA_VERSION } from './suppression';
