@@ -6,6 +6,22 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ---
 
+## M3 — Colour analyser and scoring · _in progress_
+
+### M3.1 — the colour analyser
+
+- `utils/colour.ts` — the single owner of canonicalisation, sRGB→L\*a\*b\* and CIEDE2000. All five L\*a\*b\* reference values in `COLOUR_SIMILARITY.md` §4.4 and all twelve ΔE₀₀ values in §5 and §10 match to three decimals.
+- `analysis/colour/` — palette, clustering, and one function per rule. `DSA-COL-001` to `-004` complete.
+- `analysis/rules/context.ts` — shared fingerprinting, `NodeRef` denormalisation and occurrence capping, so the parts that must not vary across 31 rules do not.
+- **Found and fixed a bug that made the §7.3 diameter cap inert.** The diameter was measured over the candidate pairs, which are all within `T` by construction — so the maximum could never exceed the cap, and a six-step grey ramp came back as one cluster with the recommendation to consolidate all of it. Exactly the output §7.3 exists to prevent. Caught by the §10.8 test; `COLOUR_SIMILARITY.md` §7.3 amended.
+- **Resolved a contradiction in the specification.** `COLOUR_SIMILARITY.md` §2.2 said quantisation happens in the collector; `ARCHITECTURE.md` §3 and `DATA_MODEL.md` §2 both say the collector deliberately does not normalise colour and that `utils/colour` owns it. §2.2 corrected.
+- `detection.colour.ignoreAlphaBelow` added — specified by `SETTINGS.md` §3.1 and `COLOUR_SIMILARITY.md` §2.5, absent from the implemented settings.
+- The `analysis/**` 90% branch-coverage threshold **bit for the first time** at 87.4%. Raised to 90.6% by covering real behaviour and by deleting unreachable defensive branches rather than by lowering the gate.
+- 132 new tests, 546 total. 28 tamper cases, each verified to fail with its guard removed. Four of my own tests came back vacuous under tampering and were rewritten.
+- **`scan` still answers `not-implemented`.** It needs a score, and the scoring engine is the rest of M3.
+
+---
+
 ## M2 — Traversal, snapshot, exclusions · _complete_
 
 ### M2 close — spike harness deleted

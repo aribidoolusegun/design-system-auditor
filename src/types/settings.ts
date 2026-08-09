@@ -37,6 +37,19 @@ export interface DetectionSettings {
   readonly colour: {
     /** ΔE, CIEDE2000. 0.5–10.0. ~2.0 is the just-noticeable difference. */
     readonly similarityThreshold: number;
+    /**
+     * Paints below this opacity are ignored — `COLOUR_SIMILARITY.md` §2.5, §3.3.
+     *
+     * Added at M3: `SETTINGS.md` §3.1 and `COLOUR_SIMILARITY.md` specified it and the
+     * implemented settings did not carry it. A 2%-opacity fill renders as nothing, so
+     * its underlying value is arbitrary — reporting it as a duplicate colour is noise
+     * about a decision nobody made.
+     *
+     * Distinct from the fully-transparent *node* exclusion in `IGNORE_HEURISTICS.md`
+     * §9.2, which removes the node. A node at full opacity carrying a 2% fill is
+     * scanned; the fill is not.
+     */
+    readonly ignoreAlphaBelow: number;
   };
   readonly spacing: {
     readonly mode: SpacingMode;
@@ -196,7 +209,7 @@ export interface UserSettings {
 export const DEFAULT_PROJECT_SETTINGS = {
   schemaVersion: PROJECT_SETTINGS_SCHEMA_VERSION,
   detection: {
-    colour: { similarityThreshold: 2.0 },
+    colour: { similarityThreshold: 2.0, ignoreAlphaBelow: 0.05 },
     spacing: { mode: 'linear', base: 8, scale: [], tolerance: 0 },
     radius: { scale: [0, 2, 4, 8, 12, 16, 24] },
     typography: { scaleSource: 'styles' },

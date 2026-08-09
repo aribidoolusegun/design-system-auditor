@@ -114,8 +114,23 @@ describe('sandbox entry point', () => {
     expect(double.storage.get('ui.windowSize')).toEqual({ width: 700, height: 800 });
   });
 
-  it('rejects a spikeReport with no section rather than echoing rubbish', () => {
-    double.send({ type: 'spikeReport' });
+  /**
+   * A stale iframe against a fresh sandbox is a real state, not a hypothetical.
+   *
+   * Figma caches plugin bundles and the two halves are separate files, so a UI built
+   * before the M2 close can still be posting `runSpike` and `spikeReport` at a sandbox
+   * that no longer declares them. The `ready` handshake carries `protocolVersion` to
+   * *detect* the mismatch; this asserts the sandbox survives it in the meantime rather
+   * than acting on a message it no longer understands.
+   */
+  it('ignores message types that were removed from the contract', () => {
+    for (const removed of [
+      { type: 'runSpike', action: 'S3' },
+      { type: 'spikeReport', section: { id: 'S2', title: 'S2', results: [] } },
+    ]) {
+      double.send(removed);
+    }
+
     expect(double.posted).toHaveLength(0);
     expect(double.notifications).toHaveLength(0);
   });

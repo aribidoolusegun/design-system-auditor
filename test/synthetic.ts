@@ -58,6 +58,14 @@ export interface SyntheticOptions {
   readonly seed?: number;
   /** Distinct solid fill colours in circulation. */
   readonly palette?: number;
+  /**
+   * Make every Nth row hidden. `0` — the default — makes none.
+   *
+   * **Off by default on purpose.** The benchmark's recorded numbers are for a tree with
+   * no hidden nodes, and quietly changing the shape would invalidate `BENCHMARK.md`
+   * without changing a line of it. Tests that need genuinely excluded nodes opt in.
+   */
+  readonly hiddenEvery?: number;
 }
 
 const PALETTE_DEFAULT = 40;
@@ -138,6 +146,7 @@ function row(
   index: number,
   rand: () => number,
   palette: number,
+  hidden = false,
 ): CollectableNode {
   const id = nextId();
   const children: CollectableNode[] = [icon(nextId, rand, palette), text(nextId, index, palette)];
@@ -160,7 +169,7 @@ function row(
     id,
     name: 'Row',
     type: 'FRAME',
-    visible: true,
+    visible: !hidden,
     width: 320,
     height: 48,
     layoutMode: 'HORIZONTAL',
@@ -207,6 +216,7 @@ export function syntheticPages(options: SyntheticOptions): readonly WalkablePage
   const palette = options.palette ?? PALETTE_DEFAULT;
   const rand = mulberry32(options.seed ?? 0x5eed);
   const nextId = ids();
+  const hiddenEvery = options.hiddenEvery ?? 0;
 
   const perPage = Math.ceil(target / pageCount);
   const pages: WalkablePage[] = [];
@@ -232,7 +242,7 @@ export function syntheticPages(options: SyntheticOptions): readonly WalkablePage
 
         for (let r = 0; r < 12; r += 1) {
           const index = produced + inSection + inCard;
-          const built = row(nextId, index, rand, palette);
+          const built = row(nextId, index, rand, palette, hiddenEvery > 0 && r % hiddenEvery === 0);
           const size = rowSize(index, built.children?.[0]?.children?.length ?? 0);
           if (produced + inSection + inCard + size > target) break;
           rows.push(built);

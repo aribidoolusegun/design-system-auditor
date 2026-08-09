@@ -46,6 +46,7 @@ export default defineConfig({
         'src/types/index.ts',
         'src/bridge/index.ts',
         'src/analysis/index.ts',
+        'src/analysis/indexes/index.ts',
         'src/utils/index.ts',
         'src/types/rule-registry.ts',
         'src/ui/index.tsx',

@@ -192,6 +192,20 @@ function lintPasses(file) {
   }
 }
 
+/**
+ * Sweep any probe file a previous run left behind.
+ *
+ * Each case cleans up in a `finally`, which covers a throw and does not cover the
+ * process being killed — a Ctrl-C, a CI step timeout, an editor restart. The residue
+ * is a two-line file in `src/`, and the symptom is `format:check` failing on a file
+ * nobody wrote, several gates later and with no obvious connection to this script.
+ *
+ * Cheaper to make impossible than to diagnose once.
+ */
+for (const file of new Set(SUITE.flatMap(({ cases }) => cases.map((c) => c.file)))) {
+  rmSync(file, { force: true });
+}
+
 let failures = 0;
 let checked = 0;
 

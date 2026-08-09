@@ -41,7 +41,13 @@ Comparing raw floats would therefore split one design decision into several dist
 | `r`, `g`, `b` | 8 bits per channel, round half up | The precision Figma's own UI exposes. A designer works in hex; anything finer is noise they cannot see or control. |
 | `opacity`     | 2 decimal places (1%)             | Figma's UI shows paint opacity as an integer percentage.                                                           |
 
-Quantisation happens **once**, at collection time in `main/`, before anything enters the snapshot. Analysers never see raw floats.
+Quantisation happens **once**, through a single implementation, before any comparison.
+
+> **Corrected at M3.** This section originally said quantisation happens "at collection time in `main/`, before anything enters the snapshot", and that "analysers never see raw floats". It cannot, and it does not.
+>
+> `ARCHITECTURE.md` §3 and `DATA_MODEL.md` §2 both state that the collector deliberately does **not** normalise colour, precisely so that canonicalisation has one owner rather than two — and §2.4 below names that owner as `utils/colour`. Those statements and this one could not all be true. The collector stores Figma's raw 0–1 floats; `utils/colour` quantises.
+>
+> The property this section was protecting is intact: analysers never **compare** raw floats, because every comparison goes through `canonicalKey`. Two implementations of quantisation would have been the actual risk, and there is one.
 
 ### 2.3 Paint identity
 
@@ -304,6 +310,8 @@ Every adjacent step is below the default threshold of 2.0, so naive single-link 
 
 **Guard: no cluster may exceed `T_diameter = 3 × T`.** Clusters over the cap are split by repeatedly removing the member contributing the largest pairwise distance until every remaining pair is within the cap. Deterministic, and cheap because clusters are small.
 
+> **Implementation note — the diameter must be measured over _every_ pair.** The first M3 implementation reused the distances computed during indexing (§9.3), which by construction holds only pairs that came in **within `T`**. The maximum over those can never exceed `T`, which is a third of the cap — so the guard could never fire, and this exact grey ramp came back as one six-member cluster. Caught by the §10.8 test. Distances inside a cluster are now measured on demand, which §7.3's "cheap because clusters are small" already licenses.
+
 **The honest reading of this case.** With `T = 2.0`, adjacent ramp steps genuinely _are_ below the configured threshold, so reporting the adjacent pairs is correct behaviour — the ramp is tighter than the team's own stated tolerance. The guard prevents the catastrophic output, not the finding. A team with a deliberately tight ramp should lower `T` below their step size; the settings UI surfaces this when a cluster is detected inside a monotonic ramp.
 
 ### 7.4 Suppression keys
@@ -513,25 +521,25 @@ Union-find chains all six members (every adjacent step < 2.0). Diameter `#F5F5F5
 
 Every reference to this document from elsewhere in the specification.
 
-| Source                    | Requirement                                                  | Satisfied by                                  |
-| ------------------------- | ------------------------------------------------------------ | --------------------------------------------- |
-| `RULES.md` `DSA-COL-001`  | "normalised RGBA"                                            | §2.2, §2.4                                    |
-| `RULES.md` `DSA-COL-002`  | CIEDE2000 in L\*a\*b\* using `similarityThreshold`           | §4, §5, §6.2                                  |
-| `RULES.md` `DSA-COL-002`  | Clusters of ≥ 2 distinct values                              | §7.1                                          |
-| `RULES.md` `DSA-COL-002`  | Representative value + per-value occurrence counts           | §7.2                                          |
-| `RULES.md` `DSA-COL-003`  | Style value identity                                         | §8.2                                          |
-| `RULES.md` `DSA-COL-004`  | "normalised value exactly equals a local paint style"        | §8.1, §8.2                                    |
-| `RULES.md` `DSA-VAR-001`  | "normalised value exactly equals a `COLOR` variable"         | §8.1, §8.3                                    |
-| `RULES.md` `DSA-VAR-002`  | "nearest existing variable by ΔE within a widened threshold" | §6.3, §8.4                                    |
-| `SETTINGS.md` §3.1        | Justification for CIEDE2000 over RGB distance                | §5.1, §5.2                                    |
-| `SETTINGS.md` §3.1        | Default 2.0, range 0.5–10, meaning of each band              | §6.1, §6.2                                    |
-| `SETTINGS.md` §3.1        | `ignoreAlphaBelow` semantics                                 | §2.5, §3.3                                    |
-| `SETTINGS.md` §4.4        | Remote variables as valid match targets                      | §8.3                                          |
-| `ARCHITECTURE.md` §6.3    | LAB grid bucketing, Euclidean pre-filter                     | §9.2, §9.3 — **edge length corrected to 8·T** |
-| `DATA_MODEL.md` §2        | `canonicalValue`, single owner in `utils/colour`             | §1, §2.4                                      |
-| `DATA_MODEL.md` §2.1      | Pairwise member keys for cluster suppression                 | §7.4                                          |
-| `HEALTH_SCORE.md` §11.8   | Deterministic output                                         | §4.3, §7.2, §8.3                              |
-| `IGNORE_HEURISTICS.md` §3 | Colour identity for `subtreeDistinctFills`                   | §2.4                                          |
+| Source                    | Requirement                                                  | Satisfied by                                   |
+| ------------------------- | ------------------------------------------------------------ | ---------------------------------------------- |
+| `RULES.md` `DSA-COL-001`  | "normalised RGBA"                                            | §2.2, §2.4                                     |
+| `RULES.md` `DSA-COL-002`  | CIEDE2000 in L\*a\*b\* using `similarityThreshold`           | §4, §5, §6.2                                   |
+| `RULES.md` `DSA-COL-002`  | Clusters of ≥ 2 distinct values                              | §7.1                                           |
+| `RULES.md` `DSA-COL-002`  | Representative value + per-value occurrence counts           | §7.2                                           |
+| `RULES.md` `DSA-COL-003`  | Style value identity                                         | §8.2                                           |
+| `RULES.md` `DSA-COL-004`  | "normalised value exactly equals a local paint style"        | §8.1, §8.2                                     |
+| `RULES.md` `DSA-VAR-001`  | "normalised value exactly equals a `COLOR` variable"         | §8.1, §8.3                                     |
+| `RULES.md` `DSA-VAR-002`  | "nearest existing variable by ΔE within a widened threshold" | §6.3, §8.4                                     |
+| `SETTINGS.md` §3.1        | Justification for CIEDE2000 over RGB distance                | §5.1, §5.2                                     |
+| `SETTINGS.md` §3.1        | Default 2.0, range 0.5–10, meaning of each band              | §6.1, §6.2                                     |
+| `SETTINGS.md` §3.1        | `ignoreAlphaBelow` semantics                                 | §2.5, §3.3 — added to the settings model at M3 |
+| `SETTINGS.md` §4.4        | Remote variables as valid match targets                      | §8.3                                           |
+| `ARCHITECTURE.md` §6.3    | LAB grid bucketing, Euclidean pre-filter                     | §9.2, §9.3 — **edge length corrected to 8·T**  |
+| `DATA_MODEL.md` §2        | `canonicalValue`, single owner in `utils/colour`             | §1, §2.4                                       |
+| `DATA_MODEL.md` §2.1      | Pairwise member keys for cluster suppression                 | §7.4                                           |
+| `HEALTH_SCORE.md` §11.8   | Deterministic output                                         | §4.3, §7.2, §8.3                               |
+| `IGNORE_HEURISTICS.md` §3 | Colour identity for `subtreeDistinctFills`                   | §2.4                                           |
 
 ---
 

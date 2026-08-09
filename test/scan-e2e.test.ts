@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { runExclusionPipeline } from '../src/analysis/index';
+import { analyseColour, runExclusionPipeline } from '../src/analysis/index';
 import {
   createCancellation,
   createScanSession,
   walk,
   type WalkablePage,
 } from '../src/main/engine/index';
-import { DEFAULT_PROJECT_SETTINGS, type FileSnapshot } from '../src/types/index';
+import {
+  DEFAULT_PROJECT_SETTINGS,
+  DEFAULT_USER_SETTINGS,
+  type FileSnapshot,
+} from '../src/types/index';
 import { recordSnapshot } from '../src/main/recorder';
 import { countNodes, syntheticPages } from './synthetic';
 
@@ -216,5 +220,126 @@ describe('stopping', () => {
     expect(snapshot.fileName).toBe('Synthetic');
     expect(snapshot.schemaVersion).toBe(1);
     expect(Array.isArray(snapshot.localStyles)).toBe(true);
+  });
+});
+
+describe('the colour analyser over a collected snapshot — M3.1', () => {
+  /**
+   * `TODO.md` §M3: *"colour issues … from fixtures with zero Figma mocking."*
+   *
+   * The analyser's own suite builds snapshots by hand, which is right for asserting a
+   * threshold. This asserts something that suite cannot: that the analyser reads what
+   * the **collector actually writes**. A field the collector names differently, or a
+   * paint shape it emits that the palette does not recognise, produces a clean bill of
+   * health in every hand-built test and finds nothing on a real file.
+   */
+  async function analyse(nodeCount = 5_000) {
+    const snapshot = await collect(pages(nodeCount));
+    const eligibility = runExclusionPipeline(snapshot, DEFAULT_PROJECT_SETTINGS);
+
+    return {
+      snapshot,
+      analysis: analyseColour(snapshot, {
+        project: DEFAULT_PROJECT_SETTINGS,
+        performance: DEFAULT_USER_SETTINGS.performance,
+        eligibility,
+      }),
+    };
+  }
+
+  it('finds the palette the generator actually produced', async () => {
+    const { analysis } = await analyse();
+
+    // The generator circulates 40 colours. The palette must see them through the real
+    // collector's `PaintSnapshot` shape — not through a hand-written double of it.
+    expect(analysis.palette.byKey.size).toBeGreaterThan(1);
+    expect(analysis.palette.paintsSeen).toBeGreaterThan(0);
+    expect(analysis.palette.truncated).toBe(false);
+  });
+
+  it('produces issues, and every one is well-formed', async () => {
+    const { analysis } = await analyse();
+    expect(analysis.issues.length).toBeGreaterThan(0);
+
+    for (const issue of analysis.issues) {
+      expect(issue.id).not.toBe('');
+      expect(issue.fingerprint).not.toBe('');
+      expect(issue.category).toBe('colour');
+      expect(issue.occurrenceCount).toBeGreaterThan(0);
+      // §3.3: the count is exact and separate from the stored refs, which are capped.
+      expect(issue.occurrences.length).toBeLessThanOrEqual(issue.occurrenceCount);
+      expect(issue.title).not.toBe('');
+      expect(issue.detail).not.toBe('');
+    }
+  });
+
+  it('denormalises node references the UI can render without a round trip', async () => {
+    const { analysis } = await analyse();
+    const refs = analysis.issues.flatMap((issue) => [...issue.occurrences]);
+    expect(refs.length).toBeGreaterThan(0);
+
+    for (const ref of refs.slice(0, 200)) {
+      // §3.2 denormalises these precisely so the iframe never has to ask Figma. An
+      // empty name or page name here is a round trip the UI cannot make.
+      expect(ref.id).not.toBe('');
+      expect(ref.name).not.toBe('');
+      expect(ref.type).not.toBe('');
+      expect(ref.pageName).not.toBe('');
+    }
+  });
+
+  it('never reports a node the exclusion pipeline made colour-exempt', async () => {
+    // Opts into hidden rows. Without them nothing in the tree is colour-exempt and the
+    // assertion below passes over an empty set — which is how a test comes to prove
+    // nothing while looking thorough. The precondition is asserted for that reason.
+    const snapshot = await collect(syntheticPages({ nodes: 5_000, pages: 3, hiddenEvery: 4 }));
+    const eligibility = runExclusionPipeline(snapshot, DEFAULT_PROJECT_SETTINGS);
+    const analysis = analyseColour(snapshot, {
+      project: DEFAULT_PROJECT_SETTINGS,
+      performance: DEFAULT_USER_SETTINGS.performance,
+      eligibility,
+    });
+
+    const exemptIds = new Set(
+      snapshot.nodes
+        .filter((_, index) => eligibility.nodes[index]?.mask.colour !== true)
+        .map((node) => node.id),
+    );
+    expect(exemptIds.size).toBeGreaterThan(0);
+
+    // The invariant that keeps the score honest: numerator and denominator describe
+    // the same population. A rule reporting an exempt node inflates the numerator
+    // against a denominator that never counted it.
+    for (const issue of analysis.issues) {
+      for (const ref of issue.occurrences) expect(exemptIds.has(ref.id)).toBe(false);
+    }
+  });
+
+  it('issue ids are unique across every rule in one run', async () => {
+    const { analysis } = await analyse();
+    const ids = analysis.issues.map((issue) => issue.id);
+    // They key React rows. A collision drops a row silently rather than loudly.
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('is deterministic — same snapshot, identical issues', async () => {
+    // `HEALTH_SCORE.md` §11.8 requires bit-identical results for identical inputs, and
+    // a `Map` iteration order or an unstable sort is how that quietly stops being true.
+    const first = await analyse(3_000);
+    const second = await analyse(3_000);
+
+    expect(JSON.stringify(first.analysis.issues)).toBe(JSON.stringify(second.analysis.issues));
+  });
+
+  it('reports nothing about an empty file rather than throwing', async () => {
+    const snapshot = await collect([]);
+    const analysis = analyseColour(snapshot, {
+      project: DEFAULT_PROJECT_SETTINGS,
+      performance: DEFAULT_USER_SETTINGS.performance,
+      eligibility: runExclusionPipeline(snapshot, DEFAULT_PROJECT_SETTINGS),
+    });
+
+    expect(analysis.issues).toEqual([]);
+    expect(analysis.palette.byKey.size).toBe(0);
   });
 });

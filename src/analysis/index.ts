@@ -21,3 +21,37 @@ export {
   structuralSignature,
 } from './indexes/index';
 export type { ColourIndex, ColourOccurrence, ComponentIndex } from './indexes/index';
+
+export { analyseColour } from './colour/index';
+export type { ColourAnalyserOptions, ColourAnalysis } from './colour/index';
+export {
+  buildPalette,
+  clusterPalette,
+  clusterSuppressionKeys,
+  DISTINCT_COLOUR_CAP,
+  indexPaintStyles,
+  ruleDuplicateRawColour,
+  ruleNearDuplicateColour,
+  ruleRawColourMatchesStyle,
+  ruleUnusedColourStyle,
+} from './colour/index';
+export type {
+  ClusterMember,
+  ClusterResult,
+  ColourCluster,
+  ColourRuleInput,
+  PaintSlot,
+  PaintUse,
+  Palette,
+  PaletteEntry,
+} from './colour/index';
+
+export {
+  buildIssue,
+  createOrdinals,
+  nodeFingerprint,
+  nodeRef,
+  plural,
+  valueFingerprint,
+} from './rules/context';
+export type { AnalyserContext, IssueDraft } from './rules/context';

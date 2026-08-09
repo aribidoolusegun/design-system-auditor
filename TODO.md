@@ -72,12 +72,20 @@ Milestones are specified in `DESIGN_REVIEW.md` §5. Each ends at a demonstrable 
 
 ## M3 · First analyser and scoring
 
-- [ ] Rule registry
-- [ ] Colour analyser — `DSA-COL-001` to `-004`, LAB grid bucketing
+- [x] Rule registry — M0, generated from `RULES.md`
+- [x] Colour analyser — `DSA-COL-001` to `-004`, LAB grid bucketing — M3.1, `analysis/colour/`
 - [ ] **Scoring engine complete** — density normalisation, category weights, N/A handling, dual suppressed/unsuppressed
 - [ ] `score()` pure and independent of the snapshot
 
 **Exit:** colour issues and a defensible score from fixtures with zero Figma mocking; all nine `HEALTH_SCORE.md` §11 invariants as passing property tests.
+
+**M3.1 complete** — the colour analyser, fixture-tested. No scoring and no bridge wiring: `scan` still answers `not-implemented`, because it cannot return a `scanComplete` without a score. Remaining in M3: the scoring engine, then wiring `scan`.
+
+Carried out of M3.1:
+
+- [ ] **`DSA-COL-002` fingerprints on its representative value**, not on the cluster. `DATA_MODEL.md` §2.1 requires member-wise pairwise suppression and `clusterSuppressionKeys` produces those keys — but nothing consumes them until M6 builds the persistence layer. The representative is stable enough to key a UI row and is **not** a suppression key.
+- [ ] **`enabledByDefault` is not consulted.** The registry carries it; the analyser runs all four rules. Needs the settings tier — M6.
+- [ ] **`IssueEvidence` is still `{ category }`.** The colour rules put their evidence in `detail` as prose, which the UI cannot filter or sort on. `DATA_MODEL.md` §3.3 anticipates per-rule variants; M4 will want them for the detail panel.
 
 ---
 
