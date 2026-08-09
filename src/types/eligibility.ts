@@ -32,6 +32,8 @@ export type ExclusionReasonCode =
   // §9 structural — every category.
   | 'zero-area'
   | 'transparent'
+  | 'clipped-out'
+  | 'cover-frame'
   | 'loose-canvas'
   // §10 overrides, recorded so a user can see why a heuristic did *not* apply.
   | 'force-included'

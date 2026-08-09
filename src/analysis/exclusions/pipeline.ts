@@ -26,10 +26,12 @@
 
 import {
   ALL_CATEGORIES,
+  NO_PARENT,
   ARTWORK_MASKS,
   FULLY_ELIGIBLE,
   FULLY_EXEMPT,
   type ExclusionReasonCode,
+  type BoundingBox,
   type ExemptionMask,
   type EligibilityReport,
   type FileSnapshot,
@@ -89,6 +91,89 @@ function isComponentDefinition(node: NodeSnapshot): boolean {
   return node.type === 'COMPONENT' || node.type === 'COMPONENT_SET';
 }
 
+/** Do two absolute boxes share any area? Touching edges do not count as overlap. */
+function overlaps(a: BoundingBox, b: BoundingBox): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+/**
+ * §9.3 — clipped out.
+ *
+ * Common in real files: carousel slides parked off-stage, states pushed out of view
+ * rather than hidden, content left outside a frame's bounds. None of it renders.
+ *
+ * **An absent bounding box means "cannot tell", never "outside".** A node with no
+ * readable box is left eligible. Treating a missing fact as a positive finding is
+ * how a tool excludes half a file and reports it as clean.
+ *
+ * The ancestor walk is capped at **12 levels** per §9.3: beyond that the cost of
+ * the check exceeds its value, and the node is treated as visible.
+ */
+const CLIP_ANCESTOR_LIMIT = 12;
+
+function isClippedOut(snapshot: FileSnapshot, index: number): boolean {
+  const box = snapshot.nodes[index]?.absoluteBoundingBox;
+  if (box === undefined || box === null) return false;
+
+  let parent = snapshot.parentIndex[index];
+
+  for (let level = 0; level < CLIP_ANCESTOR_LIMIT; level += 1) {
+    if (parent === undefined || parent === NO_PARENT) return false;
+
+    const ancestor = snapshot.nodes[parent];
+    if (ancestor === undefined) return false;
+
+    if (ancestor.clipsContent === true) {
+      const clip = ancestor.absoluteBoundingBox;
+      // The clipper's own box is unreadable, so containment is undecidable. Only
+      // the *nearest* clipping ancestor governs, so this is the answer, not a
+      // reason to keep looking further up.
+      if (clip === undefined || clip === null) return false;
+      return !overlaps(box, clip);
+    }
+
+    parent = snapshot.parentIndex[parent];
+  }
+
+  return false;
+}
+
+/**
+ * §9.4 — the cover frame and everything inside it.
+ *
+ * §9.4 names the thumbnail node. The subtree is exempted too, which is an
+ * interpretation and worth stating: a cover frame's contents are the same marketing
+ * artwork as the frame, and exempting the frame while auditing its two hundred
+ * children would report exactly the findings §9.4 exists to suppress.
+ *
+ * The `undefined`/`null` early-out is a cost guard, not a correctness one: no node id
+ * equals either value, so the loop below would return an empty set anyway. It exists
+ * so that the common case — a file with no cover frame — does not pay for a pass over
+ * 250,000 nodes. The distinction it documents still matters (`undefined` means never
+ * collected, `null` means collected and defaulted) and neither exempts anything.
+ */
+function coverFrameSubtree(snapshot: FileSnapshot): ReadonlySet<number> {
+  const thumbnailId = snapshot.thumbnailNodeId;
+  if (thumbnailId === undefined || thumbnailId === null) return new Set<number>();
+
+  const inSubtree = new Set<number>();
+
+  // Forwards, because `parentIndex[i] < i` means a parent's membership is always
+  // settled before its children are reached.
+  for (const [index, node] of snapshot.nodes.entries()) {
+    if (node.id === thumbnailId) {
+      inSubtree.add(index);
+      continue;
+    }
+    const parent = snapshot.parentIndex[index];
+    if (parent !== undefined && parent !== NO_PARENT && inSubtree.has(parent)) {
+      inSubtree.add(index);
+    }
+  }
+
+  return inSubtree;
+}
+
 /**
  * §9.5 — loose canvas content. Off by default.
  *
@@ -145,6 +230,7 @@ export function runExclusionPipeline(
   const framedPages = exclusions.excludeLooseCanvasContent
     ? pagesWithFrames(snapshot)
     : new Set<number>();
+  const coverFrame = exclusions.excludeCoverFrame ? coverFrameSubtree(snapshot) : new Set<number>();
 
   const nodes: NodeEligibility[] = [];
   const counts: Record<RuleCategory, number> = {
@@ -215,11 +301,19 @@ export function runExclusionPipeline(
     let mask: ExemptionMask = FULLY_ELIGIBLE;
 
     if (!forced) {
+      // Ordered cheapest-first, and by certainty. Zero-area is arithmetic on two
+      // numbers; clipped-out walks up to twelve ancestors. The first match wins, so
+      // the reason a user sees is the most definite one that applied.
       let structural: ExclusionReasonCode | null = null;
-      if (isZeroArea(node)) structural = 'zero-area';
-      else if (exclusions.excludeFullyTransparent && isTransparent(node))
+      if (isZeroArea(node)) {
+        structural = 'zero-area';
+      } else if (exclusions.excludeFullyTransparent && isTransparent(node)) {
         structural = 'transparent';
-      else if (
+      } else if (coverFrame.has(index)) {
+        structural = 'cover-frame';
+      } else if (exclusions.excludeClippedOut && isClippedOut(snapshot, index)) {
+        structural = 'clipped-out';
+      } else if (
         exclusions.excludeLooseCanvasContent &&
         node.depth === 0 &&
         !FRAME_LIKE.has(node.type) &&

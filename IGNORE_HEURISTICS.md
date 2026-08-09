@@ -175,11 +175,7 @@ These are not artwork classes. They are nodes that cannot meaningfully carry a d
 
 Worth calling out separately because **`ignoreHiddenLayers` does not catch this.** A node with `visible: true` and `opacity: 0` is a distinct and common case — it appears throughout prototypes and animation-ready components — and every rule would otherwise treat it as live UI.
 
-> **Not implemented at M2.2 — §9.3 and §9.4 are blocked on two collector fields.**
->
-> Clipped-out detection needs `absoluteBoundingBox` and an ancestor's `clipsContent`; cover-frame detection needs the page's designated thumbnail node. `NodeSnapshot` carries none of them, and M2.2 was scoped not to change the collector.
->
-> Both are additive: two optional fields on `NodeSnapshot` and one on `PageSnapshot`, filled in `collectors/node.ts` and `collectors/document.ts`. Everything else in §9 is implemented. Flagged rather than skipped silently, because a structural exclusion that is specified and absent looks identical to one that ran and found nothing.
+> **All of §9 is implemented as of M2.3.** §9.3 and §9.4 were blocked at M2.2 on three collector fields — `NodeSnapshot.absoluteBoundingBox`, `NodeSnapshot.clipsContent` and the file's designated thumbnail node — all three added additively in M2.3 and all three optional. See `DATA_MODEL.md` §9.2.
 
 ### 9.3 Clipped out
 
@@ -187,9 +183,27 @@ The node's absolute bounds fall entirely outside the nearest ancestor with `clip
 
 Common in real files: content parked outside a frame's visible area, carousel slides positioned off-stage, states pushed out of view rather than hidden. None of it renders. The ancestor walk is capped at 12 levels; beyond that the node is treated as visible, because the cost of the check exceeds its value.
 
+Three details settled during implementation:
+
+- **Overlap, not containment.** A node half outside the clip still renders, and a designer can point at it on screen. Only a node sharing _no area_ with the clip is excluded. Shared edges do not count as area.
+- **The nearest clipping ancestor is the only one consulted.** Once found, its verdict is final — the walk does not continue upward looking for a tighter clip. A generous inner clip legitimately rescues content that an outer frame would have cut.
+- **A missing bounding box means "cannot tell", never "outside".** `absoluteBoundingBox` is optional, so a snapshot may carry none — for the node or for the clipper. Either way the node stays eligible. Reading an absent fact as a positive finding is how a tool excludes half a file and reports it as clean.
+
 ### 9.4 Cover frame
 
-The page's designated thumbnail. It is marketing artwork about the file, not part of the product the file describes.
+The file's designated thumbnail. It is marketing artwork about the file, not part of the product the file describes.
+
+**Correction: the thumbnail is per file, not per page.** This section originally said "the page's designated thumbnail". Figma has no such concept — `PageNode` exposes no thumbnail, and the only API is `figma.getFileThumbnailNodeAsync()`, which returns a single node for the whole file. It therefore lands as `FileSnapshot.thumbnailNodeId`, not a field on `PageSnapshot`.
+
+**The subtree is exempted too**, which goes slightly beyond the sentence above and is worth stating plainly: a cover frame's contents are the same marketing artwork as the frame itself, so exempting the frame while auditing its children would report exactly the findings this section exists to suppress.
+
+`thumbnailNodeId` distinguishes three states, and they are not interchangeable:
+
+| Value       | Meaning                                      | Effect                            |
+| ----------- | -------------------------------------------- | --------------------------------- |
+| `undefined` | never collected                              | exempts nothing                   |
+| `null`      | collected; the file uses Figma's default     | exempts nothing                   |
+| a node id   | collected; the file designates a cover frame | exempts that node and its subtree |
 
 ### 9.5 Loose canvas content — _off by default_
 

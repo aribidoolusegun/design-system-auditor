@@ -22,6 +22,7 @@
 
 import type {
   AutoLayoutSnapshot,
+  BoundingBox,
   BoundVariablesSnapshot,
   ComponentSnapshot,
   CornerSnapshot,
@@ -47,6 +48,8 @@ export interface CollectableNode {
   readonly width?: number;
   readonly height?: number;
   readonly children?: readonly CollectableNode[];
+  readonly absoluteBoundingBox?: unknown;
+  readonly clipsContent?: unknown;
 
   readonly fills?: unknown;
   readonly strokes?: unknown;
@@ -245,6 +248,28 @@ function collectStrokeWeights(node: CollectableNode): StrokeSnapshot | null {
   };
 }
 
+/**
+ * Absolute bounds, or `null` when Figma cannot compute them.
+ *
+ * `null` rather than a zeroed box. A default of `{0,0,0,0}` would place the node at
+ * the page origin, and §9.3's containment test would then find it outside every
+ * clipping frame and exclude it — a fabricated fact producing a real exclusion.
+ */
+function collectBounds(value: unknown): BoundingBox | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const rect = value as Record<string, unknown>;
+
+  // All four or none. A partial rect is not a rect, and half-reading one would put
+  // a plausible-looking box into the snapshot that describes nothing.
+  const x = numberOrNull(rect.x);
+  const y = numberOrNull(rect.y);
+  const width = numberOrNull(rect.width);
+  const height = numberOrNull(rect.height);
+  if (x === null || y === null || width === null || height === null) return null;
+
+  return { x, y, width, height };
+}
+
 function collectAutoLayout(node: CollectableNode): AutoLayoutSnapshot | null {
   const mode = node.layoutMode;
   if (mode !== 'HORIZONTAL' && mode !== 'VERTICAL' && mode !== 'GRID') return null;
@@ -348,6 +373,16 @@ export function collectNode(node: CollectableNode, context: NodeContext): NodeSn
 
     width: numberOr(node.width, 0),
     height: numberOr(node.height, 0),
+
+    // Both spread conditionally: the fields are optional in the model, and writing
+    // `undefined` explicitly is not the same as omitting the key under
+    // `exactOptionalPropertyTypes`.
+    ...('absoluteBoundingBox' in node
+      ? { absoluteBoundingBox: collectBounds(node.absoluteBoundingBox) }
+      : {}),
+    // Only a real boolean. A node type that cannot clip leaves the key absent, and
+    // §9.3 relies on telling "not a clipping container" from "does not clip".
+    ...(typeof node.clipsContent === 'boolean' ? { clipsContent: node.clipsContent } : {}),
 
     fills: collectPaints(node.fills),
     strokes: collectPaints(node.strokes),

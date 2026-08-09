@@ -10,9 +10,14 @@ import { collectDocument, type DocumentSource } from './document';
  * what to bind to. Without them those rules can detect a raw value but cannot say
  * what to do about it — which is the half users act on.
  */
-function source(overrides: Partial<Record<keyof DocumentSource, unknown[]>> = {}): DocumentSource {
+type ListKeys = Exclude<keyof DocumentSource, 'getFileThumbnailNodeAsync'>;
+
+function source(
+  overrides: Partial<Record<ListKeys, unknown[]>> = {},
+  thumbnail: { readonly id?: unknown } | null = null,
+): DocumentSource {
   const empty = (): Promise<readonly unknown[]> => Promise.resolve([]);
-  const of = (key: keyof DocumentSource) => (): Promise<readonly unknown[]> =>
+  const of = (key: ListKeys) => (): Promise<readonly unknown[]> =>
     Promise.resolve(overrides[key] ?? []);
 
   return {
@@ -32,6 +37,7 @@ function source(overrides: Partial<Record<keyof DocumentSource, unknown[]>> = {}
     getLocalVariableCollectionsAsync: overrides.getLocalVariableCollectionsAsync
       ? of('getLocalVariableCollectionsAsync')
       : empty,
+    getFileThumbnailNodeAsync: () => Promise.resolve(thumbnail),
   };
 }
 
@@ -271,10 +277,15 @@ describe('reading behaviour', () => {
       getLocalGridStylesAsync: gated('grid'),
       getLocalVariablesAsync: gated('variables'),
       getLocalVariableCollectionsAsync: gated('collections'),
+      getFileThumbnailNodeAsync: async () => {
+        started.push('thumbnail');
+        await gate;
+        return null;
+      },
     });
 
-    // All six have started before any has resolved. Sequential reads would show one.
-    expect(started).toHaveLength(6);
+    // All seven have started before any has resolved. Sequential reads would show one.
+    expect(started).toHaveLength(7);
     resolveAll();
     await pending;
   });
@@ -302,6 +313,27 @@ describe('reading behaviour', () => {
       localStyles: [],
       localVariables: [],
       variableCollections: [],
+      thumbnailNodeId: null,
     });
+  });
+});
+
+describe('file thumbnail — §9.4', () => {
+  it('records the thumbnail node id', async () => {
+    // Per **file**, not per page: figma.getFileThumbnailNodeAsync returns one node
+    // for the whole document. IGNORE_HEURISTICS §9.4 said "the page's designated
+    // thumbnail", which the platform has no concept of.
+    const catalogues = await collectDocument(source({}, { id: '1:99' }));
+    expect(catalogues.thumbnailNodeId).toBe('1:99');
+  });
+
+  it('records null when the file uses the default thumbnail', async () => {
+    // `null` is a read that found nothing; `undefined` on the snapshot would mean
+    // the scan never asked. §9.4 must not exempt anything in the second case.
+    expect((await collectDocument(source({}, null))).thumbnailNodeId).toBeNull();
+  });
+
+  it('records null for a thumbnail node with no readable id', async () => {
+    expect((await collectDocument(source({}, {}))).thumbnailNodeId).toBeNull();
   });
 });

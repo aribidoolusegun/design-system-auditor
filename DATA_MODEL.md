@@ -421,6 +421,30 @@ Reading `boundVariables.cornerRadius` or `boundVariables.strokeWeight` returns `
 
 ---
 
+### 9.2 Additive fields for the structural exclusions (M2.3)
+
+`IGNORE_HEURISTICS.md` §9.3 and §9.4 need three facts the M2.1 snapshot did not carry. All three are **optional**, so every snapshot written before M2.3 remains a valid `FileSnapshot` and no analyser is obliged to read them.
+
+| Field                              | Type                  | Source                              |
+| ---------------------------------- | --------------------- | ----------------------------------- |
+| `NodeSnapshot.absoluteBoundingBox` | `BoundingBox \| null` | `node.absoluteBoundingBox`          |
+| `NodeSnapshot.clipsContent`        | `boolean`             | `node.clipsContent`                 |
+| `FileSnapshot.thumbnailNodeId`     | `string \| null`      | `figma.getFileThumbnailNodeAsync()` |
+
+Four decisions worth recording, because each has a plausible-looking alternative that is wrong:
+
+**An unreadable box is `null`, not a zeroed box.** `{ x: 0, y: 0, width: 0, height: 0 }` is a valid rectangle at the page origin. Defaulting to it would place every unmeasurable node at the top-left corner, and §9.3's containment test would then exclude a large part of a file with complete confidence.
+
+**`clipsContent` is absent rather than `false` when the node has no such property.** Only frame-like nodes have it. `undefined` means "not a clipping container at all"; `false` means "a container that has clipping switched off". §9.3 only consults ancestors that clip, so collapsing the two would not change today's answer — but it would erase the distinction for any future rule that cares, and `exactOptionalPropertyTypes` makes preserving it free.
+
+**The thumbnail lives on `FileSnapshot`, not `PageSnapshot`.** Figma has no per-page thumbnail; `PageNode` exposes nothing of the kind and the only API is file-scoped. `IGNORE_HEURISTICS.md` §9.4 said "the page's designated thumbnail" and has been corrected.
+
+**`undefined` and `null` are distinct on `thumbnailNodeId`.** `undefined` means the scan never read it; `null` means it was read and the file uses Figma's default. Only the third state — an actual node id — exempts anything. Nothing may be excluded on the strength of a fact that was never gathered.
+
+The collector still does no analysis: it records the box, the flag and the id. The ancestor walk, the overlap test, the 12-level cap and the subtree exemption all live in `src/analysis/exclusions/pipeline.ts`.
+
+---
+
 ## 10. Open items deferred to later milestones
 
 | Item                         | Deferred to | Why                                              |

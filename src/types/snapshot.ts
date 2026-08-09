@@ -187,6 +187,21 @@ export interface StyleRefSnapshot {
   readonly grid: string | null;
 }
 
+/**
+ * Absolute bounds on the page, excluding rendered effects like shadows and strokes.
+ *
+ * Absolute rather than relative: `IGNORE_HEURISTICS.md` §9.3 compares a node's box
+ * against a clipping *ancestor's* box, and relative coordinates would have to be
+ * composed through every frame between them — arithmetic the collector has no
+ * business doing and would get wrong under rotation.
+ */
+export interface BoundingBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 // ── The node ────────────────────────────────────────────────────────────────
 
 export interface NodeSnapshot {
@@ -208,6 +223,28 @@ export interface NodeSnapshot {
 
   readonly width: number;
   readonly height: number;
+
+  /**
+   * **Optional, added at M2.3.** Absent for a node type that has no bounds, and
+   * `null` when Figma cannot compute one.
+   *
+   * Optional rather than required so a snapshot produced before this field existed
+   * still satisfies the type — and so a consumer must decide what to do when it is
+   * missing rather than reading a fabricated zero. `IGNORE_HEURISTICS.md` §9.3
+   * treats an absent box as "cannot tell", which is honest, where a default of
+   * `{0,0,0,0}` would place every node at the origin and clip half a file.
+   */
+  readonly absoluteBoundingBox?: BoundingBox | null;
+
+  /**
+   * **Optional, added at M2.3.** Whether this frame clips its children.
+   *
+   * Absent on any node type that cannot clip, which is most of them. `undefined`
+   * and `false` are deliberately different: the first means "not a clipping
+   * container", the second means "a container that does not clip", and §9.3's
+   * ancestor walk needs to distinguish them.
+   */
+  readonly clipsContent?: boolean;
 
   readonly fills: readonly PaintSnapshot[];
   readonly strokes: readonly PaintSnapshot[];
@@ -323,4 +360,21 @@ export interface FileSnapshot {
   readonly localStyles: readonly StyleSnapshot[];
   readonly localVariables: readonly VariableSnapshot[];
   readonly variableCollections: readonly VariableCollectionSnapshot[];
+
+  /**
+   * The node designated as the file's thumbnail, or `null` for the default.
+   * **Optional, added at M2.3.**
+   *
+   * **On `FileSnapshot`, not `PageSnapshot`, and that is a correction.**
+   * `IGNORE_HEURISTICS.md` §9.4 describes "the page's designated thumbnail", but
+   * Figma has no per-page thumbnail: `figma.getFileThumbnailNodeAsync()` returns a
+   * single node for the whole file. Modelling it per page would have invented a
+   * concept the platform does not have, and every page but one would carry `null`
+   * forever. §9.4 amended.
+   *
+   * `undefined` means the scan did not read it; `null` means it was read and the
+   * file uses the default thumbnail. §9.4 must not exempt anything in the first
+   * case, and has nothing to exempt in the second.
+   */
+  readonly thumbnailNodeId?: string | null;
 }

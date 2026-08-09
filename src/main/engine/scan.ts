@@ -28,6 +28,7 @@ export async function scan(options: ScanOptions): Promise<FileSnapshot> {
     getLocalGridStylesAsync: () => figma.getLocalGridStylesAsync(),
     getLocalVariablesAsync: () => figma.variables.getLocalVariablesAsync(),
     getLocalVariableCollectionsAsync: () => figma.variables.getLocalVariableCollectionsAsync(),
+    getFileThumbnailNodeAsync: () => figma.getFileThumbnailNodeAsync(),
   };
 
   const [resolution, catalogues] = await Promise.all([

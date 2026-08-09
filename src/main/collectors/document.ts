@@ -36,12 +36,21 @@ export interface DocumentSource {
   getLocalGridStylesAsync(): Promise<readonly unknown[]>;
   getLocalVariablesAsync(): Promise<readonly unknown[]>;
   getLocalVariableCollectionsAsync(): Promise<readonly unknown[]>;
+  /**
+   * The node used as the file's thumbnail, or `null` for the default.
+   *
+   * Per **file**, not per page — Figma has no per-page thumbnail. See the note on
+   * `FileSnapshot.thumbnailNodeId`.
+   */
+  getFileThumbnailNodeAsync(): Promise<{ readonly id?: unknown } | null>;
 }
 
 export interface DocumentCatalogues {
   readonly localStyles: readonly StyleSnapshot[];
   readonly localVariables: readonly VariableSnapshot[];
   readonly variableCollections: readonly VariableCollectionSnapshot[];
+  /** `null` when the file uses the default thumbnail. */
+  readonly thumbnailNodeId: string | null;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -196,7 +205,7 @@ function collectCollections(raw: readonly unknown[]): readonly VariableCollectio
 /**
  * Reads every catalogue.
  *
- * The six calls run **concurrently**. They are independent reads and on a large
+ * The seven calls run **concurrently**. They are independent reads and on a large
  * design-system file they are not free — serialising them would add their sum to
  * every scan for no reason. A single failure fails the scan, which is correct:
  * without the variables catalogue the `DSA-VAR-*` rules would silently report
@@ -204,13 +213,14 @@ function collectCollections(raw: readonly unknown[]): readonly VariableCollectio
  * claims is worse than one that reports an error.
  */
 export async function collectDocument(source: DocumentSource): Promise<DocumentCatalogues> {
-  const [paint, text, effect, grid, variables, collections] = await Promise.all([
+  const [paint, text, effect, grid, variables, collections, thumbnail] = await Promise.all([
     source.getLocalPaintStylesAsync(),
     source.getLocalTextStylesAsync(),
     source.getLocalEffectStylesAsync(),
     source.getLocalGridStylesAsync(),
     source.getLocalVariablesAsync(),
     source.getLocalVariableCollectionsAsync(),
+    source.getFileThumbnailNodeAsync(),
   ]);
 
   return {
@@ -222,5 +232,6 @@ export async function collectDocument(source: DocumentSource): Promise<DocumentC
     ],
     localVariables: collectVariables(variables),
     variableCollections: collectCollections(collections),
+    thumbnailNodeId: typeof thumbnail?.id === 'string' ? thumbnail.id : null,
   };
 }

@@ -49,7 +49,11 @@ function node(over: Partial<NodeSnapshot> = {}): NodeSnapshot {
 }
 
 /** A snapshot from a flat list plus explicit parent indices. */
-function snapshot(nodes: readonly NodeSnapshot[], parents?: readonly number[]): FileSnapshot {
+function snapshot(
+  nodes: readonly NodeSnapshot[],
+  parents?: readonly number[],
+  over: Partial<FileSnapshot> = {},
+): FileSnapshot {
   return {
     schemaVersion: 1,
     capturedAt: '2026-08-08T00:00:00.000Z',
@@ -77,8 +81,11 @@ function snapshot(nodes: readonly NodeSnapshot[], parents?: readonly number[]): 
     localStyles: [],
     localVariables: [],
     variableCollections: [],
+    ...over,
   };
 }
+
+const box = (x: number, y: number, width = 50, height = 50) => ({ x, y, width, height });
 
 const solidFill = (r: number, g = 0, b = 0) => ({
   kind: 'solid' as const,
@@ -557,5 +564,189 @@ describe('heuristics disabled', () => {
     );
     expect(report.nodes[0]?.mask.layout).toBe(true);
     expect(report.nodes[0]?.reasons).not.toContain('icon');
+  });
+});
+
+describe('§9.3 clipped out', () => {
+  /**
+   * A clipping frame at (0,0)–(100,100), one child. The child's box is the variable
+   * under test; everything else is held constant.
+   */
+  function clipped(child: Partial<NodeSnapshot>, clipper: Partial<NodeSnapshot> = {}) {
+    const nodes = [
+      node({
+        id: 'clip',
+        clipsContent: true,
+        absoluteBoundingBox: box(0, 0, 100, 100),
+        childCount: 1,
+        ...clipper,
+      }),
+      node({ id: 'child', depth: 1, ...child }),
+    ];
+    return snapshot(nodes, [NO_PARENT, 0]);
+  }
+
+  const childOf = (file: FileSnapshot, over: Partial<ProjectSettings['exclusions']> = {}) =>
+    runExclusionPipeline(file, settings(over)).nodes[1];
+
+  it('excludes a node parked entirely outside its clipping ancestor', () => {
+    const report = childOf(clipped({ absoluteBoundingBox: box(4000, 0) }));
+    expect(report?.included).toBe(false);
+    expect(report?.reasons).toContain('clipped-out');
+  });
+
+  it('keeps a node that overlaps the clip even partially', () => {
+    // Half-visible content still renders, and a designer looking at the file can see
+    // it. Excluding it would drop a finding the user can point at on screen.
+    const report = childOf(clipped({ absoluteBoundingBox: box(80, 80) }));
+    expect(report?.included).toBe(true);
+    expect(report?.reasons).not.toContain('clipped-out');
+  });
+
+  it('keeps a node fully inside the clip', () => {
+    expect(childOf(clipped({ absoluteBoundingBox: box(10, 10) }))?.included).toBe(true);
+  });
+
+  it('treats edge-to-edge adjacency as outside', () => {
+    // The clip is 0–100; a box starting at exactly 100 shares an edge and no area.
+    const report = childOf(clipped({ absoluteBoundingBox: box(100, 0) }));
+    expect(report?.reasons).toContain('clipped-out');
+  });
+
+  it('keeps a node whose own bounds were never collected', () => {
+    // The decisive case. `absoluteBoundingBox` is optional, so a snapshot from an
+    // older collector has none — and "cannot tell" must never read as "outside".
+    expect(childOf(clipped({}))?.included).toBe(true);
+  });
+
+  it('keeps a node when the clipping ancestor has no readable bounds', () => {
+    const file = clipped({ absoluteBoundingBox: box(4000, 0) }, { absoluteBoundingBox: null });
+    expect(childOf(file)?.included).toBe(true);
+  });
+
+  it('ignores an ancestor that does not clip', () => {
+    const file = clipped({ absoluteBoundingBox: box(4000, 0) }, { clipsContent: false });
+    expect(childOf(file)?.included).toBe(true);
+  });
+
+  it('respects the nearest clipping ancestor only', () => {
+    // Outer clips tightly and would exclude the leaf; inner is generous and is the
+    // one that governs. Walking past the nearest clipper would invert the answer.
+    const nodes = [
+      node({ id: 'outer', clipsContent: true, absoluteBoundingBox: box(0, 0, 100, 100) }),
+      node({
+        id: 'inner',
+        depth: 1,
+        clipsContent: true,
+        absoluteBoundingBox: box(0, 0, 9000, 9000),
+      }),
+      node({ id: 'leaf', depth: 2, absoluteBoundingBox: box(4000, 0) }),
+    ];
+    const report = runExclusionPipeline(snapshot(nodes, [NO_PARENT, 0, 1]), settings());
+    expect(report.nodes[2]?.included).toBe(true);
+  });
+
+  it('is off when excludeClippedOut is false', () => {
+    const file = clipped({ absoluteBoundingBox: box(4000, 0) });
+    expect(childOf(file, { excludeClippedOut: false })?.included).toBe(true);
+  });
+
+  /**
+   * §9.3 caps the ancestor walk at **12 levels**. Both sides of the cap are asserted:
+   * a cap that is never reached and a cap that is off by one look identical if only
+   * the excluding case is tested.
+   *
+   * A straight chain — clipping frame at the root, plain frames between, the leaf
+   * parked far outside — with the clipper exactly `levels` above the leaf.
+   */
+  function chainWithClipperAt(levels: number): FileSnapshot {
+    const nodes: NodeSnapshot[] = [
+      node({ id: 'clip', clipsContent: true, absoluteBoundingBox: box(0, 0, 100, 100) }),
+    ];
+    const parents: number[] = [NO_PARENT];
+
+    for (let i = 1; i < levels; i += 1) {
+      nodes.push(node({ id: `mid-${String(i)}`, depth: i, absoluteBoundingBox: box(10, 10) }));
+      parents.push(i - 1);
+    }
+
+    nodes.push(node({ id: 'leaf', depth: levels, absoluteBoundingBox: box(4000, 0) }));
+    parents.push(levels - 1);
+
+    return snapshot(nodes, parents);
+  }
+
+  const leafOf = (file: FileSnapshot) =>
+    runExclusionPipeline(file, settings()).nodes[file.nodes.length - 1];
+
+  it('finds a clipping ancestor exactly 12 levels up', () => {
+    expect(leafOf(chainWithClipperAt(12))?.reasons).toContain('clipped-out');
+  });
+
+  it('gives up beyond 12 levels and treats the node as visible', () => {
+    const report = leafOf(chainWithClipperAt(13));
+    expect(report?.included).toBe(true);
+    expect(report?.reasons).not.toContain('clipped-out');
+  });
+});
+
+describe('§9.4 cover frame', () => {
+  /** A cover frame with one child, plus an unrelated sibling frame. */
+  function withCover(thumbnailNodeId: string | null | undefined) {
+    const nodes = [
+      node({ id: 'cover', name: 'Cover', childCount: 1 }),
+      node({ id: 'inside', depth: 1 }),
+      node({ id: 'other' }),
+    ];
+    return snapshot(nodes, [NO_PARENT, 0, NO_PARENT], {
+      ...(thumbnailNodeId === undefined ? {} : { thumbnailNodeId }),
+    });
+  }
+
+  it('exempts the thumbnail node', () => {
+    const report = runExclusionPipeline(withCover('cover'), settings());
+    expect(report.nodes[0]?.included).toBe(false);
+    expect(report.nodes[0]?.reasons).toContain('cover-frame');
+  });
+
+  it('exempts everything inside the cover frame', () => {
+    // A cover frame's contents are the same marketing artwork as the frame. Exempting
+    // the frame while auditing its children would report the findings §9.4 suppresses.
+    const report = runExclusionPipeline(withCover('cover'), settings());
+    expect(report.nodes[1]?.included).toBe(false);
+    expect(report.nodes[1]?.reasons).toContain('cover-frame');
+  });
+
+  it('leaves nodes outside the cover frame alone', () => {
+    expect(runExclusionPipeline(withCover('cover'), settings()).nodes[2]?.included).toBe(true);
+  });
+
+  /**
+   * These two lock in behaviour rather than prove a guard: no node id equals `null` or
+   * `undefined`, so both pass with the early-out in `coverFrameSubtree` removed. Kept
+   * deliberately, because the states are documented as distinct in `DATA_MODEL.md`
+   * §9.2 and a future change that conflates them should fail here.
+   */
+  it('exempts nothing when the file uses the default thumbnail', () => {
+    // `null` — read, and there is no cover frame to exempt.
+    const report = runExclusionPipeline(withCover(null), settings());
+    expect(report.nodes.every((n) => n.included)).toBe(true);
+  });
+
+  it('exempts nothing when the thumbnail was never collected', () => {
+    // `undefined` — the field is optional, so an older snapshot has none. Nothing may
+    // be exempted on the strength of a fact that was never gathered.
+    const report = runExclusionPipeline(withCover(undefined), settings());
+    expect(report.nodes.every((n) => n.included)).toBe(true);
+  });
+
+  it('is off when excludeCoverFrame is false', () => {
+    const report = runExclusionPipeline(withCover('cover'), settings({ excludeCoverFrame: false }));
+    expect(report.nodes.every((n) => n.included)).toBe(true);
+  });
+
+  it('exempts nothing when the thumbnail id matches no node', () => {
+    const report = runExclusionPipeline(withCover('missing'), settings());
+    expect(report.nodes.every((n) => n.included)).toBe(true);
   });
 });
