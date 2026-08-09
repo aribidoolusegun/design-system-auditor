@@ -248,3 +248,113 @@ describe('results', () => {
     view.unmount();
   });
 });
+
+/**
+ * The download path — inherited from spike S2, which is gone.
+ *
+ * S2 verified in the real sandboxed iframe, on both clients, that a blob-anchor
+ * download works and that the recovered file was **byte-identical** to the payload
+ * sent. That evidence was pinned by comparing a recovered CSV against the probe's
+ * source; the probe was deleted at M2 close, so the pin moved to the production path
+ * that inherited the technique.
+ *
+ * **Why byte comparison rather than "a file was offered".** A platform-injected BOM, or
+ * `\n` rewritten to `\r\n`, produces a file that opens correctly in a spreadsheet and
+ * is wrong in a diff. A fixture is loaded by `JSON.parse` and asserted on; "looks right"
+ * is not the standard.
+ */
+describe('the fixture download', () => {
+  interface Captured {
+    readonly blobs: Blob[];
+    readonly clicks: { href: string; download: string }[];
+    readonly revoked: string[];
+  }
+
+  function captureDownloads(): Captured {
+    const captured: Captured = { blobs: [], clicks: [], revoked: [] };
+
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob: Blob | MediaSource) => {
+      captured.blobs.push(blob as Blob);
+      return `blob:fixture-${String(captured.blobs.length)}`;
+    });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation((url: string) => {
+      captured.revoked.push(url);
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      captured.clicks.push({ href: this.href, download: this.download });
+    });
+
+    return captured;
+  }
+
+  const json = '{\n  "schemaVersion": 1,\n  "nodes": []\n}';
+
+  it('offers a blob whose bytes are exactly the recorded JSON', async () => {
+    const captured = captureDownloads();
+    const view = await render(panel({ ...IDLE, result: result({ json, bytes: json.length }) }));
+
+    await view.flush(() => {
+      findButton(view.container, 'Download fixture').click();
+    });
+
+    expect(captured.blobs).toHaveLength(1);
+    await expect(captured.blobs[0]?.text()).resolves.toBe(json);
+    view.unmount();
+  });
+
+  it('preserves newlines rather than rewriting them', async () => {
+    const captured = captureDownloads();
+    const view = await render(panel({ ...IDLE, result: result({ json, bytes: json.length }) }));
+
+    await view.flush(() => {
+      findButton(view.container, 'Download fixture').click();
+    });
+
+    const text = (await captured.blobs[0]?.text()) ?? '';
+    expect(text).not.toContain('\r\n');
+    expect(text.split('\n')).toHaveLength(4);
+    // No BOM. A leading U+FEFF parses as invalid JSON and reads as a corrupt fixture.
+    expect(text.charCodeAt(0)).toBe('{'.charCodeAt(0));
+    view.unmount();
+  });
+
+  it('names the file after the node count', async () => {
+    const captured = captureDownloads();
+    const view = await render(panel({ ...IDLE, result: result({ json, bytes: json.length }) }));
+
+    await view.flush(() => {
+      findButton(view.container, 'Download fixture').click();
+    });
+
+    expect(captured.clicks[0]?.download).toBe('snapshot-1234.json');
+    view.unmount();
+  });
+
+  it('revokes the object URL', async () => {
+    // A snapshot blob is megabytes. Without the revoke every recording leaks that much
+    // until the iframe closes, and a user chasing a memory problem records repeatedly.
+    const captured = captureDownloads();
+    const view = await render(panel({ ...IDLE, result: result({ json, bytes: json.length }) }));
+
+    await view.flush(() => {
+      findButton(view.container, 'Download fixture').click();
+    });
+
+    expect(captured.revoked).toEqual(['blob:fixture-1']);
+    view.unmount();
+  });
+
+  it('sets a JSON content type', async () => {
+    const captured = captureDownloads();
+    const view = await render(panel({ ...IDLE, result: result({ json, bytes: json.length }) }));
+
+    await view.flush(() => {
+      findButton(view.container, 'Download fixture').click();
+    });
+
+    expect(captured.blobs[0]?.type).toBe('application/json');
+    view.unmount();
+  });
+});

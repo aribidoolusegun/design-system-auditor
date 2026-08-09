@@ -96,6 +96,8 @@ Only `manifest.json`, and only by one line:
 
 ## 5. How the code copes without one
 
-`src/main/pluginId.ts` exposes `hasPluginId()`. It checks `figma.pluginId` and then confirms with a real read, because a manifest can declare an `id` that Figma does not accept — the field can be populated while the API still refuses.
+`src/main/pluginId.ts` exposed `hasPluginId()` — it checked `figma.pluginId` and then confirmed with a real read, because a manifest can declare an `id` that Figma does not accept and the field can be populated while the API still refuses.
+
+**That module was deleted at M2 close**: its only caller was the S6 probe, and nothing in the product reads plugin data yet. The two-step check is the part worth keeping, and it is recorded here rather than as unused code. M6 introduces persistent suppressions and is where it comes back — restore it from git history rather than rewriting it from this paragraph.
 
 Nothing calls private plugin data without checking first. S6 returns a section explaining what is missing and how to fix it, which keeps the spike honest: it still measures private plugin data, and when it cannot, it says why rather than failing silently or crashing.

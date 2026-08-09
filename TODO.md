@@ -33,7 +33,7 @@ Milestones are specified in `DESIGN_REVIEW.md` §5. Each ends at a demonstrable 
 - [ ] `bridge/` typed message contract, `types/` module
 - [ ] Lint rule enforcing `analysis/` has no Figma or React imports
 
-- [ ] **Delete the spike harness** — `src/main/spikes/`, `src/ui/spikes/`, `SpikePanel.tsx`, the `spikeReport` protocol member and the `SpikeAction` union. ~1,400 lines. Held until `SESSION_B_DECISION.md` is signed off; findings survive in `SPIKES.md` and the two reports, the ability to re-run does not.
+- [x] **Spike harness deleted** at M2 close — `src/main/spikes/`, `src/ui/spikes/`, `SpikePanel.tsx`, `src/main/pluginId.ts`, the `SpikeAction` union and the three spike message types. ~1,850 lines including tests. Findings survive in `SPIKES.md`, `SESSION_A_DECISION.md` and `SESSION_B_DECISION.md`; the ability to re-run does not, which was the point of reading the reports first.
 
 **Spikes** — all cheap, all capable of invalidating a later design:
 

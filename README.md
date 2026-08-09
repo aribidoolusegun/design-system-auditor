@@ -131,7 +131,7 @@ npm run ci             # everything below, in order — run this before pushing
 
 ```
 src/
-  main/       Figma sandbox. Thin by design — creates the UI, routes requests
+  main/       Figma sandbox. Thin by design — creates the UI, runs the traversal
   ui/         React iframe. Renders results; never computes them
   bridge/     The typed message contract. No DOM, no Figma — provably portable
   types/      Shared vocabulary. Everything structured-clone safe

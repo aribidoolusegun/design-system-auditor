@@ -16,6 +16,7 @@ import {
   type BridgeError,
   type BridgeErrorCode,
   type BridgeResponse,
+  type MainEvent,
   type MainToUi,
   type RequestFor,
   type RequestType,
@@ -54,7 +55,7 @@ export interface BridgeServer {
   /** Feed every inbound value here. Returns whether it was handled. */
   receive(value: unknown): boolean;
   /** Pushes an event to the UI, unprompted. */
-  emit(event: Extract<MainToUi, { type: 'ready' | 'scanProgress' | 'spikeResult' }>): void;
+  emit(event: MainEvent): void;
 }
 
 /** Maps a request type to the response type its success case must use. */

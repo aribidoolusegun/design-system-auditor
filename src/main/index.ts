@@ -15,19 +15,10 @@ import {
   WINDOW,
   type Handlers,
   type MainToUi,
-  type SpikeAction,
-  type SpikeResultEvent,
 } from '../bridge/index';
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_USER_SETTINGS, FREE_ENTITLEMENTS } from '../types/index';
 import { createScanSession, ScanInProgressError } from './engine/session';
 import { recordSnapshot } from './recorder';
-// TEMPORARY — Session A harness. Delete with src/main/spikes/ at W4 close.
-import { runS2TextNode } from './spikes/s2-textnode';
-import { runS3 } from './spikes/s3-binding';
-import { runS3Keys } from './spikes/s3-keys';
-import { sweepAll } from './spikes/fixtures';
-import { checkS4, cleanupS4, runS4Mutation, type Variant } from './spikes/s4-undo';
-import { runS6 } from './spikes/s6-plugindata';
 
 /**
  * Window size is a property of the person, not the file — SETTINGS.md §2.
@@ -48,7 +39,7 @@ function isStoredSize(value: unknown): value is StoredSize {
 }
 
 /**
- * Feature detection for spike S5 — SPIKES.md.
+ * Runtime feature detection — SPIKES.md S5.
  *
  * Answered on 8 Aug 2026: everything through ES2022 is present, `Object.groupBy`
  * (ES2024) is not. The probe stays because Figma's sandbox is versioned by their
@@ -250,23 +241,6 @@ const server = createBridgeServer({
         // user cannot avoid and should not be punished for.
         session.cancel();
         return;
-
-      case 'runSpike':
-        void runSpike(event.action);
-        return;
-
-      case 'spikeReport': {
-        // S2 runs in the iframe — whether a sandboxed frame may download is a
-        // property of the frame, not of this process. The section is echoed back
-        // so every spike result renders through one path, and the toast is raised
-        // here because the iframe has no figma.notify.
-        server.emit({ type: 'spikeResult', section: event.section });
-        const failed = event.section.results.filter((r) => !r.ok).length;
-        figma.notify(
-          `${event.section.id}: ${String(event.section.results.length)} checks, ${String(failed)} failed`,
-        );
-        return;
-      }
     }
   },
   onMalformed: () => {
@@ -278,63 +252,6 @@ const server = createBridgeServer({
 figma.ui.onmessage = (raw: unknown): void => {
   server.receive(raw);
 };
-
-/** TEMPORARY — Session A harness. SPIKE_RECOMMENDATIONS.md §7. */
-async function runSpike(action: SpikeAction): Promise<void> {
-  try {
-    if (action === 'cleanup') {
-      // Sweeps every harness-owned node from both spikes, plus the variable
-      // collections. cleanupS4 additionally catches fixtures created before
-      // tagging existed.
-      const legacy = cleanupS4();
-      const swept = await sweepAll();
-      const total = swept.nodes + legacy;
-      figma.notify(
-        `Removed ${String(total)} node${total === 1 ? '' : 's'}` +
-          (swept.collections > 0
-            ? ` and ${String(swept.collections)} variable collection${swept.collections === 1 ? '' : 's'}`
-            : ''),
-      );
-      return;
-    }
-
-    // `S3:keys` is tested before the bare `S3`, and before the `S4:` prefix
-    // branches: the final arm is an unguarded fallthrough that assumes an
-    // `S4:` prefix, so any new action must be matched above it.
-    const section =
-      action === 'S2:textnode'
-        ? await runS2TextNode()
-        : action === 'S3:keys'
-          ? await runS3Keys()
-          : action === 'S3'
-            ? await runS3()
-            : action === 'S6'
-              ? runS6()
-              : action.startsWith('S4:check:')
-                ? checkS4(action.slice('S4:check:'.length) as Variant)
-                : await runS4Mutation(action.slice('S4:'.length) as Variant);
-
-    const message: SpikeResultEvent = { type: 'spikeResult', section };
-    send(message);
-
-    // A result rendered below the fold is indistinguishable from one that never
-    // ran. The toast makes completion observable wherever the panel is scrolled.
-    const failed = section.results.filter((r) => !r.ok).length;
-    figma.notify(
-      `${section.id}: ${String(section.results.length)} checks, ${String(failed)} failed`,
-    );
-  } catch (err) {
-    const message: SpikeResultEvent = {
-      type: 'spikeResult',
-      section: {
-        id: action,
-        title: `${action} — threw`,
-        results: [{ label: 'unhandled error', ok: false, detail: String(err) }],
-      },
-    };
-    send(message);
-  }
-}
 
 // No eager `ready` here. The iframe is not listening yet, and Figma drops
 // messages sent to a UI with no handler — the send would succeed silently and

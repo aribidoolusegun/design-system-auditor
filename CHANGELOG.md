@@ -8,6 +8,15 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ## M2 — Traversal, snapshot, exclusions · _complete_
 
+### M2 close — spike harness deleted
+
+- 1,850 lines removed: `src/main/spikes/`, `src/ui/spikes/`, `SpikePanel.tsx`, `src/main/pluginId.ts`, the `SpikeAction` union, the `runSpike` / `spikeResult` / `spikeReport` message types and their validators, and two coverage exclusions.
+- `UiEvent` is now `uiReady | resize | cancelScan`; `MainEvent` is `ready | scanProgress`. `client.emit` and `server.emit` take the whole event union rather than a hand-listed subset that had to be edited every time one was added.
+- **Three properties were preserved rather than deleted with their tests.** S2's byte-exactness pin moved to the production download path. The "results must not displace the controls" regression — which took two attempts to fix and is about anything appearing mid-scan, not about spikes — moved to `App.test.tsx`. `DATA_MODEL.md` §9.1 became the sole record of the decomposed variable keys that `ACCEPTED_KEYS` had mirrored.
+- The `analysis/**` 90% coverage threshold has been binding since M2.2; the comment claiming it was vacuous was stale and is corrected.
+- `figma-double.ts` gained a page and catalogue surface, so the `recordSnapshot` wiring is covered at the sandbox level — progress emitted mid-traversal, a concurrent scan rejected without taking the first down, and `cancelScan` reaching the token. Nine new tests there.
+- Deleted two checked-in build artefacts, `test/figma-double.d.ts` and its source map, and gitignored the pattern.
+
 ### M2.4 — scan orchestration, recorder, benchmark
 
 - `engine/session.ts` — one in-flight traversal, so a `cancelScan` arriving on a later message has something to reach. Progress throttled to 100 ms at the message boundary; `walk` throttles by work, which is the wrong unit for a `postMessage`.
@@ -34,7 +43,7 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ### Session B — S2, S1
 
-- S2 · iframe download — **pass, both clients**, payload verified byte-identical against the probe's source. Export ships as specified; neither fallback adopted. Evidence pinned at `test/fixtures/s2-download-evidence.csv`.
+- S2 · iframe download — **pass, both clients**, payload verified byte-identical against the probe's source. Export ships as specified; neither fallback adopted. Evidence was pinned at `test/fixtures/s2-download-evidence.csv`; removed with the harness at M2 close, and the byte-exactness property now guards the production download path in `ScanPanel.test.tsx`.
 - S1 · shortcut reach — **pass**, nothing intercepted, `⌘R` preventable. The load-bearing finding is a focus constraint no rebinding fixes: an iframe receives `keydown` only while focused, so the palette needs a clickable affordance as well as a chord.
 - Fixed a defect of ours found by running S1: macOS composes `Option+F` into `ƒ` (U+0192), so modified chords must match on `event.code`, not `event.key`. Applies to every keyboard handler including the M4 palette; recorded in `UI_SPEC.md` §14.2.
 - `SESSION_B_DECISION.md` written. All six spikes answered; no fallback adopted anywhere.

@@ -353,17 +353,6 @@ describe('malformed input crashes neither side', () => {
     expect(() => client.receive(value)).not.toThrow();
   });
 
-  it('validates spikeReport, which carries a UI-produced section', () => {
-    // S2 is the one spike whose subject is the iframe, so the section travels
-    // UI → main. The validator must accept it and reject a section-less report.
-    expect(isUiToMain({ type: 'spikeReport', section: { id: 'S2', title: '', results: [] } })).toBe(
-      true,
-    );
-    expect(isUiToMain({ type: 'spikeReport' })).toBe(false);
-    expect(isUiToMain({ type: 'spikeReport', section: null })).toBe(false);
-    expect(isUiToMain({ type: 'spikeReport', section: 'nope' })).toBe(false);
-  });
-
   it('accepts a well-formed request and rejects a nearly-well-formed one', () => {
     expect(isUiToMain({ type: 'ping', requestId: 'r1', sentAt: 1 })).toBe(true);
     expect(isUiToMain({ type: 'ping', requestId: 'r1', sentAt: 'soon' })).toBe(false);
@@ -405,8 +394,6 @@ describe('structured-clone safety over every message type', () => {
   const uiToMain: readonly UiToMain[] = [
     { type: 'uiReady' },
     { type: 'resize', width: 500, height: 700 },
-    { type: 'runSpike', action: 'S3' },
-    { type: 'spikeReport', section: { id: 'S2', title: 'S2', results: [] } },
     { type: 'ping', requestId: 'r', sentAt: 1 },
     { type: 'getEntitlements', requestId: 'r' },
     { type: 'getSettings', requestId: 'r' },
@@ -422,7 +409,6 @@ describe('structured-clone safety over every message type', () => {
   const mainToUi: readonly MainToUi[] = [
     { type: 'ready', protocolVersion: PROTOCOL_VERSION, runtime: { Intl: true } },
     { type: 'scanProgress', phase: 'collecting', nodesVisited: 10, percent: null },
-    { type: 'spikeResult', section: { id: 'S3', title: 'S3', results: [] } },
     { type: 'pong', requestId: 'r', sentAt: 1 },
     { type: 'entitlements', requestId: 'r', entitlements: FREE_ENTITLEMENTS },
     {

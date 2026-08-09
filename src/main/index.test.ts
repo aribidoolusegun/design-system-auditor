@@ -114,29 +114,6 @@ describe('sandbox entry point', () => {
     expect(double.storage.get('ui.windowSize')).toEqual({ width: 700, height: 800 });
   });
 
-  it('echoes a UI-reported spike section back, and raises a toast', () => {
-    // S2 runs in the iframe. The section is echoed so every spike result renders
-    // through one path, and the toast is raised here because the iframe has no
-    // figma.notify.
-    double.send({
-      type: 'spikeReport',
-      section: {
-        id: 'S2',
-        title: 'S2 · iframe download — browser',
-        results: [
-          { label: 'Blob constructor', ok: true, detail: '' },
-          { label: 'HUMAN CHECK REQUIRED', ok: false, detail: 'check Downloads' },
-        ],
-      },
-    });
-
-    expect(double.posted[0]).toMatchObject({
-      type: 'spikeResult',
-      section: { id: 'S2' },
-    });
-    expect(double.notifications).toEqual(['S2: 2 checks, 1 failed']);
-  });
-
   it('rejects a spikeReport with no section rather than echoing rubbish', () => {
     double.send({ type: 'spikeReport' });
     expect(double.posted).toHaveLength(0);
@@ -191,5 +168,208 @@ describe('restoring a persisted window size', () => {
     await boot(double);
     await settle();
     expect(double.resizes).toHaveLength(0);
+  });
+});
+
+/**
+ * The scan path through the sandbox — M2.4, kept after the harness was deleted.
+ *
+ * `session.test.ts` covers the orchestrator with an injected traversal, and
+ * `scan-e2e.test.ts` covers the engine with no bridge. Neither covers the *wiring*:
+ * that `recordSnapshot` reaches the session, that progress is emitted through
+ * `server.emit` while the traversal runs rather than in a burst afterwards, and that a
+ * `cancelScan` arriving on a separate message reaches the token.
+ */
+describe('recordSnapshot through the sandbox', () => {
+  /** A tiny document: one page, two frames, one of them nested. */
+  const document = [
+    {
+      id: '0:1',
+      name: 'Page 1',
+      children: [
+        {
+          id: '1:1',
+          name: 'Card',
+          type: 'FRAME',
+          visible: true,
+          width: 200,
+          height: 100,
+          children: [
+            { id: '1:2', name: 'Label', type: 'TEXT', visible: true, width: 80, height: 20 },
+          ],
+        },
+        { id: '2:1', name: 'Loose', type: 'RECTANGLE', visible: true, width: 40, height: 40 },
+      ],
+    },
+  ];
+
+  const posted = <T>(double: FigmaDouble, type: string): T[] =>
+    double.posted.filter((m): m is T => (m as { type?: string }).type === type);
+
+  it('answers with a snapshot and its counts', async () => {
+    const double = createFigmaDouble({ pages: document, fileName: 'Doc' });
+    await boot(double);
+
+    double.send({ type: 'recordSnapshot', requestId: 'r1', scope: { kind: 'file' } });
+    await settle();
+
+    const [response] = posted<{ stats: { nodesVisited: number }; json: string | null }>(
+      double,
+      'snapshotRecorded',
+    );
+    expect(response?.stats.nodesVisited).toBe(3);
+    expect(response?.json).toContain('"Card"');
+  });
+
+  it('loads every page before a file-scope traversal', async () => {
+    const double = createFigmaDouble({ pages: document });
+    await boot(double);
+
+    double.send({ type: 'recordSnapshot', requestId: 'r1', scope: { kind: 'file' } });
+    await settle();
+
+    // Skipping this does not fail loudly under `documentAccess: "dynamic-page"` — every
+    // page reports no children, which reads as a clean file.
+    expect(double.loadAllPagesCalls()).toBe(1);
+  });
+
+  it('emits progress before the response, not after', async () => {
+    const double = createFigmaDouble({ pages: document });
+    await boot(double);
+
+    double.send({ type: 'recordSnapshot', requestId: 'r1', scope: { kind: 'file' } });
+    await settle();
+
+    const types = double.posted.map((m) => (m as { type?: string }).type);
+    const firstProgress = types.indexOf('scanProgress');
+    const response = types.indexOf('snapshotRecorded');
+
+    expect(firstProgress).toBeGreaterThanOrEqual(0);
+    expect(firstProgress).toBeLessThan(response);
+  });
+
+  it('scans a selection when asked for one', async () => {
+    const double = createFigmaDouble({
+      pages: document,
+      selection: [document[0]?.children[1]],
+    });
+    await boot(double);
+
+    double.send({ type: 'recordSnapshot', requestId: 'r1', scope: { kind: 'selection' } });
+    await settle();
+
+    const [response] = posted<{ stats: { nodesVisited: number } }>(double, 'snapshotRecorded');
+    expect(response?.stats.nodesVisited).toBe(1);
+    // A selection is not a page, and it must not trigger a whole-file load.
+    expect(double.loadAllPagesCalls()).toBe(0);
+  });
+
+  it('rejects a second scan while one is running, with a usable message', async () => {
+    const double = createFigmaDouble({ pages: document });
+    await boot(double);
+
+    // Both sent before settling, so the second arrives mid-traversal.
+    double.send({ type: 'recordSnapshot', requestId: 'r1', scope: { kind: 'file' } });
+    double.send({ type: 'recordSnapshot', requestId: 'r2', scope: { kind: 'file' } });
+    await settle();
+
+    const errors = posted<{ requestId: string; error: { message: string } }>(double, 'error');
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.requestId).toBe('r2');
+    expect(errors[0]?.error.message).toContain('already running');
+    // The first one still completes. A rejected duplicate must not take the real scan
+    // down with it.
+    expect(posted(double, 'snapshotRecorded')).toHaveLength(1);
+  });
+
+  it('routes a cancelScan event to the running traversal', async () => {
+    /*
+     * Big enough to yield. `performance.chunkSize` is 2,000, and the walk only hands
+     * control back at a chunk boundary — on a three-node document the whole traversal
+     * runs to completion inside one synchronous burst, so there is no moment at which a
+     * cancel could arrive. That is not a bug to fix; it is what "cancel the traversal in
+     * flight" means. But it does mean this test needs a document with a flight.
+     */
+    const many = {
+      id: '0:1',
+      name: 'Big',
+      children: Array.from({ length: 2_500 }, (_, i) => ({
+        id: `9:${String(i)}`,
+        name: 'Rect',
+        type: 'RECTANGLE',
+        visible: true,
+        width: 10,
+        height: 10,
+      })),
+    };
+
+    const double = createFigmaDouble({ pages: [many] });
+    await boot(double);
+
+    double.send({ type: 'recordSnapshot', requestId: 'r1', scope: { kind: 'file' } });
+    // Let the handler start and the walk reach its first yield. Sending the cancel
+    // synchronously would arrive before the traversal existed, and `session.cancel()`
+    // is deliberately a no-op then — see the note on CancelScanEvent in protocol.ts.
+    await settle();
+    double.send({ type: 'cancelScan' });
+    await settle();
+
+    const [response] = posted<{
+      stats: { truncated: boolean; truncatedReason: string | null; nodesVisited: number };
+      json: string | null;
+      omitted: string | null;
+    }>(double, 'snapshotRecorded');
+
+    // Cancelling is not failing: a response arrives, it says why it stopped, it carries
+    // what was collected, and it declines to be recorded as a fixture.
+    expect(response?.stats.truncated).toBe(true);
+    expect(response?.stats.truncatedReason).toBe('cancelled');
+    expect(response?.stats.nodesVisited).toBeGreaterThan(0);
+    expect(response?.stats.nodesVisited).toBeLessThan(2_500);
+    expect(response?.json).toBeNull();
+    expect(response?.omitted).toBe('cancelled');
+  });
+
+  it('drops a cancel that arrives before the traversal starts', async () => {
+    /*
+     * The window is one microtask wide and unreachable from the UI, which cannot render
+     * a live Cancel button before the request is posted. Pinned anyway, because the
+     * alternative design — remembering the cancel for whichever scan starts next —
+     * would let a stray click kill an unrelated later scan.
+     */
+    const double = createFigmaDouble({ pages: document });
+    await boot(double);
+
+    double.send({ type: 'recordSnapshot', requestId: 'r1', scope: { kind: 'file' } });
+    double.send({ type: 'cancelScan' });
+    await settle();
+
+    const [response] = posted<{ stats: { truncated: boolean } }>(double, 'snapshotRecorded');
+    expect(response?.stats.truncated).toBe(false);
+  });
+
+  it('ignores a cancelScan with nothing running', async () => {
+    const double = createFigmaDouble({ pages: document });
+    await boot(double);
+
+    expect(() => {
+      double.send({ type: 'cancelScan' });
+    }).not.toThrow();
+    await settle();
+    expect(posted(double, 'error')).toHaveLength(0);
+  });
+
+  it('still answers `not-implemented` for scan', async () => {
+    // Deliberate, not an oversight: with no rules registered the honest score is
+    // 100/100 on every file. M3 fills it in.
+    const double = createFigmaDouble({ pages: document });
+    await boot(double);
+
+    double.send({ type: 'scan', requestId: 'r1', scope: { kind: 'file' } });
+    await settle();
+
+    expect(posted<{ error: { code: string } }>(double, 'error')[0]?.error.code).toBe(
+      'not-implemented',
+    );
   });
 });

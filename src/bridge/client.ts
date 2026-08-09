@@ -18,6 +18,7 @@ import {
   type RequestParams,
   type RequestType,
   type ResponseFor,
+  type UiEvent,
   type UiToMain,
 } from './protocol';
 
@@ -101,7 +102,7 @@ export interface BridgeClient {
     options?: RequestOptions,
   ): Promise<ResponseFor<T>>;
   /** Fire-and-forget. No reply is expected and none is waited for. */
-  emit(event: Extract<UiToMain, { type: 'uiReady' | 'resize' | 'cancelScan' | 'runSpike' }>): void;
+  emit(event: UiEvent): void;
   /** Feed every inbound value here. Returns whether it was routed. */
   receive(value: unknown): boolean;
   /** In-flight requests. Used by tests and by leak assertions. */

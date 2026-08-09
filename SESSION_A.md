@@ -4,7 +4,7 @@
 **Time:** about ten minutes.
 **Output:** paste the panel readings back; I write the decision report from them.
 
-> The harness is temporary. `src/main/spikes/` and `src/ui/components/SpikePanel.tsx` are deleted when W4 closes.
+> **The harness no longer exists.** It was deleted at M2 close. This document is kept as the record of how the probes were run and what was clicked, because a finding whose method is undocumented is a finding nobody can challenge. Reproducing any of it means restoring the harness from git history — see `SESSION_A_DECISION.md` for the results themselves.
 
 ---
 

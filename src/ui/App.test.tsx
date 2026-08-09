@@ -101,40 +101,38 @@ describe('App', () => {
     view.unmount();
   });
 
-  it('renders the spike harness controls', async () => {
+  it('renders the scan controls', async () => {
     stubSandbox();
     const view = await render(<App />);
     const labels = [...view.container.querySelectorAll('button')].map((b) => b.textContent);
-    expect(labels).toContain('Run S3 · binding');
-    expect(labels).toContain('Run S3: key diagnostic');
+    expect(labels).toContain('Run scan');
+    expect(labels).toContain('Cancel');
     view.unmount();
   });
 
-  it('renders a spike result and keeps the controls in place', async () => {
+  it('keeps the controls in place while a scan reports progress', async () => {
+    /*
+     * Inherited from the spike harness, which is gone: the regression this guards
+     * took two attempts to fix. Results rendered above the controls pushed them
+     * past the fold of a 640px panel, and the panel looked like it had a dead
+     * button. The property is not about spikes — it is about anything that appears
+     * mid-scan — so it moved here rather than being deleted with the harness.
+     */
     const sandbox = stubSandbox();
     const view = await render(<App />);
     const controlsBefore = view.container.querySelectorAll('button').length;
 
     await view.flush(() => {
       sandbox.reply({
-        type: 'spikeResult',
-        section: {
-          id: 'S3',
-          title: 'S3 · setBoundVariable surface',
-          results: Array.from({ length: 22 }, (_, i) => ({
-            label: `check-${String(i)}`,
-            ok: true,
-            detail: '',
-          })),
-        },
+        type: 'scanProgress',
+        phase: 'collecting',
+        nodesVisited: 12_345,
+        percent: 40,
       });
     });
 
-    expect(view.text()).toContain('setBoundVariable surface');
-    // The regression that took two attempts: results must not displace the
-    // controls, whichever order they are rendered in. Compared against the
-    // count taken before rather than a literal — a hard-coded number turns
-    // "added a button" into a failing assertion about scrolling.
+    // Compared against the count taken before rather than a literal — a hard-coded
+    // number turns "added a button" into a failing assertion about scrolling.
     expect(view.container.querySelectorAll('button')).toHaveLength(controlsBefore);
     expect(controlsBefore).toBeGreaterThan(0);
     view.unmount();

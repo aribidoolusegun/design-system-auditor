@@ -22,6 +22,24 @@ export interface FigmaDoubleOptions {
   readonly editorType?: 'figma' | 'figjam' | 'dev' | 'slides' | 'buzz';
   /** Seeds `clientStorage`, as a returning user's machine would have it. */
   readonly storage?: Readonly<Record<string, unknown>>;
+  /**
+   * The document, for tests that run a real traversal.
+   *
+   * Added at M2 close: `main/` gained a scan, so pages are part of the surface it
+   * actually uses. The double's size is a signal about how thin `main/` is, and this
+   * is the honest amount by which that grew — not a licence to stub the API.
+   */
+  readonly pages?: readonly DoublePage[];
+  /** What `figma.currentPage.selection` returns. Defaults to the first page's children. */
+  readonly selection?: readonly unknown[];
+  readonly fileName?: string;
+  readonly thumbnailNodeId?: string | null;
+}
+
+export interface DoublePage {
+  readonly id: string;
+  readonly name: string;
+  readonly children: readonly unknown[];
 }
 
 export interface FigmaDouble {
@@ -41,6 +59,15 @@ export interface FigmaDouble {
   send(message: unknown): void;
   /** Whether the plugin registered `figma.ui.onmessage`. */
   hasHandler(): boolean;
+  /**
+   * How many times `loadAllPagesAsync` ran.
+   *
+   * Asserted rather than assumed: under `documentAccess: "dynamic-page"` a file scope
+   * that skips it does not fail loudly — every page reports no children, which reads
+   * as a clean file. That is the one silent failure this whole layer is built to
+   * avoid, so it is worth being able to check.
+   */
+  loadAllPagesCalls(): number;
 }
 
 /**
@@ -61,9 +88,29 @@ export interface FigmaLike {
     setAsync(key: string, value: unknown): Promise<void>;
   };
   notify(message: string): void;
+
+  // ── The traversal surface, used by engine/scope.ts and collectors/document.ts ──
+  root: { name: string; children: readonly DoublePage[] };
+  currentPage: { id: string; name: string; selection: readonly unknown[] };
+  loadAllPagesAsync(): Promise<void>;
+  getNodeByIdAsync(id: string): Promise<unknown>;
+  getFileThumbnailNodeAsync(): Promise<{ readonly id?: unknown } | null>;
+  getLocalPaintStylesAsync(): Promise<readonly unknown[]>;
+  getLocalTextStylesAsync(): Promise<readonly unknown[]>;
+  getLocalEffectStylesAsync(): Promise<readonly unknown[]>;
+  getLocalGridStylesAsync(): Promise<readonly unknown[]>;
+  variables: {
+    getLocalVariablesAsync(): Promise<readonly unknown[]>;
+    getLocalVariableCollectionsAsync(): Promise<readonly unknown[]>;
+  };
 }
 
 export function createFigmaDouble(options: FigmaDoubleOptions = {}): FigmaDouble {
+  const pages: readonly DoublePage[] = options.pages ?? [];
+  const firstPage: DoublePage = pages[0] ?? { id: '0:1', name: 'Page 1', children: [] };
+  /** Counts `loadAllPagesAsync` calls — file scope is invalid without it. */
+  let loadAllCalls = 0;
+
   const posted: unknown[] = [];
   const resizes: { width: number; height: number }[] = [];
   const notifications: string[] = [];
@@ -107,6 +154,40 @@ export function createFigmaDouble(options: FigmaDoubleOptions = {}): FigmaDouble
     notify(message) {
       notifications.push(message);
     },
+
+    root: { name: options.fileName ?? 'Double', children: pages },
+
+    currentPage: {
+      id: firstPage.id,
+      name: firstPage.name,
+      selection: options.selection ?? firstPage.children,
+    },
+
+    loadAllPagesAsync: () => {
+      loadAllCalls += 1;
+      return Promise.resolve();
+    },
+
+    getNodeByIdAsync: (id) => Promise.resolve(pages.find((page) => page.id === id) ?? null),
+
+    getFileThumbnailNodeAsync: () =>
+      Promise.resolve(
+        options.thumbnailNodeId === undefined || options.thumbnailNodeId === null
+          ? null
+          : { id: options.thumbnailNodeId },
+      ),
+
+    // Empty catalogues by default. A test that needs styles or variables supplies a
+    // snapshot directly rather than going through here — the collector already has
+    // its own suite, and duplicating it in the double would test the double.
+    getLocalPaintStylesAsync: () => Promise.resolve([]),
+    getLocalTextStylesAsync: () => Promise.resolve([]),
+    getLocalEffectStylesAsync: () => Promise.resolve([]),
+    getLocalGridStylesAsync: () => Promise.resolve([]),
+    variables: {
+      getLocalVariablesAsync: () => Promise.resolve([]),
+      getLocalVariableCollectionsAsync: () => Promise.resolve([]),
+    },
   };
 
   return {
@@ -118,6 +199,7 @@ export function createFigmaDouble(options: FigmaDoubleOptions = {}): FigmaDouble
     shownHtml: () => html,
     shownOptions: () => shown,
     hasHandler: () => typeof handler === 'function',
+    loadAllPagesCalls: () => loadAllCalls,
     send(message) {
       if (handler === undefined) {
         // Silence here would look like a dropped message and send the reader

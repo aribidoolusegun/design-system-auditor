@@ -417,7 +417,7 @@ Reading `boundVariables.cornerRadius` or `boundVariables.strokeWeight` returns `
 
 **Fixes must plan for four aliases, not one.** A single `cornerRadius` write produces four entries, which matters for fix preview counts and for anything that diffs before and after.
 
-`ACCEPTED_KEYS` in `src/main/spikes/s3-binding.ts` carries the same table; when the harness is deleted at W4 close, this section is the surviving record.
+`ACCEPTED_KEYS` in the S3 probe carried the same table. The harness was deleted at M2 close, so **this section is now the only record** — the collector's behaviour is pinned against it by `collectors/node.test.ts` rather than against the probe.
 
 ---
 

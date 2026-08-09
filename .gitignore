@@ -10,6 +10,10 @@ build/
 # Test artefacts
 coverage/
 .vitest/
+# Declaration emit that has leaked into a source tree before. It is build output;
+# a committed copy goes stale silently and the editor then trusts it over the source.
+test/**/*.d.ts
+test/**/*.d.ts.map
 
 # Environment
 .env

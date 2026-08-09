@@ -118,7 +118,7 @@ All six are applied as of 8 August 2026. Rows three and four changed committed p
 
 This satisfies `M1_PLAN.md` §6 item 6 — _"any specification amended by a spike result is updated before M1 closes"_ — for S3, S4 and S6. Item 5 remains open: it requires all four spikes answered, and S1 and S2 are pending Session B.
 
-`ACCEPTED_KEYS` in `src/main/spikes/s3-binding.ts` already carries both mappings and needs no change. It is harness code and is deleted at W4 close — `DATA_MODEL.md` §9.1 is the surviving record.
+`ACCEPTED_KEYS` in the S3 probe carried both mappings. The harness was deleted at M2 close — `DATA_MODEL.md` §9.1 is the surviving record.
 
 ---
 

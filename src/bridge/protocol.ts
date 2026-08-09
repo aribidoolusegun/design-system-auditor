@@ -390,63 +390,8 @@ export interface CancelScanEvent {
   readonly type: 'cancelScan';
 }
 
-/**
- * Session A spike harness — **TEMPORARY**. Removed with `src/main/spikes/` when
- * W4 closes. SPIKE_RECOMMENDATIONS.md §7.
- */
-export type SpikeAction =
-  | 'S2:textnode'
-  | 'S3'
-  | 'S6'
-  | 'S4:sync'
-  | 'S4:async'
-  | 'S4:per-node-commit'
-  | 'S4:check:sync'
-  | 'S4:check:async'
-  | 'S4:check:per-node-commit'
-  | 'S3:keys'
-  | 'cleanup';
-
-/** TEMPORARY — see {@link SpikeAction}. */
-export interface RunSpikeEvent {
-  readonly type: 'runSpike';
-  readonly action: SpikeAction;
-}
-
-/** TEMPORARY — see {@link SpikeAction}. */
-export interface SpikeResultEvent {
-  readonly type: 'spikeResult';
-  readonly section: {
-    readonly id: string;
-    readonly title: string;
-    readonly results: readonly {
-      readonly label: string;
-      readonly ok: boolean;
-      readonly detail: string;
-    }[];
-  };
-}
-
-/**
- * TEMPORARY — see {@link SpikeAction}.
- *
- * S2 is the one spike whose subject lives in the *iframe*: whether a sandboxed
- * frame may trigger a download is a property of the frame, not of the sandbox.
- * So the UI produces the section and hands it over, rather than asking `main/` to
- * produce one it cannot observe.
- *
- * Reported rather than rendered locally so every spike result travels one path
- * and appears in one place, and so `main/` can raise the toast — the iframe has
- * no `figma.notify`.
- */
-export interface SpikeReportEvent {
-  readonly type: 'spikeReport';
-  readonly section: SpikeResultEvent['section'];
-}
-
-export type UiEvent =
-  UiReadyEvent | ResizeEvent | CancelScanEvent | RunSpikeEvent | SpikeReportEvent;
-export type MainEvent = ReadyEvent | ScanProgressEvent | SpikeResultEvent;
+export type UiEvent = UiReadyEvent | ResizeEvent | CancelScanEvent;
+export type MainEvent = ReadyEvent | ScanProgressEvent;
 
 export type UiToMain = BridgeRequest | UiEvent;
 export type MainToUi = BridgeResponse | MainEvent;
@@ -502,18 +447,8 @@ export const RESPONSE_TYPES: readonly BridgeResponse['type'][] = [
   'error',
 ];
 
-export const UI_EVENT_TYPES: readonly UiEvent['type'][] = [
-  'uiReady',
-  'resize',
-  'cancelScan',
-  'runSpike',
-  'spikeReport',
-];
-export const MAIN_EVENT_TYPES: readonly MainEvent['type'][] = [
-  'ready',
-  'scanProgress',
-  'spikeResult',
-];
+export const UI_EVENT_TYPES: readonly UiEvent['type'][] = ['uiReady', 'resize', 'cancelScan'];
+export const MAIN_EVENT_TYPES: readonly MainEvent['type'][] = ['ready', 'scanProgress'];
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
@@ -572,8 +507,6 @@ export function isUiToMain(value: unknown): value is UiToMain {
 
   if (UI_EVENT_TYPES.includes(m.type as UiEvent['type'])) {
     if (m.type === 'resize') return isFiniteNumber(m.width) && isFiniteNumber(m.height);
-    if (m.type === 'runSpike') return typeof m.action === 'string';
-    if (m.type === 'spikeReport') return asRecord(m.section) !== null;
     return true;
   }
   return isBridgeRequest(value);
@@ -586,7 +519,6 @@ export function isMainToUi(value: unknown): value is MainToUi {
 
   if (MAIN_EVENT_TYPES.includes(m.type as MainEvent['type'])) {
     if (m.type === 'ready') return asRecord(m.runtime) !== null;
-    if (m.type === 'spikeResult') return asRecord(m.section) !== null;
     if (m.type === 'scanProgress') return isFiniteNumber(m.nodesVisited);
     return true;
   }

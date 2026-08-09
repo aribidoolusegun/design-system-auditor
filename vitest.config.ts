@@ -52,25 +52,16 @@ export default defineConfig({
         'src/ui/test-utils.tsx',
         // Test helpers, not shipped code.
         'src/main/figma-double.ts',
-        // pluginId.ts exists solely for S6 and goes with the harness. Its only
-        // caller is the spike; covering it would mean extending the figma double
-        // past the permanent surface to test code we are about to delete.
-        'src/main/pluginId.ts',
-        // TEMPORARY — the Session A harness is answered by running it in Figma,
-        // not by unit tests, and it is deleted at W4 close. Covering it would be
-        // covering code we are about to delete.
-        'src/main/spikes/**',
       ],
 
       thresholds: {
         // ARCHITECTURE.md §2: `analysis/` is the layer that must be trustworthy,
         // and it is the layer with no excuse — pure functions, no environment.
         //
-        // **Currently vacuous, and deliberately kept anyway.** `analysis/` holds
-        // only a placeholder, so nothing matches this glob and the gate passes
-        // without measuring. It binds the moment M3 adds the first analyser,
-        // which is when it matters — writing it later would mean writing it
-        // under pressure to let something through.
+        // **Binding since M2.2**, when `analysis/exclusions/` and
+        // `analysis/indexes/` became real modules. It was written while vacuous on
+        // purpose: a threshold added after the code it governs is a threshold
+        // chosen to fit, and this one has to be chosen to hold.
         'src/analysis/**': { lines: 90, functions: 90, branches: 90, statements: 90 },
         lines: 60,
         functions: 60,

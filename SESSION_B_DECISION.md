@@ -28,13 +28,13 @@ A sandboxed Figma iframe triggers a download via blob URL plus a `download` anch
 
 The evidence is the file, recovered from a real Downloads folder and compared against the probe's source payload — not accepted as "a file appeared":
 
-|          |                                                           |
-| -------- | --------------------------------------------------------- |
-| Filename | `design-system-auditor-s2-probe.csv` — exactly as set     |
-| Size     | 40 bytes, matching the source exactly                     |
-| Content  | **Byte-identical.** No BOM injected, no CRLF translation  |
-| Clients  | Desktop app **and** browser                               |
-| Artefact | `test/fixtures/s2-download-evidence.csv`, pinned by tests |
+|          |                                                                                                                                                                                               |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Filename | `design-system-auditor-s2-probe.csv` — exactly as set                                                                                                                                         |
+| Size     | 40 bytes, matching the source exactly                                                                                                                                                         |
+| Content  | **Byte-identical.** No BOM injected, no CRLF translation                                                                                                                                      |
+| Clients  | Desktop app **and** browser                                                                                                                                                                   |
+| Artefact | `test/fixtures/s2-download-evidence.csv` — removed with the harness at M2 close; the byte-exactness property it pinned is now guarded on the production download path in `ScanPanel.test.tsx` |
 
 Comparing bytes rather than existence matters for a paid feature whose output goes into other people's tools. A platform-injected BOM, or `\n` rewritten to `\r\n`, produces a file that opens correctly in a spreadsheet and is wrong in a diff.
 
@@ -125,7 +125,7 @@ All six spikes are answered, no fallback was adopted anywhere, and no specificat
 
 **Two items remain before the milestone is done**, both small and neither a risk:
 
-**Delete the spike harness.** Roughly 1,400 lines across `src/main/spikes/`, `src/ui/spikes/`, `SpikePanel.tsx`, the `spikeReport` protocol member and the `SpikeAction` union. Held deliberately until this report is read — deleting first would make any question about a figure unanswerable without a revert. The findings survive here and in `SPIKES.md`; the ability to re-run does not, which is the point of reading the report first.
+**Delete the spike harness.** ~~Roughly 1,400 lines~~ — **done at M2 close**, 1,850 lines including tests, across `src/main/spikes/`, `src/ui/spikes/`, `SpikePanel.tsx`, `src/main/pluginId.ts`, the three spike message types and the `SpikeAction` union. Held deliberately until this report was read: deleting first would have made any question about a figure unanswerable without a revert. The findings survive here and in `SPIKES.md`; the ability to re-run does not.
 
 **Three deferred decisions**, none blocking M2: `enabledByDefault` per rule (needed before M5), rationale copy for four rules (M5), and the Tailwind decision (M4).
 

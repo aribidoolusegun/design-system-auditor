@@ -7,12 +7,9 @@ import {
   type Scheduler,
   type ScanProgressEvent,
   type SnapshotRecordedResponse,
-  type SpikeResultEvent,
   type UiToMain,
 } from '../../bridge/index';
 import { DEFAULT_USER_SETTINGS, type ScanScope } from '../../types/index';
-
-export type SpikeSection = SpikeResultEvent['section'];
 
 /**
  * The scan as the panel needs to render it — M2.4.
@@ -37,8 +34,6 @@ export interface BridgeState {
   readonly runtime: Readonly<Record<string, boolean>> | null;
   /** Non-null when the sandbox reports a protocol version we do not speak. */
   readonly protocolMismatch: number | null;
-  /** Session A spike output — TEMPORARY, removed at W4 close. */
-  readonly spikes: readonly SpikeSection[];
   readonly scan: ScanState;
 }
 
@@ -100,7 +95,6 @@ export function useBridge(): BridgeState & BridgeActions {
     latencyMs: null,
     runtime: null,
     protocolMismatch: null,
-    spikes: [],
     scan: IDLE_SCAN,
   });
 
@@ -130,10 +124,6 @@ export function useBridge(): BridgeState & BridgeActions {
             // Only now is a round trip meaningful — before `ready`, a timeout
             // would be measuring the sandbox's startup rather than the bridge.
             void measure();
-            return;
-
-          case 'spikeResult':
-            setState((prev) => ({ ...prev, spikes: [...prev.spikes, event.section] }));
             return;
 
           case 'scanProgress':
@@ -237,12 +227,11 @@ export function useBridge(): BridgeState & BridgeActions {
 }
 
 /**
- * The client for imperative callers — the spike panel, and later the scan and
- * fix actions.
+ * Posts a fire-and-forget event without subscribing to bridge state.
  *
- * Separate from {@link useBridge} because the panel needs to *send* without
- * subscribing to state, and a hook that returned both would re-render every
- * caller on every inbound event.
+ * Separate from {@link useBridge} because a component that only needs to *send* —
+ * `ResizeHandle`, which fires continuously while dragging — should not re-render on
+ * every inbound message.
  */
 export function postToSandbox(message: UiToMain): void {
   post(message);
