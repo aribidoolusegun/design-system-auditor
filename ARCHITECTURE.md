@@ -223,6 +223,16 @@ At a plain object per node with a dozen properties, 250,000 nodes plausibly exce
 
 This is decided in M2, when it is a data-structure choice, rather than in M8, when it is a rewrite.
 
+> **Measured at M2.4 — `BENCHMARK.md`.** 774 retained bytes and 649 serialised bytes per node, flat across a tenfold range, with the worst yield gap at 6.6 ms on a 50,000-node file.
+>
+> **The premise above is only partly right, and it matters.** This section assumes the cost is object overhead, for which columnar is the answer. Serialised bytes are 84% of retained bytes, so overhead is roughly 125 B/node — the _data_ is the cost, not the arrangement. The largest single line is `boundVariables` at 98 B/node, and on an unbound node it is `{"byField":{},"cornerRadiusFullyBound":false,"strokeWeightFullyBound":false}`; `styles` is a further 75 B/node of five nulls. That is 27% of the payload spent asserting that nothing is there.
+>
+> So the measurement finds **three** levers where this section named one: string interning (helps the payload and the fixture, not retained memory — V8 shares property names), the columnar layout (helps retained memory, not the payload), and omitting always-null nested objects (helps both, and is the largest). None is adopted here; the collector is frozen as of M2.3.
+>
+> **`chunkSize: 2000` is confirmed by measurement** rather than by reasoning — see `BENCHMARK.md` §3.
+>
+> **`maxNodes: 250000` is not certified.** The linear projection is ~185 MB retained, and Figma publishes no sandbox memory ceiling. `BENCHMARK.md` §5 records three options and the evidence for each. The `recordSnapshot` path added at M2.4 makes the deciding measurement a single click on a large real file.
+
 ---
 
 ## 7. Core services
@@ -265,7 +275,7 @@ Analysers are pure functions. Same snapshot plus same settings always yields the
 
 **Modular** — analysers are independent and additive; a new rule is a registry entry plus a pure function.
 
-**Testable** — `analysis/` runs against JSON fixtures with no Figma mock. The M2 snapshot recorder dumps a real file to a fixture, which doubles as a debugging tool.
+**Testable** — `analysis/` runs against JSON fixtures with no Figma mock. The snapshot recorder dumps a real file to a fixture, which doubles as a debugging tool — implemented at M2.4 as the `recordSnapshot` request, deliberately separate from `scan`; see the note on `RecordSnapshotRequest` in `src/bridge/protocol.ts`. Large trees come from the deterministic generator in `test/synthetic.ts` instead, because a 50,000-node fixture cannot cross `postMessage` (§8).
 
 **Scalable** — no unindexed pairwise comparison anywhere; every ceiling is explicit and reported when hit.
 

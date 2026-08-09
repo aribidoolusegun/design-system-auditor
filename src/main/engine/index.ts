@@ -20,3 +20,6 @@ export type { CollectableNode, WalkablePage } from './walk-types';
 
 export { scan } from './scan';
 export type { ScanOptions } from './scan';
+
+export { createScanSession, PROGRESS_INTERVAL_MS, ScanInProgressError } from './session';
+export type { ScanSession, SessionOptions, SessionProgress, SessionResult } from './session';

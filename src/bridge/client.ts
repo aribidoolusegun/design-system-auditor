@@ -49,6 +49,25 @@ export interface ClientOptions {
   readonly onUnroutable?: (reason: 'malformed' | 'unmatched', value: unknown) => void;
 }
 
+/**
+ * Per-request overrides.
+ *
+ * Added for M2.4, and the reason is worth recording: the client's default timeout is
+ * 10 s, and the handshake tightens it to 3 s. A traversal is permitted 120 s by
+ * `performance.scanTimeoutMs`, so a scan sent through the default would be abandoned
+ * by the caller while the sandbox was still working — and the sandbox would then
+ * finish and reply to a promise nobody was holding. The user would see a timeout on a
+ * scan that in fact succeeded.
+ *
+ * A per-request override rather than a raised client default: 10 s is right for the
+ * requests that should be instant, and losing that would hide a genuinely hung
+ * `getSettings` for two minutes.
+ */
+export interface RequestOptions {
+  /** Overrides {@link ClientOptions.timeoutMs} for this request alone. */
+  readonly timeoutMs?: number;
+}
+
 /** Thrown — as a rejection — when a request fails or times out. */
 export class BridgeRequestError extends Error {
   readonly code: BridgeError['code'];
@@ -77,9 +96,12 @@ export interface BridgeClient {
    * narrowing and no assertion. A failure response rejects rather than resolving,
    * so an unchecked error cannot be mistaken for a result.
    */
-  request<T extends RequestType>(request: RequestParams<T>): Promise<ResponseFor<T>>;
+  request<T extends RequestType>(
+    request: RequestParams<T>,
+    options?: RequestOptions,
+  ): Promise<ResponseFor<T>>;
   /** Fire-and-forget. No reply is expected and none is waited for. */
-  emit(event: Extract<UiToMain, { type: 'uiReady' | 'resize' | 'runSpike' }>): void;
+  emit(event: Extract<UiToMain, { type: 'uiReady' | 'resize' | 'cancelScan' | 'runSpike' }>): void;
   /** Feed every inbound value here. Returns whether it was routed. */
   receive(value: unknown): boolean;
   /** In-flight requests. Used by tests and by leak assertions. */
@@ -116,7 +138,10 @@ export function createBridgeClient(options: ClientOptions): BridgeClient {
   }
 
   return {
-    request<T extends RequestType>(partial: RequestParams<T>): Promise<ResponseFor<T>> {
+    request<T extends RequestType>(
+      partial: RequestParams<T>,
+      requestOptions?: RequestOptions,
+    ): Promise<ResponseFor<T>> {
       if (disposed) {
         return Promise.reject(
           new BridgeRequestError('', {
@@ -127,6 +152,7 @@ export function createBridgeClient(options: ClientOptions): BridgeClient {
       }
 
       const requestId = nextRequestId();
+      const deadline = requestOptions?.timeoutMs ?? timeoutMs;
 
       return new Promise<ResponseFor<T>>((resolve, reject) => {
         const timer = scheduler.setTimeout(() => {
@@ -134,10 +160,10 @@ export function createBridgeClient(options: ClientOptions): BridgeClient {
           reject(
             new BridgeRequestError(requestId, {
               code: 'timeout',
-              message: `No response to "${partial.type}" within ${String(timeoutMs)} ms.`,
+              message: `No response to "${partial.type}" within ${String(deadline)} ms.`,
             }),
           );
-        }, timeoutMs);
+        }, deadline);
 
         pending.set(requestId, {
           resolve,

@@ -1,13 +1,15 @@
 import { ResizeHandle } from './components/ResizeHandle';
+import { ScanPanel } from './components/ScanPanel';
 import { SpikePanel } from './components/SpikePanel';
 import { useBridge } from './hooks/useBridge';
 import { useTheme } from './hooks/useTheme';
 
 /**
- * M1 panel — UI_SPEC.md.
+ * M2.4 panel — UI_SPEC.md.
  *
- * Proves the foundation and carries the spike S5 probe readout. No views, no
- * issue list, no design system beyond the token subset. Those are M4.
+ * Proves the foundation, runs a real traversal, and carries the spike S5 probe
+ * readout. No issue list and no design system beyond the token subset — M4 owns the
+ * dashboard, and anything built here that looked finished would be thrown away.
  */
 export function App(): React.JSX.Element {
   const theme = useTheme();
@@ -58,6 +60,11 @@ export function App(): React.JSX.Element {
             reference material that never changes; putting it above the
             controls spent ~190px of a 640px panel pushing the active task
             towards the fold. */}
+        {/* Above the spike harness and above the runtime list, because it is the
+            only active control on the panel and both of those are reference
+            material that never changes. */}
+        <ScanPanel scan={bridge.scan} startScan={bridge.startScan} cancelScan={bridge.cancelScan} />
+
         <SpikePanel sections={bridge.spikes} />
 
         {entries.length > 0 ? (

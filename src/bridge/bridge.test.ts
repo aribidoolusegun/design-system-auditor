@@ -6,6 +6,10 @@ import {
   createBridgeServer,
   isMainToUi,
   isUiToMain,
+  MAIN_EVENT_TYPES,
+  REQUEST_TYPES,
+  RESPONSE_TYPES,
+  UI_EVENT_TYPES,
   PROTOCOL_VERSION,
   clampWindow,
   WINDOW,
@@ -199,6 +203,67 @@ describe('timeouts', () => {
     expect(scheduler.pending()).toBe(0);
   });
 
+  /**
+   * The per-request override — M2.4.
+   *
+   * A traversal is permitted 120 s by `performance.scanTimeoutMs`, and the UI's client
+   * is configured with a 3 s handshake timeout. Without an override the caller would
+   * abandon every real scan while the sandbox was still working, then be shown a
+   * timeout for a scan that in fact completed.
+   */
+  it('honours a longer per-request timeout', async () => {
+    const { client, scheduler, cut } = connect(handlers, { timeoutMs: 3_000 });
+    cut();
+
+    const promise = client.request(
+      { type: 'recordSnapshot', scope: { kind: 'file' } },
+      {
+        timeoutMs: 120_000,
+      },
+    );
+
+    scheduler.advance(3_000);
+    expect(client.pendingCount()).toBe(1);
+
+    scheduler.advance(117_000);
+    await expect(promise).rejects.toMatchObject({ code: 'timeout' });
+  });
+
+  it('honours a shorter per-request timeout', async () => {
+    // Both directions. An override that only ever extended would be indistinguishable
+    // from ignoring the argument and raising the client default.
+    const { client, scheduler, cut } = connect(handlers, { timeoutMs: 60_000 });
+    cut();
+
+    const promise = client.request({ type: 'getSettings' }, { timeoutMs: 100 });
+    scheduler.advance(100);
+
+    await expect(promise).rejects.toMatchObject({ code: 'timeout' });
+  });
+
+  it('falls back to the client default when no override is given', async () => {
+    const { client, scheduler, cut } = connect(handlers, { timeoutMs: 4_000 });
+    cut();
+
+    const promise = client.request({ type: 'getSettings' }, {});
+    scheduler.advance(4_000);
+
+    await expect(promise).rejects.toMatchObject({ code: 'timeout' });
+  });
+
+  it('names the deadline it actually used in the message', async () => {
+    // The message is the only place a developer learns which deadline expired. An
+    // error saying "within 3000 ms" on a request given 120,000 sends them to the
+    // wrong file.
+    const { client, scheduler, cut } = connect(handlers, { timeoutMs: 3_000 });
+    cut();
+
+    const promise = client.request({ type: 'getSettings' }, { timeoutMs: 45_000 });
+    scheduler.advance(45_000);
+
+    await expect(promise).rejects.toThrow('within 45000 ms');
+  });
+
   it('rejects everything in flight on dispose', async () => {
     const { client, cut } = connect(handlers);
     cut();
@@ -348,6 +413,8 @@ describe('structured-clone safety over every message type', () => {
     { type: 'setSettings', requestId: 'r', project: DEFAULT_PROJECT_SETTINGS },
     { type: 'requestOccurrences', requestId: 'r', issueIds: ['i1'], offset: 0, limit: 50 },
     { type: 'scan', requestId: 'r', scope: { kind: 'page', pageId: '0:1' } },
+    { type: 'recordSnapshot', requestId: 'r', scope: { kind: 'file' } },
+    { type: 'cancelScan' },
     { type: 'applyFix', requestId: 'r', issueId: 'i1', nodeIds: ['1:2'] },
     { type: 'export', requestId: 'r', format: 'csv' },
   ];
@@ -367,6 +434,127 @@ describe('structured-clone safety over every message type', () => {
     },
     { type: 'settingsSaved', requestId: 'r' },
     { type: 'occurrences', requestId: 'r', issues: [], hasMore: false },
+    /**
+     * `scanComplete` had **no sample at all** until M2.4, and the coverage guard above
+     * could not see the gap because it counted its own array. Added here rather than
+     * left for M3: it is the largest payload in the contract, it nests five other
+     * declared shapes, and structured-clone safety is exactly the property that fails
+     * at runtime rather than at compile time.
+     */
+    {
+      type: 'scanComplete',
+      requestId: 'r',
+      summary: {
+        runId: 'run-1',
+        startedAt: '2026-08-09T00:00:00.000Z',
+        durationMs: 120,
+        scope: { kind: 'file' },
+        settingsHash: 'abc123',
+        stats: {
+          nodesVisited: 4,
+          pagesScanned: 1,
+          truncated: false,
+          dismissedCount: 0,
+          // Every key, because `Record<ExclusionReason, number>` demands them. Note
+          // that `ExclusionReason` here is *not* `ExclusionReasonCode` from
+          // types/eligibility.ts — see the divergence noted in TODO.md §M3.
+          excluded: {
+            page: 0,
+            hidden: 0,
+            locked: 0,
+            'instance-internal': 0,
+            'name-pattern': 0,
+            icon: 2,
+            illustration: 0,
+            logo: 0,
+            'zero-area': 0,
+            transparent: 0,
+            clipped: 0,
+            cover: 0,
+            'loose-canvas': 0,
+          },
+          eligibleNodes: {
+            colour: 4,
+            typography: 1,
+            layout: 4,
+            spacing: 4,
+            component: 4,
+            variable: 4,
+          },
+        },
+        score: {
+          overall: 82,
+          grade: 'B',
+          overallUnsuppressed: 80,
+          categories: [
+            {
+              category: 'colour',
+              score: 75,
+              weight: 0.25,
+              eligibleNodes: 4,
+              weightedViolations: 1,
+            },
+          ],
+        },
+        issues: [
+          {
+            id: 'i1',
+            fingerprint: 'fp1',
+            ruleId: 'DSA-COL-001',
+            category: 'colour',
+            severity: 'high',
+            confidence: 'certain',
+            suppressed: false,
+            title: 'Hardcoded colour',
+            occurrenceCount: 3,
+            representative: {
+              id: '1:2',
+              name: 'Button',
+              type: 'FRAME',
+              pageId: '0:1',
+              pageName: 'Page 1',
+            },
+            hasFix: true,
+          },
+        ],
+        recommendations: [
+          {
+            id: 'rec-1',
+            title: 'Bind hardcoded colours',
+            rationale: 'Three layers use a colour that matches an existing variable.',
+            ruleIds: ['DSA-COL-001'],
+            estimatedScoreGain: 6,
+            affectedNodeCount: 3,
+          },
+        ],
+      },
+    },
+    {
+      type: 'snapshotRecorded',
+      requestId: 'r',
+      stats: {
+        nodesVisited: 3,
+        pagesScanned: 1,
+        durationMs: 4,
+        truncated: false,
+        truncatedReason: null,
+        excludedCount: 0,
+      },
+      eligibleNodes: {
+        colour: 3,
+        typography: 0,
+        layout: 3,
+        spacing: 3,
+        component: 3,
+        variable: 3,
+      },
+      exclusions: [{ reason: 'icon', count: 2 }],
+      pages: [{ id: '0:1', name: 'Page 1', nodeCount: 3 }],
+      durationMs: 5,
+      json: '{}',
+      omitted: null,
+      bytes: 2,
+    },
     { type: 'fixApplied', requestId: 'r', applied: 40, skipped: 7 },
     { type: 'exportReady', requestId: 'r', filename: 'audit.csv', contents: 'a,b' },
     { type: 'error', requestId: 'r', error: { code: 'timeout', message: 'gone' } },
@@ -383,13 +571,81 @@ describe('structured-clone safety over every message type', () => {
   });
 
   /**
-   * Pins coverage. A new message type added to a union without a sample here
-   * would otherwise slip through the clone check unnoticed — which is the one
-   * class of bug this suite exists to catch.
+   * Pins coverage — **against the protocol's own tables, not against a number**.
+   *
+   * The earlier version of this asserted `size).toBe(12)`, which meant it failed when
+   * a sample was added and passed when a *type* was. It sat green through the M2.4
+   * additions it was written to catch. Comparing sets makes the assertion say what the
+   * comment always claimed.
    */
-  it('covers every declared message type', () => {
-    expect(new Set(uiToMain.map((m) => m.type)).size).toBe(12);
-    expect(new Set(mainToUi.map((m) => m.type)).size).toBe(11);
+  it('has a sample for every declared UI→main message type', () => {
+    const sampled = new Set(uiToMain.map((m) => m.type));
+    const declared = [...REQUEST_TYPES, ...UI_EVENT_TYPES];
+    expect([...declared].filter((type) => !sampled.has(type))).toEqual([]);
+  });
+
+  it('has a sample for every declared main→UI message type', () => {
+    const sampled = new Set(mainToUi.map((m) => m.type));
+    const declared = [...RESPONSE_TYPES, ...MAIN_EVENT_TYPES];
+    expect([...declared].filter((type) => !sampled.has(type))).toEqual([]);
+  });
+
+  it('has no sample for a message type the protocol does not declare', () => {
+    // The other direction. A sample for a type that was removed from the contract
+    // would keep passing the clone check and quietly test nothing.
+    const declared = new Set<string>([
+      ...REQUEST_TYPES,
+      ...UI_EVENT_TYPES,
+      ...RESPONSE_TYPES,
+      ...MAIN_EVENT_TYPES,
+    ]);
+    const sampled = [...uiToMain, ...mainToUi].map((m) => m.type);
+    expect(sampled.filter((type) => !declared.has(type))).toEqual([]);
+  });
+});
+
+describe('recordSnapshot validation — M2.4', () => {
+  const valid = { type: 'recordSnapshot', requestId: 'r', scope: { kind: 'file' } };
+
+  it('accepts a request with no explicit ceiling', () => {
+    expect(isUiToMain(valid)).toBe(true);
+  });
+
+  it('accepts a usable ceiling', () => {
+    expect(isUiToMain({ ...valid, maxSerialisedNodes: 5_000 })).toBe(true);
+    expect(isUiToMain({ ...valid, maxSerialisedNodes: 1 })).toBe(true);
+  });
+
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, '100', null])(
+    'rejects an unusable ceiling: %s',
+    (maxSerialisedNodes) => {
+      // Rejected at the boundary rather than clamped. A ceiling of zero would record
+      // nothing and report a snapshot with no nodes, which looks exactly like an empty
+      // file — the failure mode this product cannot afford.
+      expect(isUiToMain({ ...valid, maxSerialisedNodes })).toBe(false);
+    },
+  );
+
+  it('rejects a request with no scope', () => {
+    expect(isUiToMain({ type: 'recordSnapshot', requestId: 'r' })).toBe(false);
+  });
+
+  it('rejects a request with no requestId', () => {
+    // Without one the response can never be delivered, so an unidentified request is
+    // worse than none.
+    expect(isUiToMain({ type: 'recordSnapshot', scope: { kind: 'file' } })).toBe(false);
+  });
+});
+
+describe('cancelScan validation — M2.4', () => {
+  it('accepts the bare event', () => {
+    // No payload by design: only one traversal may be in flight, so there is nothing
+    // to identify. See the note on CancelScanEvent in protocol.ts.
+    expect(isUiToMain({ type: 'cancelScan' })).toBe(true);
+  });
+
+  it('is a UI event, not a response', () => {
+    expect(isMainToUi({ type: 'cancelScan' })).toBe(false);
   });
 });
 

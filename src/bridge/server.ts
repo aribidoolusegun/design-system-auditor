@@ -65,6 +65,7 @@ const RESPONSE_TYPE = {
   setSettings: 'settingsSaved',
   requestOccurrences: 'occurrences',
   scan: 'scanComplete',
+  recordSnapshot: 'snapshotRecorded',
   applyFix: 'fixApplied',
   export: 'exportReady',
 } as const satisfies Record<RequestType, BridgeResponse['type']>;

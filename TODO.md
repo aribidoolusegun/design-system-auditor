@@ -49,16 +49,24 @@ Milestones are specified in `DESIGN_REVIEW.md` §5. Each ends at a demonstrable 
 
 ## M2 · Traversal, snapshot, exclusions
 
-- [ ] Chunked yielding traversal, cancellation, progress
-- [ ] Scope selection — selection / page / file
-- [ ] Seven-stage exclusion pipeline
-- [ ] Icon, illustration and logo classification
-- [ ] Structural signature index for `DSA-CMP-001/002`
-- [ ] `FileSnapshot` finalised
-- [ ] Snapshot recorder for fixtures
-- [ ] **Memory benchmark gates the milestone** — columnar layout if needed
+- [x] Chunked yielding traversal, cancellation, progress — M2.1, `main/engine/`
+- [x] Scope selection — selection / page / file — M2.1, `engine/scope.ts`
+- [x] Seven-stage exclusion pipeline — M2.2, plus §9.3/§9.4 at M2.3
+- [x] Icon, illustration and logo classification — M2.2, `analysis/exclusions/classify.ts`
+- [x] Structural signature index for `DSA-CMP-001/002` — M2.2, `analysis/indexes/component.ts`
+- [x] `FileSnapshot` finalised — M2.1, additive fields at M2.3
+- [x] Snapshot recorder for fixtures — M2.4, the `recordSnapshot` request
+- [x] Scan orchestration across the bridge — M2.4, `engine/session.ts` + `cancelScan`
+- [x] **Memory benchmark** — M2.4, `BENCHMARK.md`. Columnar **not** adopted; the premise behind it did not survive measurement (`ARCHITECTURE.md` §6.4)
 
-**Exit:** full scan of a 50k-node file without freezing the editor; live progress; working cancel; memory measured and documented.
+**Exit:** full scan of a 50k-node file without freezing the editor; live progress; working cancel; memory measured and documented. ✅ **M2 complete**, with one carried decision below.
+
+### Carried out of M2 — needs a decision before M4 ships
+
+- [ ] **`performance.maxNodes: 250000` is not certified.** Projects to ~185 MB retained. `BENCHMARK.md` §5 lists three options. The deciding measurement is one `recordSnapshot` run against a large real file in Figma.
+- [ ] **`page` scope is not reachable from the UI.** `ScanScope`'s page variant needs a `pageId` the iframe cannot obtain, and a stale id scans nothing while reporting success. Belongs with M4's scope picker, which needs a page list with names anyway.
+- [ ] **Two exclusion-reason vocabularies.** `ExclusionReason` in `types/suppression.ts` (13 members, `clipped`, `cover`) and `ExclusionReasonCode` in `types/eligibility.ts` (`clipped-out`, `cover-frame`, plus three override reasons) describe the same concept and do not agree. `ScanStats.excluded` uses the former; the pipeline produces the latter. M3 builds the first real `ScanStats` and must reconcile them.
+- [ ] **`DEFAULT_LIMITS` duplicates `DEFAULT_USER_SETTINGS.performance`.** Narrowed at M2.4 — the `recordSnapshot` handler now passes limits from the settings tier that owns them — but `engine/limits.ts` still carries its own copy as a fallback default.
 
 ---
 
@@ -78,6 +86,8 @@ Milestones are specified in `DESIGN_REVIEW.md` §5. Each ends at a demonstrable 
 - [ ] Dark and light themes, both first-class
 - [ ] Virtualised grouped list with roving tabindex — **primary risk**
 - [ ] Filters, canvas sync, detail panel, score breakdown sheet
+- [ ] Scope picker with a page list — unblocks `page` scope, carried out of M2
+- [ ] Replace `ScanPanel` — the M2.4 harness, plain by design
 - [ ] Loading, empty and error states
 - [ ] Summary-plus-window payload consumption
 - [ ] Command palette

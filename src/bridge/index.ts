@@ -15,6 +15,6 @@
 
 export * from './protocol';
 export { BridgeRequestError, createBridgeClient } from './client';
-export type { BridgeClient, ClientOptions, Scheduler } from './client';
+export type { BridgeClient, ClientOptions, RequestOptions, Scheduler } from './client';
 export { BridgeHandlerError, createBridgeServer } from './server';
 export type { BridgeServer, Handler, Handlers, HandlerResult, ServerOptions } from './server';

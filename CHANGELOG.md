@@ -6,6 +6,30 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ---
 
+## M2 — Traversal, snapshot, exclusions · _complete_
+
+### M2.4 — scan orchestration, recorder, benchmark
+
+- `engine/session.ts` — one in-flight traversal, so a `cancelScan` arriving on a later message has something to reach. Progress throttled to 100 ms at the message boundary; `walk` throttles by work, which is the wrong unit for a `postMessage`.
+- `cancelScan` added to the contract as a **UiEvent**, not a request. A request expects one response and the scan it interrupts is already outstanding, so fire-and-forget is the only shape that arrives while the sandbox is busy.
+- `recordSnapshot` / `snapshotRecorded` added — the snapshot recorder `ARCHITECTURE.md` §9 asked for. Deliberately **not** `scan`: `ScanCompleteResponse` requires a score, and with no rules registered the honest arithmetic is 100/100 on every file.
+- Metadata always returns; the JSON only below a 20,000-node ceiling. Cancelled scans are never recorded — a partial fixture is indistinguishable from a complete one once it is on disk.
+- Per-request timeout override on the bridge client. The UI's 3 s handshake timeout would have abandoned every real scan while the sandbox was still working, then reported a timeout for a scan that completed.
+- `test/synthetic.ts` — deterministic tree generator, shaped like a design file rather than like a benchmark.
+- **`BENCHMARK.md`** — 774 retained and 649 serialised bytes per node, linear across a tenfold range, 6.6 ms worst yield gap at 50,000 nodes.
+- `chunkSize: 2000` **confirmed by measurement** rather than by reasoning.
+- **Columnar layout not adopted**, and the premise behind it did not survive measurement: serialised bytes are 84% of retained, so the cost is data rather than arrangement. `ARCHITECTURE.md` §6.4 amended with three levers where it had named one.
+- **`maxNodes: 250000` not certified** — projects to ~185 MB. Carried to `TODO.md` with the three options and the one-click measurement that settles it.
+- Fixed a vacuous guard in `bridge.test.ts`: the "covers every declared message type" test counted its own sample array, so it passed green through the M2.4 additions it existed to catch. Now compares against the protocol's runtime tables — and immediately found that `scanComplete` had never had a structured-clone sample at all.
+- 76 new tests. 26 tamper cases, each verified to fail with its guard removed.
+
+### M2.3 — additive collector fields
+
+- `absoluteBoundingBox`, `clipsContent` and `thumbnailNodeId`, all optional, so every earlier snapshot stays valid.
+- `IGNORE_HEURISTICS.md` §9.3 clipped-out and §9.4 cover-frame implemented; the thumbnail corrected from per-page to per-file, which Figma's API is the only thing that offers.
+
+---
+
 ## M1 — Foundation and spikes · _in progress_
 
 ### Session B — S2, S1

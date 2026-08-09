@@ -1,14 +1,16 @@
 /**
  * Figma sandbox entry point — ARCHITECTURE.md §1.1.
  *
- * M1 slice: create the UI, persist its size, answer a ping, report runtime
- * capability. No traversal, no analysers, no mutation. Those are M2 onwards.
+ * M2.4 slice: create the UI, persist its size, answer a ping, report runtime
+ * capability, and run a real traversal with live progress and a working cancel.
+ * No analysers and no mutation — M3 and M7.
  */
 
 import {
   BridgeHandlerError,
   clampWindow,
   createBridgeServer,
+  DEFAULT_SERIALISE_CEILING,
   PROTOCOL_VERSION,
   WINDOW,
   type Handlers,
@@ -17,6 +19,8 @@ import {
   type SpikeResultEvent,
 } from '../bridge/index';
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_USER_SETTINGS, FREE_ENTITLEMENTS } from '../types/index';
+import { createScanSession, ScanInProgressError } from './engine/session';
+import { recordSnapshot } from './recorder';
 // TEMPORARY — Session A harness. Delete with src/main/spikes/ at W4 close.
 import { runS2TextNode } from './spikes/s2-textnode';
 import { runS3 } from './spikes/s3-binding';
@@ -111,8 +115,13 @@ figma.showUI(__html__, {
  * UI waiting for its timeout, which reads as a frozen panel.
  *
  * `scan`, `applyFix` and `export` are deliberately absent: they are declared in
- * the contract so it stays stable, and M2 and M7 fill them in.
+ * the contract so it stays stable, and M3 and M7 fill them in. `scan` is *not*
+ * answered at M2 on purpose — see the note on `RecordSnapshotRequest` in
+ * bridge/protocol.ts: with no rules registered the honest score is 100/100 on
+ * every file, and shipping that is worse than answering `not-implemented`.
  */
+const perf = DEFAULT_USER_SETTINGS.performance;
+
 const handlers: Handlers = {
   ping: (request) => ({ sentAt: request.sentAt }),
 
@@ -147,7 +156,70 @@ const handlers: Handlers = {
   },
 
   requestOccurrences: () => ({ issues: [], hasMore: false }),
+
+  recordSnapshot: async (request) => {
+    // Progress is emitted from inside the handler, so the events interleave with
+    // the traversal rather than arriving in a burst after it. That is the whole
+    // point of the exercise: `server.emit` posts immediately, and the walk yields
+    // to the event loop every chunk, which is what keeps the editor responsive.
+    let result;
+    try {
+      result = await session.run({
+        scope: request.scope,
+        settings: DEFAULT_PROJECT_SETTINGS,
+        // From the settings tier that owns them, not from `DEFAULT_LIMITS`. The two
+        // hold the same three numbers today, and taking them from here means a
+        // change in SETTINGS.md reaches the traversal instead of quietly disagreeing
+        // with it. Persistence is M6; the wiring is right now.
+        limits: {
+          maxNodes: perf.maxNodes,
+          chunkSize: perf.chunkSize,
+          scanTimeoutMs: perf.scanTimeoutMs,
+        },
+        onProgress: (progress) => {
+          server.emit({
+            type: 'scanProgress',
+            phase: progress.phase,
+            nodesVisited: progress.nodesVisited,
+            percent: progress.percent,
+          });
+        },
+      });
+    } catch (thrown) {
+      // Translated rather than left to the generic `handler-failed`, so the UI can
+      // say "a scan is already running" instead of showing a stack trace for a
+      // double-click.
+      if (thrown instanceof ScanInProgressError) {
+        throw new BridgeHandlerError('handler-failed', thrown.message);
+      }
+      throw thrown;
+    }
+
+    const { snapshot } = result;
+    const recorded = recordSnapshot(
+      snapshot,
+      request.maxSerialisedNodes ?? DEFAULT_SERIALISE_CEILING,
+    );
+
+    return {
+      stats: snapshot.stats,
+      eligibleNodes: snapshot.eligibleNodes,
+      exclusions: result.exclusions,
+      pages: snapshot.pages,
+      durationMs: result.durationMs,
+      ...recorded,
+    };
+  },
 };
+
+/**
+ * The one in-flight traversal.
+ *
+ * Module scope, because a `cancelScan` event arrives on a different message than
+ * the `recordSnapshot` request it interrupts. Anything narrower than this would
+ * mean the cancel had nothing to reach.
+ */
+const session = createScanSession();
 
 const server = createBridgeServer({
   send,
@@ -171,6 +243,13 @@ const server = createBridgeServer({
         persistSize(size);
         return;
       }
+
+      case 'cancelScan':
+        // Tolerant of arriving with nothing running — the button is live whenever
+        // the panel is, and a cancel one frame after a scan completed is a race the
+        // user cannot avoid and should not be punished for.
+        session.cancel();
+        return;
 
       case 'runSpike':
         void runSpike(event.action);

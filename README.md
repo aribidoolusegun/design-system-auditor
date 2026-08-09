@@ -103,8 +103,11 @@ npm test               # Vitest — node and jsdom projects in one run
 npm run test:watch     # the same, watching
 npm run test:coverage   # with thresholds enforced
 npm run smoke          # builds, then asserts bundle shape and the message round trip
+npm run bench          # memory and timing over a synthetic 50k-node tree
 npm run ci             # everything below, in order — run this before pushing
 ```
+
+`npm run bench` is not part of `ci`. Its heap figures are machine-dependent, and a threshold tight enough to catch a regression would be loose enough to fail on a busy runner. Results and the decisions they inform are in `BENCHMARK.md`.
 
 ### `npm run ci` is seven gates
 
@@ -132,9 +135,9 @@ src/
   ui/         React iframe. Renders results; never computes them
   bridge/     The typed message contract. No DOM, no Figma — provably portable
   types/      Shared vocabulary. Everything structured-clone safe
-  analysis/   Pure analysers and scoring. M2 onwards
+  analysis/   Pure analysers and scoring. Exclusions and indexes built; rules are M3
   utils/      Environment-agnostic helpers. M2 onwards
-test/         Cross-layer helpers: fixtures, property runner
+test/         Cross-layer helpers: fixtures, property runner, synthetic trees, benchmark
 scripts/      Build and verification tooling
 ```
 
@@ -145,6 +148,25 @@ scripts/      Build and verification tooling
 TypeScript · React · Vite · Figma Plugin API · Vitest
 
 Tailwind is installed and **under review** — `DEPENDENCIES.md` §6.3. Nothing depends on it yet.
+
+---
+
+## Scanning a file
+
+The panel offers **selection** and **file** scope, live progress, and a cancel that
+returns whatever was collected rather than discarding it. A completed scan can be
+downloaded as a JSON fixture for `test/fixtures/snapshots/` — the tool `analysis/`
+tests against, and the fastest way to reproduce a report of a false positive.
+
+Fixtures are capped at 20,000 nodes. Above that the counts still come back and the
+JSON does not: a 50,000-node snapshot is tens of megabytes and cloning it across
+`postMessage` blocks both processes. Large trees for benchmarking come from
+`test/synthetic.ts` instead, which never crosses the bridge.
+
+There is no health score yet. `scan` is declared in the message contract and
+deliberately unimplemented: with no rules registered the arithmetic yields 100/100 on
+every file, and a tool whose first act is to certify a broken file as perfect does not
+get a second chance. M3 adds the colour analyser and the scoring engine together.
 
 ---
 

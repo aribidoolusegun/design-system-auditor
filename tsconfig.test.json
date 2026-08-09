@@ -9,5 +9,9 @@
     "tsBuildInfoFile": "./.tsbuild/test.tsbuildinfo"
   },
   "include": ["test/**/*.ts"],
-  "references": [{ "path": "./tsconfig.shared.json" }, { "path": "./tsconfig.analysis.json" }]
+  "references": [
+    { "path": "./tsconfig.shared.json" },
+    { "path": "./tsconfig.analysis.json" },
+    { "path": "./tsconfig.main.json" }
+  ]
 }

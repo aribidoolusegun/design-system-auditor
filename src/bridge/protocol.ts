@@ -18,15 +18,19 @@
 
 import type {
   AuditReport,
+  EligibleNodeCounts,
   Entitlements,
+  ExclusionReasonCode,
   HealthScore,
   IssueHeader,
   IssueId,
   NodeRef,
+  PageSnapshot,
   ProjectSettings,
   Recommendation,
   ScanScope,
   ScanStats,
+  SnapshotStats,
   UserSettings,
 } from '../types/index';
 
@@ -114,6 +118,35 @@ export interface ScanRequest extends RequestBase<'scan'> {
   readonly scope: ScanScope;
 }
 
+/**
+ * Runs a traversal and hands the snapshot back as a JSON fixture — M2.4.
+ *
+ * `ARCHITECTURE.md` §7 calls for a snapshot recorder that "dumps a real file to a
+ * fixture, which doubles as a debugging tool". This is it, and it is deliberately
+ * **not** `scan`.
+ *
+ * **Why a separate request rather than reusing `scan`.** They are different
+ * operations with different lifetimes. `scan` analyses and returns a report —
+ * `ScanCompleteResponse.summary` requires a score, issues and recommendations,
+ * none of which exist before M3. Recording returns the *input* to analysis. Making
+ * M2 answer `scan` would have meant inventing a score, and with zero rules
+ * registered every category has zero violations, so the honest arithmetic yields
+ * 100/100 on every file. A tool whose first act is to certify a broken file as
+ * perfect does not get a second chance.
+ *
+ * Both survive: `scan` is the product operation, this is the debugging one.
+ */
+export interface RecordSnapshotRequest extends RequestBase<'recordSnapshot'> {
+  readonly scope: ScanScope;
+  /**
+   * Node ceiling for the returned JSON. Above it the metadata still comes back and
+   * `json` is `null` — see {@link SnapshotRecordedResponse}.
+   *
+   * Optional; the handler applies {@link DEFAULT_SERIALISE_CEILING}.
+   */
+  readonly maxSerialisedNodes?: number;
+}
+
 /** Declared, not implemented at M1. M7 fills it in. */
 export interface ApplyFixRequest extends RequestBase<'applyFix'> {
   readonly issueId: IssueId;
@@ -133,6 +166,7 @@ export type BridgeRequest =
   | SetSettingsRequest
   | RequestOccurrencesRequest
   | ScanRequest
+  | RecordSnapshotRequest
   | ApplyFixRequest
   | ExportRequest;
 
@@ -207,6 +241,34 @@ export interface ExportReadyResponse extends ResponseBase<'exportReady'> {
   readonly contents: string;
 }
 
+/**
+ * The outcome of a {@link RecordSnapshotRequest} — M2.4.
+ *
+ * **The metadata is unconditional; the fixture is not.** `DATA_MODEL.md` §8 warns
+ * that structured-cloning a large payload blocks *both* processes, and a 50,000-node
+ * snapshot serialises to tens of megabytes. So the counts always come back — they
+ * are a few hundred bytes and they are what the M2 benchmark reads — and the JSON
+ * only when the snapshot is small enough to be a sane fixture.
+ *
+ * That split is what lets one request serve both jobs: run a full-file traversal to
+ * prove progress and cancellation work, and dump a page to disk as a test fixture.
+ */
+export interface SnapshotRecordedResponse extends ResponseBase<'snapshotRecorded'> {
+  readonly stats: SnapshotStats;
+  readonly eligibleNodes: EligibleNodeCounts;
+  /** Exclusion reason → how many nodes carried it. Ordered by count, descending. */
+  readonly exclusions: readonly { readonly reason: ExclusionReasonCode; readonly count: number }[];
+  readonly pages: readonly PageSnapshot[];
+  /** Wall clock for the whole operation: traversal, exclusions and serialisation. */
+  readonly durationMs: number;
+  /** The fixture, ready to write to `test/fixtures/snapshots/`. */
+  readonly json: string | null;
+  /** Why `json` is `null`, or `null` when it is populated. Never silently empty. */
+  readonly omitted: 'above-ceiling' | 'cancelled' | null;
+  /** UTF-16 length of `json`, or `null`. Reported so the caller need not measure. */
+  readonly bytes: number | null;
+}
+
 /** Any request can fail. This is the response for all of them. */
 export interface ErrorResponse extends ResponseBase<'error'> {
   readonly error: BridgeError;
@@ -219,6 +281,7 @@ export type BridgeResponse =
   | SettingsSavedResponse
   | OccurrencesResponse
   | ScanCompleteResponse
+  | SnapshotRecordedResponse
   | FixAppliedResponse
   | ExportReadyResponse
   | ErrorResponse;
@@ -238,6 +301,7 @@ export interface ResponseMap {
   readonly setSettings: SettingsSavedResponse;
   readonly requestOccurrences: OccurrencesResponse;
   readonly scan: ScanCompleteResponse;
+  readonly recordSnapshot: SnapshotRecordedResponse;
   readonly applyFix: FixAppliedResponse;
   readonly export: ExportReadyResponse;
 }
@@ -305,6 +369,28 @@ export interface ScanProgressEvent {
 }
 
 /**
+ * Asks the sandbox to stop the traversal in flight — M2.4.
+ *
+ * **An event, and it cannot be anything else.** A request expects exactly one
+ * response, and the scan whose cancellation this requests is *already* an
+ * outstanding request. A `cancelScan` request would sit behind the very operation it
+ * is trying to interrupt in any handler that awaits its work — which is every
+ * honest implementation of a scan. Fire-and-forget is the only shape that arrives
+ * while the sandbox is busy.
+ *
+ * Carries no scan identifier because only one traversal may be in flight;
+ * `engine/session.ts` enforces that, and a second `scan` is rejected rather than
+ * queued. If concurrent scans ever become a feature this gains an ID and the
+ * protocol version is bumped.
+ *
+ * Cancelling is not failing: the scan resolves normally with
+ * `stats.truncatedReason: 'cancelled'`. `DATA_MODEL.md` §9 — stopping is data.
+ */
+export interface CancelScanEvent {
+  readonly type: 'cancelScan';
+}
+
+/**
  * Session A spike harness — **TEMPORARY**. Removed with `src/main/spikes/` when
  * W4 closes. SPIKE_RECOMMENDATIONS.md §7.
  */
@@ -358,7 +444,8 @@ export interface SpikeReportEvent {
   readonly section: SpikeResultEvent['section'];
 }
 
-export type UiEvent = UiReadyEvent | ResizeEvent | RunSpikeEvent | SpikeReportEvent;
+export type UiEvent =
+  UiReadyEvent | ResizeEvent | CancelScanEvent | RunSpikeEvent | SpikeReportEvent;
 export type MainEvent = ReadyEvent | ScanProgressEvent | SpikeResultEvent;
 
 export type UiToMain = BridgeRequest | UiEvent;
@@ -377,31 +464,56 @@ export type MainToUi = BridgeResponse | MainEvent;
  * a dishonest peer.
  */
 
-const REQUEST_TYPES: readonly RequestType[] = [
+/**
+ * The runtime type tables.
+ *
+ * Exported so tests can assert *over* them rather than restating them. A test that
+ * hard-codes "there are twelve message types" passes forever after someone adds a
+ * thirteenth — which is exactly how `bridge.test.ts`'s coverage guard came to be
+ * vacuous through M1 and M2.
+ *
+ * These cannot silently drift from the type unions: the validator switches on the
+ * union with no `default`, so a new member without a case fails to compile, and a
+ * member missing from the table is rejected at the boundary by every test that sends
+ * it.
+ */
+export const REQUEST_TYPES: readonly RequestType[] = [
   'ping',
   'getEntitlements',
   'getSettings',
   'setSettings',
   'requestOccurrences',
   'scan',
+  'recordSnapshot',
   'applyFix',
   'export',
 ];
 
-const RESPONSE_TYPES: readonly BridgeResponse['type'][] = [
+export const RESPONSE_TYPES: readonly BridgeResponse['type'][] = [
   'pong',
   'entitlements',
   'settings',
   'settingsSaved',
   'occurrences',
   'scanComplete',
+  'snapshotRecorded',
   'fixApplied',
   'exportReady',
   'error',
 ];
 
-const UI_EVENT_TYPES: readonly UiEvent['type'][] = ['uiReady', 'resize', 'runSpike', 'spikeReport'];
-const MAIN_EVENT_TYPES: readonly MainEvent['type'][] = ['ready', 'scanProgress', 'spikeResult'];
+export const UI_EVENT_TYPES: readonly UiEvent['type'][] = [
+  'uiReady',
+  'resize',
+  'cancelScan',
+  'runSpike',
+  'spikeReport',
+];
+export const MAIN_EVENT_TYPES: readonly MainEvent['type'][] = [
+  'ready',
+  'scanProgress',
+  'spikeResult',
+];
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
@@ -424,6 +536,16 @@ export function isBridgeRequest(value: unknown): value is BridgeRequest {
     case 'requestOccurrences':
       return Array.isArray(m.issueIds) && isFiniteNumber(m.offset) && isFiniteNumber(m.limit);
     case 'scan':
+      return asRecord(m.scope) !== null;
+    case 'recordSnapshot':
+      // An explicit ceiling must be usable. `undefined` means "apply the default";
+      // a `0`, a negative or a NaN would silently record nothing and look like a
+      // file with no nodes, so it is rejected at the boundary rather than clamped.
+      if (m.maxSerialisedNodes !== undefined) {
+        if (!isFiniteNumber(m.maxSerialisedNodes) || (m.maxSerialisedNodes as number) < 1) {
+          return false;
+        }
+      }
       return asRecord(m.scope) !== null;
     case 'applyFix':
       return typeof m.issueId === 'string' && Array.isArray(m.nodeIds);
@@ -470,6 +592,16 @@ export function isMainToUi(value: unknown): value is MainToUi {
   }
   return isBridgeResponse(value);
 }
+
+/**
+ * Default node ceiling for a *serialised* snapshot — M2.4.
+ *
+ * Not a performance limit; a usefulness one. A fixture exists to be read by a human
+ * and asserted on in a test, and 20,000 nodes is already far past both. The 50,000-node
+ * benchmark uses the synthetic generator in `test/synthetic.ts`, which never crosses
+ * the bridge, so nothing needs this raised to measure performance.
+ */
+export const DEFAULT_SERIALISE_CEILING = 20_000;
 
 // ── Window bounds ───────────────────────────────────────────────────────────
 

@@ -1,15 +1,35 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BridgeRequestError,
   createBridgeClient,
   PROTOCOL_VERSION,
   type BridgeClient,
   type Scheduler,
+  type ScanProgressEvent,
+  type SnapshotRecordedResponse,
   type SpikeResultEvent,
   type UiToMain,
 } from '../../bridge/index';
+import { DEFAULT_USER_SETTINGS, type ScanScope } from '../../types/index';
 
 export type SpikeSection = SpikeResultEvent['section'];
+
+/**
+ * The scan as the panel needs to render it — M2.4.
+ *
+ * `progress` is the last event received and `result` the completed response, and
+ * both are kept: after a scan finishes the panel shows the outcome, and after a
+ * *cancelled* scan it shows the outcome plus how far it got. Clearing progress on
+ * completion would throw away the more interesting half of a cancellation.
+ */
+export interface ScanState {
+  readonly running: boolean;
+  readonly progress: Omit<ScanProgressEvent, 'type'> | null;
+  readonly result: SnapshotRecordedResponse | null;
+  readonly error: string | null;
+}
+
+const IDLE_SCAN: ScanState = { running: false, progress: null, result: null, error: null };
 
 export interface BridgeState {
   readonly status: 'waiting' | 'ok' | 'mismatch' | 'timeout';
@@ -19,6 +39,14 @@ export interface BridgeState {
   readonly protocolMismatch: number | null;
   /** Session A spike output — TEMPORARY, removed at W4 close. */
   readonly spikes: readonly SpikeSection[];
+  readonly scan: ScanState;
+}
+
+export interface BridgeActions {
+  /** Starts a traversal. Ignored while one is already running. */
+  startScan: (scope: ScanScope) => void;
+  /** Asks the sandbox to stop. Safe at any time, including when nothing is running. */
+  cancelScan: () => void;
 }
 
 /**
@@ -44,6 +72,17 @@ function post(message: UiToMain): void {
 const HANDSHAKE_TIMEOUT_MS = 3000;
 
 /**
+ * How long to wait for a traversal.
+ *
+ * Derived from the sandbox's own wall-clock ceiling rather than picked, plus 15 s of
+ * headroom for the exclusion pass and the serialisation that follow it. The two
+ * numbers must not be independent: a client deadline below the sandbox's would abandon
+ * a scan that was about to succeed, and the user would be shown a timeout for work
+ * that completed.
+ */
+const SCAN_TIMEOUT_MS = DEFAULT_USER_SETTINGS.performance.scanTimeoutMs + 15_000;
+
+/**
  * Drives the handshake and reports the result.
  *
  * **The UI initiates.** `figma.showUI()` returns before the iframe has loaded, so
@@ -55,14 +94,24 @@ const HANDSHAKE_TIMEOUT_MS = 3000;
  * so its correlation, its timeout and its typing are the same machinery every
  * other request uses. There is one mechanism to get right instead of two.
  */
-export function useBridge(): BridgeState {
+export function useBridge(): BridgeState & BridgeActions {
   const [state, setState] = useState<BridgeState>({
     status: 'waiting',
     latencyMs: null,
     runtime: null,
     protocolMismatch: null,
     spikes: [],
+    scan: IDLE_SCAN,
   });
+
+  /**
+   * The client, so the scan actions can use the same correlated request machinery
+   * the handshake does.
+   *
+   * A ref rather than state: it is created once and never rendered, and holding it
+   * in state would re-run every consumer on mount for no visible change.
+   */
+  const clientRef = useRef<BridgeClient | null>(null);
 
   useEffect(() => {
     const client: BridgeClient = createBridgeClient({
@@ -88,7 +137,17 @@ export function useBridge(): BridgeState {
             return;
 
           case 'scanProgress':
-            // Declared in the contract; nothing emits it until M2.
+            setState((prev) => ({
+              ...prev,
+              scan: {
+                ...prev.scan,
+                progress: {
+                  phase: event.phase,
+                  nodesVisited: event.nodesVisited,
+                  percent: event.percent,
+                },
+              },
+            }));
             return;
         }
       },
@@ -123,6 +182,7 @@ export function useBridge(): BridgeState {
       client.receive(event.data.pluginMessage);
     };
 
+    clientRef.current = client;
     window.addEventListener('message', onMessage);
 
     // Only now is it safe to announce. Posting before the listener exists would
@@ -134,10 +194,46 @@ export function useBridge(): BridgeState {
       // Rejects anything still in flight, so a pending request cannot resolve
       // into an unmounted component.
       client.dispose();
+      clientRef.current = null;
     };
   }, []);
 
-  return state;
+  const startScan = useCallback((scope: ScanScope): void => {
+    const client = clientRef.current;
+    if (client === null) return;
+
+    setState((prev) =>
+      // Guarded here as well as in the sandbox. The sandbox rejects a concurrent
+      // scan with a message; not sending it at all means the user never sees an
+      // error for a double-click they cannot be blamed for.
+      prev.scan.running ? prev : { ...prev, scan: { ...IDLE_SCAN, running: true } },
+    );
+
+    void (async () => {
+      try {
+        const result = await client.request(
+          { type: 'recordSnapshot', scope },
+          { timeoutMs: SCAN_TIMEOUT_MS },
+        );
+        setState((prev) => ({ ...prev, scan: { ...prev.scan, running: false, result } }));
+      } catch (error) {
+        setState((prev) => ({
+          ...prev,
+          scan: {
+            ...prev.scan,
+            running: false,
+            error: error instanceof Error ? error.message : String(error),
+          },
+        }));
+      }
+    })();
+  }, []);
+
+  const cancelScan = useCallback((): void => {
+    clientRef.current?.emit({ type: 'cancelScan' });
+  }, []);
+
+  return { ...state, startScan, cancelScan };
 }
 
 /**
