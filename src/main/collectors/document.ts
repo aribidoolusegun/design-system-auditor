@@ -18,6 +18,7 @@ import type {
   PaintSnapshot,
   RgbaSnapshot,
   StyleSnapshot,
+  TextStyleSnapshot,
   VariableCollectionSnapshot,
   VariableSnapshot,
 } from '../../types/index';
@@ -98,6 +99,48 @@ function stylePaints(value: unknown): readonly PaintSnapshot[] {
   return paints;
 }
 
+/**
+ * A text style's resolved typography — M5.1, `DSA-TYP-002` and `DSA-TYP-006`.
+ *
+ * **Units survive.** Figma reports `lineHeight` as `{ value, unit }` where the unit may
+ * be `AUTO` — in which case there is no value at all, and inventing one would make
+ * `AUTO` compare equal to whatever number was chosen. `value` is therefore nullable and
+ * the unit is always carried.
+ *
+ * Read from a `TextStyle` obtained through `getLocalTextStylesAsync()`. These are style
+ * objects rather than nodes, so `documentAccess: "dynamic-page"` does not restrict them
+ * — checked against the typings rather than assumed, after `mainComponent`.
+ */
+function textStyleProperties(style: Record<string, unknown>): TextStyleSnapshot | undefined {
+  const font = asRecord(style.fontName);
+  const lineHeight = asRecord(style.lineHeight);
+  const letterSpacing = asRecord(style.letterSpacing);
+
+  // A style with no readable font is not a style we can compare. Omitted rather than
+  // defaulted: a fabricated `Inter 16 Regular` would match real text and produce a
+  // confident, wrong `DSA-TYP-006`.
+  if (font === null || typeof font.family !== 'string') return undefined;
+
+  return {
+    fontFamily: font.family,
+    fontStyle: typeof font.style === 'string' ? font.style : '',
+    fontSize: num(style.fontSize, 0),
+    lineHeight: {
+      // `AUTO` carries no value. `null` says so; `0` would be a line height.
+      value: typeof lineHeight?.value === 'number' ? lineHeight.value : null,
+      unit: typeof lineHeight?.unit === 'string' ? lineHeight.unit : 'AUTO',
+    },
+    letterSpacing: {
+      value: num(letterSpacing?.value, 0),
+      unit: typeof letterSpacing?.unit === 'string' ? letterSpacing.unit : 'PIXELS',
+    },
+    textCase: typeof style.textCase === 'string' ? style.textCase : 'ORIGINAL',
+    textDecoration: typeof style.textDecoration === 'string' ? style.textDecoration : 'NONE',
+    paragraphSpacing: num(style.paragraphSpacing, 0),
+    paragraphIndent: num(style.paragraphIndent, 0),
+  };
+}
+
 function collectStyles(
   raw: readonly unknown[],
   type: StyleSnapshot['type'],
@@ -108,12 +151,15 @@ function collectStyles(
     if (style === null) continue;
 
     const paints = type === 'paint' ? stylePaints(style.paints) : undefined;
+    const text = type === 'text' ? textStyleProperties(style) : undefined;
+
     styles.push({
       id: str(style.id),
       name: str(style.name),
       type,
       isRemote: style.remote === true,
       ...(paints === undefined ? {} : { paints }),
+      ...(text === undefined ? {} : { text }),
     });
   }
   return styles;

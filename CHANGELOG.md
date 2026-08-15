@@ -6,6 +6,20 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ---
 
+## M5.1 — Typography analyser · _complete_
+
+- All seven `DSA-TYP-*` rules: no text style · duplicate styles · size off scale · inconsistent line height · inconsistent letter spacing · raw text matching a style · excessive font families (advisory). No rules invented.
+- **Collector extended additively** — `StyleSnapshot.text?: TextStyleSnapshot` carries a text style's resolved definition. Three rules were unimplementable without it: `DSA-TYP-002` compares definitions because "name is ignored", `DSA-TYP-006` matches raw text against them, and `DSA-TYP-003`'s specified scale source is the local text styles. Verified against the typings that `TextStyle` properties are readable under `dynamic-page` — they are style objects, not nodes.
+- **Units never collapse.** `24px` and `150%` are different line heights; `0px` and `0%` are different letter spacings. One canonical-key module owns every typography comparison, and it names its fields explicitly rather than reaching for `JSON.stringify`.
+- **Found a false negative in my own key.** The collector gives a _node_ `AUTO` as `{value: 0, unit: 'AUTO'}` and a _style_ as `{value: null, unit: 'AUTO'}`, so keying on the pair meant `DSA-TYP-006` could never match auto-leaded text to an auto-leaded style. Normalised on the unit.
+- **Precision over volume.** Roughly half the tests assert something is _not_ reported: a heading hierarchy is not sprawl, a bold word mid-paragraph is not inconsistency, a remote library style is not a defect, an empty placeholder has made no decision, and an unresolved style reference is not the same fact as no style.
+- **`DSA-TYP-004`/`005` skip styled text entirely**, per the rule's "no distinguishing text style is applied" clause — a caption style and a body style at the same size are supposed to differ.
+- Bucketed by signature throughout, so 800 distinct styles cost 800 hashes rather than 320,000 comparisons.
+- Coverage becomes **2 of 6**. Colour unchanged at 97.8 with the same 43 findings on the 50k fixture.
+- 65 typography tests, 841 total.
+
+---
+
 ## Score-model fix — `not evaluated` is not `100` · 12 Aug 2026
 
 - **The defect.** A real Community file reported **98 · Grade A+** having audited one category of six. Five categories had eligible nodes, no analyser, and therefore no violations — so the scorer, correctly given what it was told, called them perfect. The arithmetic was never wrong; the model had no way to say _nobody looked_.

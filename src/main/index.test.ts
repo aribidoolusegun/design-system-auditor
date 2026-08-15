@@ -411,10 +411,11 @@ describe('recordSnapshot through the sandbox', () => {
     // and every unevaluated category says so rather than reporting a clean 100.
     expect(complete?.summary.score.grade).toBeNull();
     expect(complete?.summary.score.coverage.configured).toBe(6);
-    expect(complete?.summary.score.coverage.notEvaluated).toBe(5);
+    // Four, not five: typography landed at M5.1 and now evaluates alongside colour.
+    expect(complete?.summary.score.coverage.notEvaluated).toBe(4);
 
     for (const category of complete?.summary.score.categories ?? []) {
-      if (category.category === 'colour') continue;
+      if (category.category === 'colour' || category.category === 'typography') continue;
       expect(category.status).toBe('not-evaluated');
     }
     expect(complete?.summary.settingsHash).toMatch(/^[0-9a-f]{8}$/u);

@@ -138,12 +138,19 @@ Carried out of M4:
 
 ## M5 · Remaining analysers
 
-- [ ] Typography, Spacing, Auto Layout, Component, Variables
+- [x] **Typography** — M5.1, `analysis/typography/`. All seven `DSA-TYP-*` rules
+- [ ] Spacing, Auto Layout, Component, Variables
 - [ ] `DSA-CMP-001/002` on signature bucketing
 - [ ] Classification validation — 500 hand-labelled nodes, ≥95% precision target
 - [ ] False-positive review across three real files
 
 **Exit:** all 31 rules passing tests; `componentSimilarity` retuned from evidence.
+
+Carried out of M5.1:
+
+- [ ] **`TypeScaleSource: 'explicit'`** is treated as `'styles'`. `SETTINGS.md` declares the mode but carries no field for a user-supplied scale; M6 owns the settings tier, and inventing the field in the analyser would put its shape in two places.
+- [ ] **The synthetic benchmark file has no text styles**, so `DSA-TYP-001` fires on every text node and typography scores 0 there. Correct per specification — the fixture models raw typography — but it makes the benchmark unrepresentative of a real design system. Worth adding styles to `test/synthetic.ts` before the M5 false-positive review, noting it would move `BENCHMARK.md`'s recorded numbers.
+- [ ] **Typography governed by variables rather than styles** would be flagged wholesale by `DSA-TYP-001`. The rule as specified asks only whether a `textStyleId` exists. Revisit when the Variables analyser lands and binding metadata is available to it.
 
 ---
 

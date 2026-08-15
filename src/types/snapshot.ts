@@ -306,6 +306,30 @@ export interface PageSnapshot {
   readonly nodeCount: number;
 }
 
+/**
+ * A text style's resolved definition — M5.1.
+ *
+ * `DSA-TYP-002` compares two styles' *properties* because "name is ignored — the point
+ * is that different names hide identical definitions", and `DSA-TYP-006` matches a raw
+ * text node against them. Neither is possible from a style's id and name alone, which
+ * is all the snapshot carried before.
+ *
+ * **Units are kept, never flattened to numbers.** `24px` and `150%` are different line
+ * heights that happen to share no numeric relationship, and a comparison that dropped
+ * the unit would call them equal roughly at random.
+ */
+export interface TextStyleSnapshot {
+  readonly fontFamily: string;
+  readonly fontStyle: string;
+  readonly fontSize: number;
+  readonly lineHeight: { readonly value: number | null; readonly unit: string };
+  readonly letterSpacing: { readonly value: number; readonly unit: string };
+  readonly textCase: string;
+  readonly textDecoration: string;
+  readonly paragraphSpacing: number;
+  readonly paragraphIndent: number;
+}
+
 export interface StyleSnapshot {
   readonly id: string;
   readonly name: string;
@@ -313,6 +337,13 @@ export interface StyleSnapshot {
   readonly isRemote: boolean;
   /** Resolved paints, for a paint style. Lets the colour rules match without a second lookup. */
   readonly paints?: readonly PaintSnapshot[];
+  /**
+   * Resolved typography, for a text style. Absent on any other style type.
+   *
+   * Optional so every snapshot written before M5.1 stays a valid `FileSnapshot`; a rule
+   * that needs it checks rather than assumes.
+   */
+  readonly text?: TextStyleSnapshot;
 }
 
 export interface VariableSnapshot {

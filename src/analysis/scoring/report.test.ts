@@ -428,8 +428,9 @@ describe('assembling a scan result', () => {
     expect(result.score.coverage).toMatchObject({
       configured: 6,
       evaluated: 0,
-      notApplicable: 1,
-      notEvaluated: 5,
+      // Colour and typography both ran and found nothing applicable in an empty file.
+      notApplicable: 2,
+      notEvaluated: 4,
       complete: false,
     });
     expect(result.severityTotals).toEqual({ critical: 0, high: 0, medium: 0, low: 0 });

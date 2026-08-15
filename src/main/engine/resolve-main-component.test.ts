@@ -224,8 +224,9 @@ describe('one analyser failing does not lose the others', () => {
       eligibility: exploding,
     });
 
-    expect(result.failures).toHaveLength(1);
-    expect(result.failures[0]?.analyser).toBe('colour');
+    // Both registered analysers hit the same malformed input, and both are isolated
+    // independently — which is the property the boundary exists to provide.
+    expect(result.failures.map((f) => f.analyser)).toEqual(['colour', 'typography']);
     expect(result.failures[0]?.message).toContain('malformed eligibility');
 
     // A complete report rather than a thrown scan — and crucially **not** a healthy
@@ -236,7 +237,7 @@ describe('one analyser failing does not lose the others', () => {
     expect(result.summary.score.categories.find((c) => c.category === 'colour')?.status).toBe(
       'failed',
     );
-    expect(result.summary.score.coverage.failed).toBe(1);
+    expect(result.summary.score.coverage.failed).toBe(2);
     expect(result.summary.issues).toEqual([]);
   });
 });

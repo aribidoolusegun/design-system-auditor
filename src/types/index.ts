@@ -68,6 +68,7 @@ export type {
   StrokeSnapshot,
   StyleRefSnapshot,
   StyleSnapshot,
+  TextStyleSnapshot,
   TextSnapshot,
   VariableCollectionSnapshot,
   VariableSnapshot,

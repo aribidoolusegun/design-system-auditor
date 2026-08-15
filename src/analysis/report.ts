@@ -26,6 +26,7 @@ import type {
   UserSettings,
 } from '../types/index';
 import { analyseColour } from './colour/index';
+import { analyseTypography } from './typography/index';
 import { runExclusionPipeline } from './exclusions/pipeline';
 import { recommend } from './scoring/recommend';
 import { score } from './scoring/score';
@@ -67,6 +68,16 @@ const ANALYSERS: readonly Analyser[] = [
     categories: ['colour'],
     run: (input) =>
       analyseColour(input.snapshot, {
+        project: input.project,
+        performance: input.performance,
+        eligibility: input.eligibility,
+      }).issues,
+  },
+  {
+    name: 'typography',
+    categories: ['typography'],
+    run: (input) =>
+      analyseTypography(input.snapshot, {
         project: input.project,
         performance: input.performance,
         eligibility: input.eligibility,

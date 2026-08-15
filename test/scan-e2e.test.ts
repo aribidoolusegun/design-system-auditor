@@ -13,7 +13,7 @@ import {
 } from '../src/types/index';
 import { recordSnapshot } from '../src/main/recorder';
 import { RULE_REGISTRY } from '../src/types/index';
-import { filterIssues, flattenRows, groupByRule } from '../src/ui/lib/rows';
+import { GROUP_RENDER_CAP, filterIssues, flattenRows, groupByRule } from '../src/ui/lib/rows';
 import { countNodes, syntheticPages } from './synthetic';
 
 /**
@@ -384,12 +384,20 @@ describe('M4 — how many rows the UI actually has to render', () => {
     const groups = groupByRule(issues);
     const everything = flattenRows(groups, new Set(groups.map((group) => group.key)));
 
-    // The worst case a user can reach by expanding every group by hand. Recorded as a
-    // number rather than asserted loosely, so a future analyser that multiplies the
-    // issue count fails here and forces the virtualisation decision to be re-taken
-    // rather than discovered by a user on a slow machine.
-    expect(everything.length).toBe(issues.length + groups.length);
-    expect(everything.length).toBeLessThan(4_000);
+    // **The cap bit for the first time when typography landed.** `DSA-TYP-001` is
+    // node-scoped by specification — one issue per unstyled text node — and the
+    // synthetic file's text carries no styles, so a single group holds thousands.
+    //
+    // This is `GROUP_RENDER_CAP` working exactly as designed, and it is why M4 bounded
+    // the render instead of assuming the issue count would stay small. The earlier
+    // assertion here was `issues.length + groups.length`, which was true only while no
+    // group had ever exceeded 100.
+    expect(issues.length).toBeGreaterThan(1_000);
+    expect(everything.length).toBeLessThan(GROUP_RENDER_CAP * RULE_REGISTRY.length + 100);
+
+    // Every capped group states what it withheld rather than silently truncating.
+    const withheld = everything.filter((row) => row.kind === 'more');
+    expect(withheld.length).toBeGreaterThan(0);
   });
 
   it('filters a full issue list well inside a frame', async () => {

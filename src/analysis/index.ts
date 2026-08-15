@@ -79,3 +79,16 @@ export {
 } from './scoring/recommend';
 export type { RecommendationOptions } from './scoring/recommend';
 export { settingsHash } from './scoring/settings-hash';
+
+export { analyseTypography } from './typography/index';
+export type { TypographyAnalysis, TypographyAnalyserOptions } from './typography/index';
+export {
+  deriveTypeScale,
+  isOnScale,
+  nearestOnScale,
+  describeMeasure,
+  isAuditableText,
+  nodeSignature,
+  styleSignature,
+} from './typography/index';
+export type { TypeScale } from './typography/index';
