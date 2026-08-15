@@ -394,32 +394,46 @@ describe('components', () => {
     expect(collect({ type: 'FRAME' }).component).toBeNull();
   });
 
-  it('collects an instance and its main component', () => {
+  /**
+   * These three previously asserted a synchronous read of `node.mainComponent`, which
+   * is **write-only** under `documentAccess: "dynamic-page"` and threw on any file
+   * containing an instance. They now assert the contract that replaced it.
+   *
+   * The third used to be titled "survives a detached or unreadable main component" —
+   * conflating exactly the two states the fix separates. Detached and unreadable are
+   * different facts, and only one of them is evidence of anything.
+   */
+  it('collects an instance without resolving its main component', () => {
     const snapshot = collect({
       type: 'INSTANCE',
-      mainComponent: { id: '1:100', remote: false },
       componentProperties: { Size: {}, State: {} },
     });
 
+    // Synchronous collection cannot resolve; it says so rather than guessing.
     expect(snapshot.component).toMatchObject({
-      mainComponentId: '1:100',
-      isRemote: false,
+      mainComponentId: null,
+      mainComponentResolution: 'unresolved',
       overrideCount: 2,
     });
   });
 
-  it('marks a remote main component', () => {
-    // Stage 5 of the exclusion pipeline needs this: auditing the inside of someone
-    // else's component is not actionable for the person scanning.
-    expect(
-      collect({ type: 'INSTANCE', mainComponent: { id: 'x', remote: true } }).component?.isRemote,
-    ).toBe(true);
+  it('never reports an unresolved instance as missing', () => {
+    // The whole point. `'missing'` asserts Figma looked and found nothing; the
+    // collector has not looked. A rule reading `'missing'` here would report a
+    // detached instance on every instance in the file.
+    expect(collect({ type: 'INSTANCE' }).component?.mainComponentResolution).not.toBe('missing');
   });
 
-  it('survives a detached or unreadable main component', () => {
-    expect(
-      collect({ type: 'INSTANCE', mainComponent: null }).component?.mainComponentId,
-    ).toBeNull();
+  it('marks a non-instance as not-applicable rather than unresolved', () => {
+    // A COMPONENT has no main component to resolve, so "we have not looked" would be
+    // misleading — there is nothing to look for.
+    expect(collect({ type: 'COMPONENT' }).component?.mainComponentResolution).toBe(
+      'not-applicable',
+    );
+  });
+
+  it('reads remoteness from the node for a component definition', () => {
+    expect(collect({ type: 'COMPONENT', remote: true }).component?.isRemote).toBe(true);
   });
 
   it('detects a variant and a description', () => {

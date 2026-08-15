@@ -56,6 +56,27 @@ const IDLE: AuditState = {
   revealNote: null,
 };
 
+/**
+ * Turns a failure into something a person can act on.
+ *
+ * Raw exception text is preserved on the console — `main/` already logs it — but it is
+ * not the headline. §12.4's principle applies to errors as much as to partial results:
+ * the user needs to know what to do, and an implementation detail tells them nothing.
+ */
+function userFacingError(error: unknown): string {
+  if (error instanceof BridgeRequestError && error.code === 'timeout') {
+    return 'The scan did not finish in time. Try scanning a single page or selection.';
+  }
+
+  const raw = error instanceof Error ? error.message : String(error);
+
+  // A concurrent scan is the user's own double-click, and saying so is more useful
+  // than any generic wording.
+  if (raw.includes('already running')) return raw;
+
+  return `The scan could not be completed. ${raw}`;
+}
+
 export function useAudit(client: BridgeClient | null): AuditState & AuditActions {
   const [state, setState] = useState<AuditState>(IDLE);
 
@@ -85,12 +106,12 @@ export function useAudit(client: BridgeClient | null): AuditState & AuditActions
           setState((prev) => ({
             ...prev,
             phase: 'error',
-            error:
-              error instanceof BridgeRequestError && error.code === 'timeout'
-                ? 'The scan did not finish in time. Try a smaller scope.'
-                : error instanceof Error
-                  ? error.message
-                  : String(error),
+            // §12.4 — a product-level message, with the raw exception kept for the
+            // console rather than shown as the headline. A user reading
+            // "Cannot call with documentAccess: dynamic-page" learns nothing they can
+            // act on, and it reads as the tool being broken rather than as one file
+            // being unusual.
+            error: userFacingError(error),
           }));
         } finally {
           running.current = false;

@@ -49,6 +49,7 @@ export { ALL_CATEGORIES, ARTWORK_MASKS, FULLY_ELIGIBLE, FULLY_EXEMPT } from './e
 export type {
   AutoLayoutSnapshot,
   BoundingBox,
+  ComponentResolution,
   BoundVariablesSnapshot,
   ComponentSnapshot,
   CornerSnapshot,

@@ -257,6 +257,7 @@ describe('component index', () => {
   it('groups instances by their main component — DSA-CMP-003', () => {
     const main = {
       mainComponentId: 'M:1',
+      mainComponentResolution: 'resolved' as const,
       isRemote: false,
       overrideCount: 0,
       isVariant: false,
@@ -279,6 +280,7 @@ describe('component index', () => {
         type: 'INSTANCE',
         component: {
           mainComponentId: null,
+          mainComponentResolution: 'resolved',
           isRemote: false,
           overrideCount: 0,
           isVariant: false,

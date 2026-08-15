@@ -119,6 +119,23 @@ Carried out of M4:
 
 ---
 
+## Production fixes
+
+- [x] **`documentAccess: dynamic-page` main-component read** — 12 Aug 2026. `InstanceNode.mainComponent` is write-only under dynamic-page; the synchronous read in the collector terminated the whole audit on any file containing an instance. Replaced with a bounded, failure-isolated async pass. `ComponentResolution` now distinguishes resolved / missing / unresolved / error / not-applicable — **unknown is not detached**.
+- [ ] **Unimplemented categories score 100** — found during the same Figma session. `HEALTH_SCORE.md` §4.1 distinguishes _not applicable_ (absent from the breakdown) from _scored_, but has no state for **not evaluated**: typography, spacing, layout, component and variable currently have eligible nodes and no analyser, so they score a clean 100 and the overall average is inflated by five categories nobody audited.
+
+  This is a semantic defect in the M4 score model, not a UI bug — the UI is faithfully rendering what the engine reports. Three states are needed where there are currently two:
+
+  | State                 | Meaning                | Breakdown                                        |
+  | --------------------- | ---------------------- | ------------------------------------------------ |
+  | evaluated, violations | scored normally        | shown with score                                 |
+  | evaluated, clean      | genuinely 100          | shown with score                                 |
+  | **not evaluated**     | no analyser registered | shown as `—`, **excluded from the overall mean** |
+
+  Largely self-resolving as M5 lands each analyser, but the _model_ gap should be closed regardless — otherwise a future disabled or failed analyser silently reads as a pass. `analysis/report.ts` now returns `failures`, which is the other half of the same idea. **Deferred deliberately: not folded into the production bug fix.**
+
+---
+
 ## M5 · Remaining analysers
 
 - [ ] Typography, Spacing, Auto Layout, Component, Variables

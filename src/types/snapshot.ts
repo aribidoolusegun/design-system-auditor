@@ -165,10 +165,44 @@ export interface TextSnapshot {
 }
 
 /** Component and instance relationships — `DSA-CMP-*`. */
+/**
+ * How a main-component lookup ended — production fix, 12 Aug 2026.
+ *
+ * **Five states, not two.** The failure that motivated this modelled resolution as
+ * `mainComponentId: string | null`, which collapses "there is no main component" and
+ * "we could not find out" into the same value. `DSA-CMP-001` reports *probable detached
+ * instance*; if unknown reads as null, an unreadable component becomes evidence of a
+ * design-system violation. It is not. **Unknown is not detached.**
+ */
+export type ComponentResolution =
+  /** A main component came back. `mainComponentId` is populated. */
+  | 'resolved'
+  /** The API returned `null` — deleted, or soft-deleted. A real, reportable state. */
+  | 'missing'
+  /** No resolver was available for this scan. Never evidence of anything. */
+  | 'unresolved'
+  /** The API rejected. Recorded so a rule can decline rather than guess. */
+  | 'error'
+  /** Not an instance, so the question does not arise. */
+  | 'not-applicable';
+
 export interface ComponentSnapshot {
-  /** For an INSTANCE: the main component's ID, or `null` if it could not be read. */
+  /**
+   * For an INSTANCE: the main component's ID.
+   *
+   * `null` whenever {@link mainComponentResolution} is anything but `'resolved'`. Read
+   * the resolution before reading this — a `null` here carries no information on its
+   * own, which is the entire point of the pair.
+   */
   readonly mainComponentId: string | null;
-  /** For an INSTANCE: whether the main component lives in another file. */
+  /** How the lookup ended. Always check this before trusting {@link mainComponentId}. */
+  readonly mainComponentResolution: ComponentResolution;
+  /**
+   * For an INSTANCE: whether the main component lives in another file.
+   *
+   * Only meaningful when the resolution is `'resolved'`. `false` otherwise, which means
+   * "not known to be remote" rather than "known to be local".
+   */
   readonly isRemote: boolean;
   /** For an INSTANCE: how many properties differ from the main component. */
   readonly overrideCount: number;

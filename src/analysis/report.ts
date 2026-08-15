@@ -46,14 +46,34 @@ export interface AnalyserInput {
  * at M5 as four more entries — the list is the extension point, and nothing else in
  * this file changes when they land.
  */
-const ANALYSERS: readonly ((input: AnalyserInput) => readonly Issue[])[] = [
-  (input) =>
-    analyseColour(input.snapshot, {
-      project: input.project,
-      performance: input.performance,
-      eligibility: input.eligibility,
-    }).issues,
+interface Analyser {
+  readonly name: string;
+  readonly run: (input: AnalyserInput) => readonly Issue[];
+}
+
+const ANALYSERS: readonly Analyser[] = [
+  {
+    name: 'colour',
+    run: (input) =>
+      analyseColour(input.snapshot, {
+        project: input.project,
+        performance: input.performance,
+        eligibility: input.eligibility,
+      }).issues,
+  },
 ];
+
+/**
+ * What an analyser that threw leaves behind.
+ *
+ * Surfaced rather than swallowed: a category that produced nothing because it crashed
+ * is a different fact from a category that produced nothing because the file is clean,
+ * and `HEALTH_SCORE.md` §4.1 already distinguishes "not applicable" from "scored zero".
+ */
+export interface AnalyserFailure {
+  readonly analyser: string;
+  readonly message: string;
+}
 
 /**
  * The summary payload — everything except the occurrence arrays.
@@ -77,6 +97,8 @@ export interface ScanResult {
   readonly summary: ScanSummary;
   /** Full issues, occurrence arrays included. Never sent whole. */
   readonly issues: readonly Issue[];
+  /** Empty on a clean run. Non-empty means a category is missing, not passing. */
+  readonly failures: readonly AnalyserFailure[];
 }
 
 export interface ScanSummary {
@@ -157,7 +179,26 @@ export function analyse(snapshot: FileSnapshot, options: AnalyseOptions): ScanRe
   };
 
   const produced: Issue[] = [];
-  for (const analyser of ANALYSERS) produced.push(...analyser(input));
+  const failures: AnalyserFailure[] = [];
+
+  // **One boundary, at the analyser.** Not per rule, and certainly not per line: a
+  // narrower boundary would hide a programming error inside a rule, and a wider one
+  // would lose every category to a single bad node. This is the seam where "colour
+  // failed" is still a useful sentence.
+  for (const analyser of ANALYSERS) {
+    try {
+      produced.push(...analyser.run(input));
+    } catch (thrown) {
+      failures.push({
+        analyser: analyser.name,
+        message: thrown instanceof Error ? thrown.message : String(thrown),
+      });
+      // **Not logged here.** `analysis/` compiles with no DOM lib, so it has no
+      // `console` — the boundary that keeps this layer environment-agnostic also keeps
+      // it from reporting. Failures are returned instead, and the sandbox logs them
+      // where a developer will actually see them.
+    }
+  }
 
   // §8.2 — the score reflects exactly what is in the list, so the heuristic filter is
   // applied *before* both, never between them.
@@ -190,5 +231,5 @@ export function analyse(snapshot: FileSnapshot, options: AnalyseOptions): ScanRe
     ruleCounts: ruleCounts(issues, options.project),
   };
 
-  return { summary, issues };
+  return { summary, issues, failures };
 }

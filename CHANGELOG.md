@@ -6,6 +6,18 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ---
 
+## Production fix — `dynamic-page` main-component read · 12 Aug 2026
+
+- **Root cause.** `InstanceNode.mainComponent` is **write-only** under `documentAccess: "dynamic-page"`; the typings say so in a doc comment. `collectors/node.ts` read it synchronously, so any file containing an instance terminated the whole audit. Our test file had no instances, which is why it never fired.
+- **Why the compiler missed it.** `CollectableNode` is structurally typed so the collector can be tested without Figma. That design catches a rename or a retype — `scope.ts` says so — but access _mode_ is not part of a type, so structural typing erased the one constraint that mattered.
+- **The fix is architectural, not a patched call site.** The property is no longer declared on `CollectableNode` at all, so reaching for it fails to compile. Resolution moved to a bounded async pass at the walk's existing chunk boundaries: instances accumulate for one chunk, resolve together, and the references drop. Memory is bounded by `chunkSize`, not by instance count, and cancellation and the timeout keep working because nothing new blocks between yields.
+- **Five resolution states, not two.** `ComponentResolution` distinguishes `resolved` / `missing` / `unresolved` / `error` / `not-applicable`. The old shape collapsed "there is no main component" and "we could not find out" into one `null` — and `DSA-CMP-001` reports _probable detached instance_, so that conflation would have turned an unreadable component into evidence of a violation. **Unknown is not detached.**
+- **Error boundary at the analyser.** `ANALYSERS` was a bare loop; one throw killed the scan. Now each analyser is isolated and failures are _returned_ rather than logged — `analysis/` has no `console`, which is the boundary doing its job — then reported by the sandbox.
+- Scan-scoped resolver cache, concurrency capped at 8, rejections cached as settled results rather than as poisoned promises, results written by index so ordering never depends on completion order.
+- 23 regression tests. 746 total. 50,000-node walk 91 ms against a 74 ms baseline, 1,176 instances.
+
+---
+
 ## M4 — UI shell · _complete_
 
 - The production panel: chrome, scope bar, tabs and status bar per `UI_SPEC.md` §2.3; Overview (§5) with the 48px score, grade, worst-first category breakdown and the top recommendation; Issues (§6) as a grouped list with filters (§7) and a detail panel (§8).

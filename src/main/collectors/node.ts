@@ -95,7 +95,16 @@ export interface CollectableNode {
   readonly paragraphSpacing?: unknown;
   readonly paragraphIndent?: unknown;
 
-  readonly mainComponent?: { readonly id?: unknown; readonly remote?: unknown } | null;
+  /**
+   * **Deliberately absent.** Under `documentAccess: "dynamic-page"` Figma makes
+   * `InstanceNode.mainComponent` *write-only*, and reading it throws
+   * `Cannot call with documentAccess: dynamic-page`. It is not declared here so that
+   * no future edit can reach for it — the shape is the guard.
+   *
+   * Resolution happens asynchronously after collection; see
+   * `engine/resolve-main-component.ts`.
+   */
+  readonly getMainComponentAsync?: () => Promise<{ readonly id?: unknown } | null>;
   readonly componentProperties?: unknown;
   readonly variantProperties?: unknown;
   readonly description?: unknown;
@@ -331,7 +340,6 @@ function collectComponent(node: CollectableNode): ComponentSnapshot | null {
     node.type === 'INSTANCE' || node.type === 'COMPONENT' || node.type === 'COMPONENT_SET';
   if (!isComponentish) return null;
 
-  const main = node.mainComponent;
   const properties = node.componentProperties;
   const overrideCount =
     typeof properties === 'object' && properties !== null ? Object.keys(properties).length : 0;
@@ -339,8 +347,13 @@ function collectComponent(node: CollectableNode): ComponentSnapshot | null {
   const variants = node.variantProperties;
 
   return {
-    mainComponentId: typeof main?.id === 'string' ? main.id : null,
-    isRemote: main?.remote === true || node.remote === true,
+    // Both filled in by the async pass. An instance starts `'unresolved'` — never
+    // `'missing'`, which would assert something we have not yet checked.
+    mainComponentId: null,
+    mainComponentResolution: node.type === 'INSTANCE' ? 'unresolved' : 'not-applicable',
+    // `node.remote` is valid on COMPONENT and COMPONENT_SET. An instance's remoteness
+    // is a property of its *main*, so it stays false until resolution says otherwise.
+    isRemote: node.remote === true,
     overrideCount,
     isVariant: typeof variants === 'object' && variants !== null,
     hasDescription: typeof node.description === 'string' && node.description.trim() !== '',

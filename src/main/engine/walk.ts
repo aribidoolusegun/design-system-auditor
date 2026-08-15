@@ -30,6 +30,7 @@ import {
 import { collectNode } from '../collectors/node';
 import type { CollectableNode, WalkablePage } from './walk-types';
 import { NEVER_CANCELLED, type CancellationToken } from './cancellation';
+import type { Resolver } from './resolve-main-component';
 import { DEFAULT_LIMITS, shouldStop, type StopReason, type WalkLimits } from './limits';
 
 /**
@@ -70,6 +71,14 @@ export interface WalkOptions {
    * time passing, and keeps the module free of an ambient assumption.
    */
   readonly yieldToEventLoop?: () => Promise<void>;
+  /**
+   * Resolves instances' main components — the `dynamic-page` fix.
+   *
+   * Injected rather than imported, for the same reason the clock and the yield are:
+   * the walk stays runnable with no Figma at all. Absent means every instance keeps
+   * `'unresolved'`, which is a truthful state rather than a degraded one.
+   */
+  readonly resolveMainComponents?: Resolver;
   /** Injected so a test can drive the timeout deterministically. */
   readonly now?: () => number;
 }
@@ -126,6 +135,60 @@ export async function walk(host: WalkHost, options: WalkOptions): Promise<FileSn
 
   let excludedCount = 0;
   let sinceYield = 0;
+
+  /**
+   * Instances collected since the last flush, with the index they occupy.
+   *
+   * Holds Figma node references, so it is drained at every chunk boundary — memory is
+   * bounded by `chunkSize`, not by how many instances the file contains.
+   */
+  let pendingInstances: { readonly index: number; readonly node: CollectableNode }[] = [];
+
+  /**
+   * Resolves the pending batch and writes the answers back into the snapshot.
+   *
+   * The only place a `NodeSnapshot` is mutated after construction, and it replaces the
+   * whole object rather than assigning through the `readonly` — the array is ours, the
+   * elements stay immutable to everyone downstream.
+   */
+  async function flushInstances(): Promise<void> {
+    if (pendingInstances.length === 0) return;
+
+    const batch = pendingInstances;
+    // Cleared *before* the await, so a cancellation that lands mid-flush cannot leave
+    // the same instances queued for a second resolution.
+    pendingInstances = [];
+
+    const resolver = options.resolveMainComponents;
+    if (resolver === undefined) return;
+
+    const results = await resolver.resolve(
+      batch.map((entry) => ({
+        id: entry.node.id,
+        ...(entry.node.getMainComponentAsync === undefined
+          ? {}
+          : { getMainComponentAsync: entry.node.getMainComponentAsync.bind(entry.node) }),
+      })),
+    );
+
+    for (const [position, entry] of batch.entries()) {
+      const result = results[position];
+      const node = nodes[entry.index];
+      if (result === undefined || node?.component === undefined || node.component === null) {
+        continue;
+      }
+
+      nodes[entry.index] = {
+        ...node,
+        component: {
+          ...node.component,
+          mainComponentId: result.mainComponentId,
+          mainComponentResolution: result.resolution,
+          isRemote: result.isRemote,
+        },
+      };
+    }
+  }
 
   const allPages = await host.pages();
 
@@ -197,6 +260,9 @@ export async function walk(host: WalkHost, options: WalkOptions): Promise<FileSn
           }),
         );
         parentIndex.push(frame.parentIndex);
+        if (frame.node.type === 'INSTANCE') {
+          pendingInstances.push({ index: myIndex, node: frame.node });
+        }
         sinceYield += 1;
       } else {
         excludedCount += 1;
@@ -226,15 +292,27 @@ export async function walk(host: WalkHost, options: WalkOptions): Promise<FileSn
 
       if (sinceYield >= limits.chunkSize) {
         sinceYield = 0;
+        // Before the yield, so the batch is resolved and released rather than held
+        // across a pause of unknown length.
+        await flushInstances();
         report();
         // Yield *after* reporting, so the UI has the number before the pause.
         await yieldNow();
       }
     }
 
+    // Per page as well as per chunk: a page smaller than one chunk would otherwise
+    // carry its instances into the next page's batch, or past the loop entirely.
+    await flushInstances();
+
     pages.push({ id: page.id, name: page.name, nodeCount: nodes.length - nodesBefore });
     report();
   }
+
+  // A stopped walk still resolves what it collected. Cancellation returns a partial
+  // snapshot, and a partial snapshot with every instance stuck at `'unresolved'` would
+  // understate what was actually known.
+  await flushInstances();
 
   const durationMs = now() - startedAt;
 

@@ -259,6 +259,16 @@ const handlers: Handlers = {
 
     lastIssues = analysis.issues;
 
+    // The plugin console is the diagnostic channel `analysis/` cannot reach itself.
+    // A category that produced nothing because it threw must not read as a category
+    // that produced nothing because the file is clean.
+    for (const failure of analysis.failures) {
+      console.error(`[analyser:${failure.analyser}] ${failure.message}`);
+      figma.notify(`The ${failure.analyser} analyser failed. Other results are unaffected.`, {
+        error: true,
+      });
+    }
+
     return { summary: analysis.summary };
   },
 

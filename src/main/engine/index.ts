@@ -18,6 +18,9 @@ export { walk } from './walk';
 export type { Eligibility, WalkHost, WalkOptions, WalkProgress } from './walk';
 export type { CollectableNode, WalkablePage } from './walk-types';
 
+export { createResolver, RESOLUTION_CONCURRENCY } from './resolve-main-component';
+export type { MainComponentResult, ResolvableInstance, Resolver } from './resolve-main-component';
+
 export { scan } from './scan';
 export type { ScanOptions } from './scan';
 

@@ -360,6 +360,7 @@ describe('stages 3–6', () => {
           insideInstance: true,
           component: {
             mainComponentId: 'm',
+            mainComponentResolution: 'resolved',
             isRemote: true,
             overrideCount: 0,
             isVariant: false,
