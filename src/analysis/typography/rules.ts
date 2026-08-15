@@ -36,9 +36,56 @@ export interface TypographyInput {
   readonly textStyles: readonly StyleSnapshot[];
 }
 
+/**
+ * Whether a node carries **no** text style at all — the population three rules share.
+ *
+ * One definition, because `DSA-TYP-001`, `004`, `005` and `006` all mean the same
+ * thing by "unstyled" and each had written it as `styles.text === null`. That test is
+ * wrong on its own: the collector flattens Figma's `mixed` to the same `null` it uses
+ * for `''`, so a node with a style on half its characters read as having none.
+ *
+ * A mixed node is deliberately reported by **nothing**. `RULES.md` scopes TYP-001 to
+ * nodes with no `textStyleId`, and the consistency rules to text where "no
+ * distinguishing text style is applied" — a partly styled node is neither. Partial
+ * coverage is a real defect with no rule of its own yet; inventing one here would be
+ * inventing a rule, so it is recorded in `TODO.md` instead.
+ */
+export function isUnstyled(node: NodeSnapshot): boolean {
+  return node.styles.text === null && node.text?.textStyleMixed !== true;
+}
+
+/**
+ * Whether a typographic field is governed by a variable.
+ *
+ * A bound value is a decision the file has already made and can change in one place.
+ * Measuring it against an inferred scale asks whether a managed number looks like the
+ * unmanaged ones, which is not a question about this file's health — and if the
+ * *variable* is wrong, that belongs to `DSA-VAR-*`, not here.
+ *
+ * The pipeline already takes this view: `participatesInSystem` treats any bound field
+ * as system participation when deciding artwork exemptions.
+ */
+function isBound(node: NodeSnapshot, field: string): boolean {
+  return node.boundVariables.byField[field] !== undefined;
+}
+
+/** `Inter Regular 16px/24px` — what the layer actually is, for the issue detail. */
+function describeTypography(node: NodeSnapshot): string {
+  const text = node.text;
+  if (text === null) return 'unknown typography';
+  if (text.hasMixedStyling) return 'mixed formatting';
+
+  const size = text.fontSize === null ? '' : ` ${String(text.fontSize)}px`;
+  const line = text.lineHeight === null ? '' : `/${describeMeasure(text.lineHeight)}`;
+
+  return `${text.fontFamily ?? 'unknown font'} ${text.fontStyle ?? ''}${size}${line}`
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /** `DSA-TYP-001` — a text node with no text style. */
 export function ruleNoTextStyle(input: TypographyInput): readonly Issue[] {
-  const unstyled = input.nodes.filter(({ node }) => node.styles.text === null);
+  const unstyled = input.nodes.filter(({ node }) => isUnstyled(node));
   if (unstyled.length === 0) return [];
 
   return unstyled.map(({ index, node }) =>
@@ -46,9 +93,12 @@ export function ruleNoTextStyle(input: TypographyInput): readonly Issue[] {
       ruleId: 'DSA-TYP-001',
       fingerprint: nodeFingerprint('DSA-TYP-001', node.id),
       title: 'Text has no text style',
+      // The resolved typography, so the panel answers "is there a style for this?"
+      // without a trip back into Figma. The name alone — `Type@16`, `Primary` — says
+      // nothing a user can act on.
       detail:
-        `${node.name} uses direct typography rather than a text style. ` +
-        'Apply a text style. If none fits, this may indicate a gap in the type system.',
+        `${node.name} — ${describeTypography(node)}. Uses direct typography rather than ` +
+        'a text style. Apply a text style. If none fits, this may indicate a gap in the type system.',
       nodeIndices: [index],
       occurrenceCount: 1,
     }),
@@ -106,34 +156,64 @@ export function ruleFontSizeOffScale(input: TypographyInput): readonly Issue[] {
   // the rule asserting something the file never claimed.
   if (!input.scale.usable) return [];
 
-  const offScale = new Map<number, number[]>();
+  const offScale = new Map<number, { readonly indices: number[]; unstyled: number }>();
 
   for (const { index, node } of input.nodes) {
     const text = node.text;
     // Mixed formatting has no single size. Unknown is not a violation.
     if (text === null || text.hasMixedStyling || text.fontSize === null) continue;
+    // A bound size is managed. See `isBound`.
+    if (isBound(node, 'fontSize')) continue;
     if (isOnScale(text.fontSize, input.scale)) continue;
 
     const existing = offScale.get(text.fontSize);
-    if (existing === undefined) offScale.set(text.fontSize, [index]);
-    else existing.push(index);
+    const entry = existing ?? { indices: [], unstyled: 0 };
+    entry.indices.push(index);
+    if (isUnstyled(node)) entry.unstyled += 1;
+    if (existing === undefined) offScale.set(text.fontSize, entry);
   }
 
   return [...offScale.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([size, indices]) => {
+    .map(([size, { indices, unstyled }]) => {
       const nearest = nearestOnScale(size, input.scale);
+      const count = indices.length;
+      const declared = input.scale.source === 'styles';
+
+      /**
+       * **Evidence, not a verdict.** `RULES.md` rates this rule `probable`, and the
+       * finding it can actually support is "no style declares this size" — which reads
+       * two ways. The size may be a stray, or the scale may be short one entry. Saying
+       * so is the difference between an auditor a user trusts and one they learn to
+       * dismiss.
+       *
+       * The overlap line matters more than it looks. When the scale comes from styles,
+       * a styled node's size *is* a scale value by construction, so this rule fires
+       * almost entirely on nodes `DSA-TYP-001` has already reported — on the real
+       * Community file, 15 of 15. Two rows, one action. Naming that keeps the second
+       * row from reading as independent evidence of a second problem.
+       */
+      const overlap =
+        unstyled === count
+          ? `All ${plural(count, 'of them has', 'of them have')} no text style, so applying one resolves this too. `
+          : unstyled > 0
+            ? `${plural(unstyled, 'of them also has', 'of them also have')} no text style. `
+            : '';
 
       return buildIssue(input.context, {
         ruleId: 'DSA-TYP-003',
         fingerprint: valueFingerprint('DSA-TYP-003', String(size)),
         title: `${String(size)}px sits outside the type scale`,
         detail:
-          `${String(size)}px is used on ${String(indices.length)} ${plural(indices.length, 'layer')} ` +
-          `but is not part of the ${input.scale.source === 'styles' ? 'declared' : 'observed'} scale. ` +
+          `${String(size)}px is used on ${plural(count, 'layer')} but ` +
+          (declared
+            ? 'no text style declares it. '
+            : 'it is used too rarely to count as part of the observed scale. ') +
+          overlap +
+          `Either these layers should move onto the scale, or the scale is missing ${String(size)}px. ` +
           (nearest.length > 0 ? `Nearest scale values: ${nearest.map(String).join(', ')}.` : ''),
         nodeIndices: indices,
-        occurrenceCount: indices.length,
+        occurrenceCount: count,
       });
     });
 }
@@ -153,7 +233,7 @@ function groupUnstyled(
   const groups = new Map<string, Map<string, number[]>>();
 
   for (const { index, node } of input.nodes) {
-    if (node.styles.text !== null) continue;
+    if (!isUnstyled(node)) continue;
 
     const key = keyOf(node);
     const value = valueOf(node);
@@ -179,6 +259,7 @@ export function ruleInconsistentLineHeight(input: TypographyInput): readonly Iss
       return String(text.fontSize);
     },
     (node) => {
+      if (isBound(node, 'lineHeight')) return null;
       const line = node.text?.lineHeight;
       // Mixed line height within one node is not a *group* inconsistency; it is one
       // node's internal formatting, which this rule does not judge.
@@ -206,6 +287,7 @@ export function ruleInconsistentLetterSpacing(input: TypographyInput): readonly 
       return `${String(text.fontSize)}|${text.fontStyle}`;
     },
     (node) => {
+      if (isBound(node, 'letterSpacing')) return null;
       const spacing = node.text?.letterSpacing;
       return spacing === undefined || spacing === null ? null : describeMeasure(spacing);
     },
@@ -277,7 +359,7 @@ export function ruleRawTextMatchesStyle(input: TypographyInput): readonly Issue[
   const matches = new Map<string, number[]>();
 
   for (const { index, node } of input.nodes) {
-    if (node.styles.text !== null) continue;
+    if (!isUnstyled(node)) continue;
     if (node.text === null) continue;
 
     // `null` for mixed formatting or an unreadable font — a node that cannot be
@@ -300,7 +382,7 @@ export function ruleRawTextMatchesStyle(input: TypographyInput): readonly Issue[
         fingerprint: valueFingerprint('DSA-TYP-006', key),
         title: `Raw text matches ${style?.name ?? 'an existing style'}`,
         detail:
-          `${String(indices.length)} ${plural(indices.length, 'layer')} use typography identical to ` +
+          `${plural(indices.length, 'layer')} use typography identical to ` +
           `${style?.name ?? 'an existing text style'} without applying it. Apply ${style?.name ?? 'the style'}.`,
         nodeIndices: indices,
         occurrenceCount: indices.length,

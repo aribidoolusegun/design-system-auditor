@@ -466,6 +466,37 @@ describe('style references', () => {
     expect(collect({ fillStyleId: MIXED }).styles.fill).toBeNull();
   });
 
+  it('records that a text style was mixed rather than absent', () => {
+    // The M5.1 hardening bug, found on a real Community file. `stringOrNull` gives
+    // `null` for `mixed` and for `''` alike, so a node with a style on half its
+    // characters was indistinguishable from one with no style — and `DSA-TYP-001`
+    // told the user it had none. Both flags are needed: this node's family and size
+    // are single values, so `hasMixedStyling` stays false and cannot stand in.
+    const partly = collect({
+      type: 'TEXT',
+      characters: 'hello',
+      fontName: { family: 'Inter', style: 'Regular' },
+      fontSize: 16,
+      textStyleId: MIXED,
+    });
+
+    expect(partly.styles.text).toBeNull();
+    expect(partly.text?.textStyleMixed).toBe(true);
+    expect(partly.text?.hasMixedStyling).toBe(false);
+  });
+
+  it('does not claim a mixed text style when there is simply none', () => {
+    const bare = collect({
+      type: 'TEXT',
+      characters: 'hello',
+      fontName: { family: 'Inter', style: 'Regular' },
+      fontSize: 16,
+      textStyleId: '',
+    });
+
+    expect(bare.text?.textStyleMixed).toBe(false);
+  });
+
   it('collects all five style slots', () => {
     const snapshot = collect({
       fillStyleId: 'F',

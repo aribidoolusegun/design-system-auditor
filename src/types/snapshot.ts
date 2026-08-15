@@ -162,6 +162,23 @@ export interface TextSnapshot {
   readonly paragraphIndent: number;
   /** `true` when the node's properties vary across its characters. */
   readonly hasMixedStyling: boolean;
+  /**
+   * `true` when Figma reported `textStyleId` as `mixed` — M5.1 hardening.
+   *
+   * **A separate fact from {@link hasMixedStyling}, and not derivable from it.** That
+   * flag watches font family and size; a node can carry two different text styles that
+   * agree on both and differ only in letter spacing or case, and it can carry one style
+   * on half its characters and none on the rest. In every such case Figma returns
+   * `mixed` here while family and size read as single values.
+   *
+   * Without this, `StyleRefSnapshot.text` is `null` for *both* "no style anywhere" and
+   * "styles on some ranges", and `DSA-TYP-001` reported the second as the first — a
+   * plain falsehood on a node the user can see is partly styled. `RULES.md` scopes that
+   * rule to "`TEXT` nodes with **no** `textStyleId`", which a mixed node is not.
+   *
+   * Optional so snapshots captured before M5.1 stay valid; read it as `=== true`.
+   */
+  readonly textStyleMixed?: boolean;
 }
 
 /** Component and instance relationships — `DSA-CMP-*`. */

@@ -332,6 +332,11 @@ function collectText(node: CollectableNode): TextSnapshot | null {
     // against a type scale as a single value, and a rule that tried would report
     // a finding about a value that does not exist.
     hasMixedStyling: familyIsMixed || numberOrNull(node.fontSize) === null,
+    // Present-but-not-a-string is Figma's `mixed` sentinel, which `stringOrNull`
+    // flattens to `null` — the same value it gives for `''`. Recording the
+    // distinction here is the only place it survives: by the time an analyser sees
+    // `styles.text === null` the two are already indistinguishable.
+    textStyleMixed: node.textStyleId !== undefined && typeof node.textStyleId !== 'string',
   };
 }
 
