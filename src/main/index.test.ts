@@ -391,7 +391,12 @@ describe('recordSnapshot through the sandbox', () => {
 
     const [complete] = posted<{
       summary: {
-        score: { overall: number; grade: string; categories: unknown[] };
+        score: {
+          overall: number | null;
+          grade: string | null;
+          categories: { status: string; category: string }[];
+          coverage: { configured: number; evaluated: number; notEvaluated: number };
+        };
         stats: { nodesVisited: number };
         settingsHash: string;
         issues: unknown[];
@@ -401,9 +406,17 @@ describe('recordSnapshot through the sandbox', () => {
     }>(double, 'scanComplete');
 
     expect(complete).toBeDefined();
-    expect(complete?.summary.score.overall).toBeGreaterThanOrEqual(0);
-    expect(complete?.summary.score.overall).toBeLessThanOrEqual(100);
-    expect(complete?.summary.score.grade).toMatch(/^(?:A\+|[A-DF])$/u);
+
+    // Five categories have no analyser, so coverage is incomplete — no letter grade,
+    // and every unevaluated category says so rather than reporting a clean 100.
+    expect(complete?.summary.score.grade).toBeNull();
+    expect(complete?.summary.score.coverage.configured).toBe(6);
+    expect(complete?.summary.score.coverage.notEvaluated).toBe(5);
+
+    for (const category of complete?.summary.score.categories ?? []) {
+      if (category.category === 'colour') continue;
+      expect(category.status).toBe('not-evaluated');
+    }
     expect(complete?.summary.settingsHash).toMatch(/^[0-9a-f]{8}$/u);
     expect(Array.isArray(complete?.summary.issues)).toBe(true);
     expect(Array.isArray(complete?.summary.ruleCounts)).toBe(true);

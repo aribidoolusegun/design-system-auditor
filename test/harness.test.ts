@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { score } from '../src/analysis/index';
+import { ALL_CATEGORIES } from '../src/types/index';
 import type { EligibleNodeCounts } from '../src/types/index';
 import { loadFixture } from './fixtures';
 import { forAll } from './property';
@@ -19,7 +20,9 @@ describe('fixture loader — W7 task 7.4', () => {
       'snapshots/empty.json',
     );
     expect(snapshot.nodes).toHaveLength(0);
-    expect(score([], snapshot.eligibleNodes).overall).toBe(100);
+    expect(score([], snapshot.eligibleNodes, { evaluated: new Set(ALL_CATEGORIES) }).overall).toBe(
+      null,
+    );
   });
 
   it('names the file and lists what exists when a fixture is missing', () => {

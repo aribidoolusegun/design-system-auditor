@@ -25,7 +25,8 @@
 import {
   ALL_CATEGORIES,
   getRule,
-  type CategoryScore,
+  type AuditCoverage,
+  type CategoryOutcome,
   type EligibleNodeCounts,
   type HealthScore,
   type Issue,
@@ -43,6 +44,18 @@ import {
 } from './constants';
 
 export interface ScoreOptions {
+  /**
+   * Which categories an analyser actually ran for.
+   *
+   * **Required, and deliberately not defaulted.** Defaulting to "all" is exactly the
+   * assumption that produced `98 · A+` on a file where one category of six was
+   * audited: the scorer saw five categories with eligible nodes and no violations and
+   * concluded they were perfect. Making every call site state what ran means the
+   * mistake cannot be made by omission.
+   */
+  readonly evaluated: ReadonlySet<RuleCategory>;
+  /** Categories whose analyser was expected to run and threw. Never scored. */
+  readonly failed?: ReadonlySet<RuleCategory>;
   /**
    * Severity overrides, read from `project.rules[ruleId].severity`.
    *
@@ -107,7 +120,7 @@ function computeCategories(
   eligibleNodes: EligibleNodeCounts,
   options: ScoreOptions,
   includeSuppressed: boolean,
-): readonly CategoryScore[] {
+): readonly CategoryOutcome[] {
   const violations = new Map<RuleCategory, number>();
 
   for (const issue of issues) {
@@ -118,25 +131,45 @@ function computeCategories(
     );
   }
 
-  const categories: CategoryScore[] = [];
+  const categories: CategoryOutcome[] = [];
 
   // Iterated over `ALL_CATEGORIES` rather than over the map, so the breakdown is in a
   // fixed order regardless of which rules happened to fire. A UI that lists categories
   // in issue-arrival order reorders itself between scans of the same file.
   for (const category of ALL_CATEGORIES) {
+    const weight = CATEGORY_WEIGHT[category];
+
+    // **Order matters.** Failure and absence are checked before eligibility, because a
+    // category whose analyser never ran has no meaningful eligibility answer — the
+    // denominator exists (the exclusion pipeline computes it for every category), and
+    // reading it would be the same mistake in a new place.
+    if (options.failed?.has(category) === true) {
+      categories.push({ status: 'failed', category, weight });
+      continue;
+    }
+
+    if (!options.evaluated.has(category)) {
+      categories.push({ status: 'not-evaluated', category, weight, reason: 'no-analyser' });
+      continue;
+    }
+
     const eligible = eligibleNodes[category];
 
-    // §4.1 and invariant 7. A category with nothing to judge is **absent**, not
-    // present at zero. A wireframe file with no text would otherwise score 0 on
-    // typography and lose 20 points of overall for a category it cannot fail.
-    if (eligible <= 0) continue;
+    // §4.1. An analyser ran and found nothing it could judge. Distinct from a score of
+    // 100: a wireframe file with no text has not passed typography, it has no
+    // typography. Dropped from both numerator and denominator.
+    if (eligible <= 0) {
+      categories.push({ status: 'not-applicable', category, weight });
+      continue;
+    }
 
     const weightedViolations = violations.get(category) ?? 0;
 
     categories.push({
+      status: 'evaluated',
       category,
+      weight,
       score: categoryScore(category, weightedViolations, eligible),
-      weight: CATEGORY_WEIGHT[category],
       eligibleNodes: eligible,
       weightedViolations,
     });
@@ -145,20 +178,50 @@ function computeCategories(
   return categories;
 }
 
-/** §2 — the weighted mean, over the categories that applied. */
-export function overallOf(categories: readonly CategoryScore[]): number {
+/** Only `'evaluated'` carries a score, so only `'evaluated'` reaches the mean. */
+function scored(
+  categories: readonly CategoryOutcome[],
+): readonly Extract<CategoryOutcome, { status: 'evaluated' }>[] {
+  return categories.filter((one) => one.status === 'evaluated');
+}
+
+export function coverageOf(categories: readonly CategoryOutcome[]): AuditCoverage {
+  const count = (status: CategoryOutcome['status']): number =>
+    categories.filter((one) => one.status === status).length;
+
+  const notEvaluated = count('not-evaluated');
+  const failed = count('failed');
+
+  return {
+    configured: ALL_CATEGORIES.length,
+    evaluated: count('evaluated'),
+    notApplicable: count('not-applicable'),
+    notEvaluated,
+    failed,
+    // `not-applicable` does not count against completeness: the analyser ran and
+    // answered honestly. Only *absence* and *failure* leave the audit incomplete.
+    complete: notEvaluated === 0 && failed === 0,
+  };
+}
+
+/**
+ * §2 — the weighted mean, over the categories that were actually scored.
+ *
+ * `null` when none were. Previously this returned 100 for an empty input, on the
+ * reasoning that "nothing is wrong with it" — which is true of an empty *file* and
+ * false of an *unaudited* one, and the two arrive here indistinguishable. A score
+ * requires something to have been measured; where nothing was, there is no score.
+ */
+export function overallOf(categories: readonly CategoryOutcome[]): number | null {
   let weighted = 0;
   let weight = 0;
 
-  for (const category of categories) {
+  for (const category of scored(categories)) {
     weighted += category.score * category.weight;
     weight += category.weight;
   }
 
-  // No applicable category at all — an empty file, or a scope with nothing in it.
-  // 100 rather than 0: there is nothing wrong with it, which is a different statement
-  // from "everything is wrong with it".
-  if (weight === 0) return 100;
+  if (weight === 0) return null;
 
   return weighted / weight;
 }
@@ -184,25 +247,33 @@ export function overallOf(categories: readonly CategoryScore[]): number {
 export function exactOverall(
   issues: readonly Issue[],
   eligibleNodes: EligibleNodeCounts,
-  options: ScoreOptions = {},
-): number {
+  options: ScoreOptions,
+): number | null {
   return overallOf(computeCategories(issues, eligibleNodes, options, false));
 }
 
 export function score(
   issues: readonly Issue[],
   eligibleNodes: EligibleNodeCounts,
-  options: ScoreOptions = {},
+  options: ScoreOptions,
 ): HealthScore {
   const categories = computeCategories(issues, eligibleNodes, options, false);
   const unsuppressed = computeCategories(issues, eligibleNodes, options, true);
+  const coverage = coverageOf(categories);
 
-  const overall = roundScore(overallOf(categories));
+  const exact = overallOf(categories);
+  const overall = exact === null ? null : roundScore(exact);
+  const unsuppressedExact = overallOf(unsuppressed);
 
   return {
     overall,
-    grade: gradeFor(overall),
-    overallUnsuppressed: roundScore(overallOf(unsuppressed)),
+    // **A grade only when the audit is whole.** The number is defensible on partial
+    // coverage — it is an honest mean of what ran — but a letter is a verdict on the
+    // system, and issuing one having audited a sixth of it invites a screenshot that
+    // says something we did not measure.
+    grade: overall === null || !coverage.complete ? null : gradeFor(overall),
+    overallUnsuppressed: unsuppressedExact === null ? null : roundScore(unsuppressedExact),
     categories,
+    coverage,
   };
 }

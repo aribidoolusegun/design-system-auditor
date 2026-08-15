@@ -133,6 +133,45 @@ The Variable denominator counts _slots_ rather than nodes because a single frame
 
 ### 4.1 Categories that don't apply
 
+> **Amended 12 August 2026 — four category states, not two.**
+>
+> A real Community file reported **98 · Grade A+** having audited one category of six.
+> Five categories had eligible nodes, no analyser, and therefore no violations — and
+> this section, read literally, made them perfect. The arithmetic was right; the model
+> had no way to say _nobody looked_.
+>
+> **`not evaluated` ≠ `100`. `failed` ≠ `passed`.**
+>
+> | State            | Meaning                                    | In the mean?    | Shown as             |
+> | ---------------- | ------------------------------------------ | --------------- | -------------------- |
+> | `evaluated`      | an analyser ran and had something to judge | **yes**         | the score, `0`–`100` |
+> | `not-applicable` | an analyser ran; nothing applied           | no — §4.1 below | `None found`         |
+> | `not-evaluated`  | no analyser registered, or disabled        | no              | `Not checked`        |
+> | `failed`         | an analyser was expected to run and threw  | no              | `Couldn't evaluate`  |
+>
+> Only `evaluated` carries a score, enforced by the discriminated union
+> `CategoryOutcome` — the defective state was a category with a score and no analyser,
+> so it is now unrepresentable rather than merely avoided.
+>
+> **`overall` is `null` when nothing was evaluated.** Previously an empty categories
+> list returned 100 on the reasoning that "nothing is wrong with it" — true of an empty
+> _file_, false of an _unaudited_ one, and the two arrive indistinguishable.
+>
+> **The letter grade is withheld while coverage is incomplete.** §9 defines the bands
+> and says nothing about partial coverage, because it assumed all six analysers exist.
+> The conservative reading is adopted: a number is defensible on partial coverage — it
+> is an honest mean of what ran — but a _grade_ is a verdict on the whole system, and
+> one issued after auditing a sixth of it is what a user screenshots. `AuditCoverage`
+> carries the counts so the UI can say `1 of 6 categories evaluated`.
+>
+> **`not-applicable` does not count against completeness.** The analyser ran and
+> answered honestly; only absence and failure leave a gap.
+>
+> §11.7 is amended in the same breath: an inapplicable category is now **present in the
+> breakdown** rather than absent. The harm §11.7 names — a zero dragging the mean —
+> still cannot happen. Vanishing made it indistinguishable from a category with no
+> analyser, which is the defect above.
+
 **If `eligibleNodes === 0`, the category is `N/A` — not zero.** It is dropped from both numerator and denominator of the overall weighted mean, and the remaining category weights renormalise.
 
 This matters more than it sounds. A wireframe file with no text nodes would otherwise score 0 on typography and drag the overall score down by 20 points for a category the file cannot possibly fail. Worked through in Example C.
@@ -389,3 +428,8 @@ Assertions that hold for every report.
 7. Categories with `eligibleNodes === 0` are absent from the breakdown, not present with score 0
 8. Same snapshot + same `settingsHash` ⇒ identical `overall`, bit for bit
 9. Advisory-rule issues have no effect on any category score
+10. A `not-evaluated` or `failed` category never contributes to `overall` — 12 Aug 2026
+11. Adding an unimplemented category, disabling an analyser, or an analyser failing can
+    never raise `overall`
+12. `overall` is `null`, never `0` or `100`, when no category was evaluated
+13. `grade` is `null` whenever `coverage.complete` is `false`

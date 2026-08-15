@@ -227,8 +227,16 @@ describe('one analyser failing does not lose the others', () => {
     expect(result.failures).toHaveLength(1);
     expect(result.failures[0]?.analyser).toBe('colour');
     expect(result.failures[0]?.message).toContain('malformed eligibility');
-    // A complete, scoreable report rather than a thrown scan.
-    expect(result.summary.score.overall).toBe(100);
+
+    // A complete report rather than a thrown scan — and crucially **not** a healthy
+    // one. A crashed analyser must never improve the score by disappearing into a
+    // perfect category.
+    expect(result.summary.score.overall).toBeNull();
+    expect(result.summary.score.grade).toBeNull();
+    expect(result.summary.score.categories.find((c) => c.category === 'colour')?.status).toBe(
+      'failed',
+    );
+    expect(result.summary.score.coverage.failed).toBe(1);
     expect(result.summary.issues).toEqual([]);
   });
 });

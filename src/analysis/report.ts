@@ -21,6 +21,7 @@ import type {
   Issue,
   IssueHeader,
   ProjectSettings,
+  RuleCategory,
   ScanStats,
   UserSettings,
 } from '../types/index';
@@ -48,12 +49,22 @@ export interface AnalyserInput {
  */
 interface Analyser {
   readonly name: string;
+  /**
+   * The categories this analyser is responsible for.
+   *
+   * **The single source of truth for coverage.** The scorer asks which categories ran;
+   * the UI reads the answer off the report. Nothing maintains a second list — a
+   * hard-coded UI guess at analyser availability is how the two drift, and the drift
+   * is invisible until a category quietly reports a score nobody computed.
+   */
+  readonly categories: readonly RuleCategory[];
   readonly run: (input: AnalyserInput) => readonly Issue[];
 }
 
 const ANALYSERS: readonly Analyser[] = [
   {
     name: 'colour',
+    categories: ['colour'],
     run: (input) =>
       analyseColour(input.snapshot, {
         project: input.project,
@@ -180,6 +191,8 @@ export function analyse(snapshot: FileSnapshot, options: AnalyseOptions): ScanRe
 
   const produced: Issue[] = [];
   const failures: AnalyserFailure[] = [];
+  const evaluated = new Set<RuleCategory>();
+  const failedCategories = new Set<RuleCategory>();
 
   // **One boundary, at the analyser.** Not per rule, and certainly not per line: a
   // narrower boundary would hide a programming error inside a rule, and a wider one
@@ -188,7 +201,12 @@ export function analyse(snapshot: FileSnapshot, options: AnalyseOptions): ScanRe
   for (const analyser of ANALYSERS) {
     try {
       produced.push(...analyser.run(input));
+      for (const category of analyser.categories) evaluated.add(category);
     } catch (thrown) {
+      // **A failed analyser marks its categories failed, not evaluated.** Leaving them
+      // out entirely would make them indistinguishable from a category with no
+      // analyser, and a crash would quietly look like a feature that has not shipped.
+      for (const category of analyser.categories) failedCategories.add(category);
       failures.push({
         analyser: analyser.name,
         message: thrown instanceof Error ? thrown.message : String(thrown),
@@ -204,7 +222,13 @@ export function analyse(snapshot: FileSnapshot, options: AnalyseOptions): ScanRe
   // applied *before* both, never between them.
   const issues = visibleIssues(produced, options.project);
 
-  const health = score(issues, eligibility.eligibleNodes, { project: options.project });
+  const scoreOptions = {
+    project: options.project,
+    evaluated,
+    failed: failedCategories,
+  };
+
+  const health = score(issues, eligibility.eligibleNodes, scoreOptions);
 
   const stats: ScanStats = {
     nodesVisited: snapshot.stats.nodesVisited,
@@ -226,7 +250,7 @@ export function analyse(snapshot: FileSnapshot, options: AnalyseOptions): ScanRe
     stats,
     score: health,
     issues: issues.map(toHeader),
-    recommendations: recommend(issues, eligibility.eligibleNodes, { project: options.project }),
+    recommendations: recommend(issues, eligibility.eligibleNodes, scoreOptions),
     severityTotals: severityTotals(issues, options.project),
     ruleCounts: ruleCounts(issues, options.project),
   };

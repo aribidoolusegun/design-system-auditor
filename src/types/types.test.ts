@@ -80,7 +80,20 @@ describe('structured-clone safety — DATA_MODEL.md §1', () => {
       excluded: {},
       eligibleNodes: {} as Readonly<Record<RuleCategory, number>>,
     },
-    score: { overall: 82, grade: 'B', overallUnsuppressed: 78, categories: [] },
+    score: {
+      overall: 82,
+      grade: 'B',
+      overallUnsuppressed: 78,
+      categories: [],
+      coverage: {
+        configured: 6,
+        evaluated: 0,
+        notApplicable: 0,
+        notEvaluated: 6,
+        failed: 0,
+        complete: false,
+      },
+    },
     issues: [issue],
     recommendations: [],
   };

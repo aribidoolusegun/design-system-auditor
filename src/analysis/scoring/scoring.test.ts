@@ -16,7 +16,36 @@ import {
   SEVERITY_MULTIPLIER,
   ZERO_POINT,
 } from './constants';
-import { categoryScore, effectiveSeverity, issueCost, score } from './score';
+import { categoryScore, effectiveSeverity, issueCost, score as rawScore } from './score';
+
+const ALL_CATEGORY_LIST: readonly RuleCategory[] = [
+  'colour',
+  'typography',
+  'layout',
+  'spacing',
+  'component',
+  'variable',
+];
+
+/**
+ * Scores with every category marked evaluated.
+ *
+ * `ScoreOptions.evaluated` is required precisely so no call site can omit it and fall
+ * back to "assume everything ran" — the assumption that produced `98 · A+` on a file
+ * where one category of six was audited. These tests exercise the *arithmetic*, so
+ * they state it once here rather than thirty times below. The coverage model has its
+ * own suite.
+ */
+function score(
+  issues: Parameters<typeof rawScore>[0],
+  eligibleNodes: Parameters<typeof rawScore>[1],
+  options: Partial<Parameters<typeof rawScore>[2]> = {},
+): ReturnType<typeof rawScore> {
+  return rawScore(issues, eligibleNodes, {
+    evaluated: new Set(ALL_CATEGORY_LIST),
+    ...options,
+  });
+}
 
 /**
  * The scoring engine, asserted against `HEALTH_SCORE.md`.
@@ -56,8 +85,14 @@ const eligible = (over: Partial<EligibleNodeCounts> = {}): EligibleNodeCounts =>
   ...over,
 });
 
-const scoreOf = (category: RuleCategory, result: ReturnType<typeof score>) =>
-  result.categories.find((c) => c.category === category);
+const statusOf = (category: RuleCategory, result: ReturnType<typeof score>) =>
+  result.categories.find((c) => c.category === category)?.status;
+
+/** Only an evaluated outcome carries a score, so narrowing is part of reading one. */
+const scoreOf = (category: RuleCategory, result: ReturnType<typeof score>) => {
+  const found = result.categories.find((c) => c.category === category);
+  return found?.status === 'evaluated' ? found : undefined;
+};
 
 describe('§3.2 severity multipliers', () => {
   it('matches the table exactly', () => {
@@ -249,22 +284,22 @@ describe('§10 Example C — categories that do not apply', () => {
   it('renormalises over the applicable categories only', () => {
     const result = score([], denominators);
 
-    expect(result.categories.map((c) => c.category)).toEqual([
-      'colour',
-      'layout',
-      'spacing',
-      'variable',
-    ]);
+    // All six appear; only four carry a score. Renormalisation is about the *mean*,
+    // and the mean is taken over the scored ones.
+    const scored = result.categories.filter((c) => c.status === 'evaluated');
+    expect(scored.map((c) => c.category)).toEqual(['colour', 'layout', 'spacing', 'variable']);
+
     // Remaining weights 20 + 10 + 15 + 20 = 65, all scoring 100.
     expect(result.overall).toBe(100);
   });
 
-  it('drops the inapplicable categories rather than scoring them zero', () => {
+  it('marks the inapplicable categories rather than scoring them zero', () => {
     const result = score([], denominators);
-    const named = result.categories.map((c) => c.category);
 
-    expect(named).not.toContain('typography');
-    expect(named).not.toContain('component');
+    expect(statusOf('typography', result)).toBe('not-applicable');
+    expect(statusOf('component', result)).toBe('not-applicable');
+    // The point §4.1 protects: they carry no number, so they cannot drag the mean.
+    expect(scoreOf('typography', result)).toBeUndefined();
   });
 
   it('reproduces the example: 92 · 88 · 79 · 85 over weight 65 gives 86', () => {
@@ -300,7 +335,7 @@ describe('§3.4 what leaves the numerator', () => {
     expect(result.overall).toBe(100);
     // Unchanged: the nodes still exist and still count as eligible.
     expect(scoreOf('colour', result)?.eligibleNodes).toBe(100);
-    expect(result.overallUnsuppressed).toBeLessThan(result.overall);
+    expect(result.overallUnsuppressed ?? 0).toBeLessThan(result.overall ?? 0);
   });
 });
 
@@ -317,9 +352,11 @@ describe('§3.2 severity overrides reach the score', () => {
   it('applies the override rather than the severity on the issue', () => {
     const issues = [issue({ ruleId: 'DSA-CMP-001', category: 'component', severity: 'high' })];
 
-    const base = score(issues, denominators).categories[0]?.weightedViolations ?? 0;
-    const raised = score(issues, denominators, { project: withOverride('critical') }).categories[0]
-      ?.weightedViolations;
+    const base = scoreOf('component', score(issues, denominators))?.weightedViolations ?? 0;
+    const raised = scoreOf(
+      'component',
+      score(issues, denominators, { project: withOverride('critical') }),
+    )?.weightedViolations;
 
     // §3.2's worked case: weight 4 moves from 4 × 1.25 = 5.00 to 4 × 1.50 = 6.00.
     expect(base).toBeCloseTo(5, 6);
@@ -328,8 +365,10 @@ describe('§3.2 severity overrides reach the score', () => {
 
   it('lowers the cost for a downgrade too', () => {
     const issues = [issue({ ruleId: 'DSA-CMP-001', category: 'component', severity: 'high' })];
-    const lowered = score(issues, denominators, { project: withOverride('low') }).categories[0]
-      ?.weightedViolations;
+    const lowered = scoreOf(
+      'component',
+      score(issues, denominators, { project: withOverride('low') }),
+    )?.weightedViolations;
 
     expect(lowered).toBeCloseTo(4 * 0.6, 6);
   });
@@ -361,7 +400,8 @@ describe('§2 rounding', () => {
     ];
     const result = score(issues, eligible({ colour: 137, typography: 61 }));
 
-    expect(result.categories.every((c) => Number.isInteger(c.score))).toBe(false);
+    const scored = result.categories.filter((c) => c.status === 'evaluated');
+    expect(scored.every((c) => Number.isInteger(c.score))).toBe(false);
   });
 
   it('takes overall from the exact weighted mean of those scores', () => {
@@ -372,9 +412,10 @@ describe('§2 rounding', () => {
     ];
     const result = score(issues, eligible({ colour: 137, typography: 61, layout: 44 }));
 
+    const scored = result.categories.filter((c) => c.status === 'evaluated');
     const exact =
-      result.categories.reduce((sum, c) => sum + c.score * c.weight, 0) /
-      result.categories.reduce((sum, c) => sum + c.weight, 0);
+      scored.reduce((sum, c) => sum + c.score * c.weight, 0) /
+      scored.reduce((sum, c) => sum + c.weight, 0);
 
     expect(result.overall).toBe(Math.round(exact));
     // Not an integer before rounding, so the assertion above is doing work.
@@ -392,12 +433,14 @@ describe('§2 rounding', () => {
 });
 
 describe('edge cases', () => {
-  it('scores an empty file 100 rather than 0', () => {
-    // Nothing wrong with it is a different statement from everything wrong with it.
+  it('has no score for a file where nothing was measurable', () => {
+    // Previously 100 and A+. "Nothing wrong with it" and "nothing was examined" arrive
+    // here indistinguishable, and only one of them deserves a number.
     const result = score([], eligible());
-    expect(result.overall).toBe(100);
-    expect(result.grade).toBe('A+');
-    expect(result.categories).toEqual([]);
+
+    expect(result.overall).toBeNull();
+    expect(result.grade).toBeNull();
+    expect(result.categories.every((c) => c.status === 'not-applicable')).toBe(true);
   });
 
   it('floors at zero rather than going negative', () => {
@@ -419,7 +462,14 @@ describe('edge cases', () => {
     const result = score(issues, eligible({ colour: 10, variable: 10 }));
 
     // A UI that lists categories in arrival order reorders itself between two scans
-    // of the same unchanged file.
-    expect(result.categories.map((c) => c.category)).toEqual(['colour', 'variable']);
+    // of the same unchanged file. All six are present; the order is fixed.
+    expect(result.categories.map((c) => c.category)).toEqual([
+      'colour',
+      'typography',
+      'layout',
+      'spacing',
+      'component',
+      'variable',
+    ]);
   });
 });

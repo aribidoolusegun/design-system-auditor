@@ -8,7 +8,7 @@
  */
 
 import type { ScanSummary } from '../../bridge/index';
-import type { CategoryScore, Grade } from '../../types/index';
+import type { AuditCoverage, CategoryOutcome, Grade } from '../../types/index';
 
 export interface OverviewProps {
   readonly summary: ScanSummary;
@@ -41,20 +41,30 @@ const section = {
   borderTop: '1px solid var(--border-subtle)',
 } as const;
 
-function ScoreDial({ score, grade }: { readonly score: number; readonly grade: Grade }) {
+function ScoreDial({
+  score,
+  grade,
+  coverage,
+}: {
+  readonly score: number | null;
+  readonly grade: Grade | null;
+  readonly coverage: AuditCoverage;
+}) {
   return (
     <div style={{ padding: 'var(--space-6) var(--space-4)', textAlign: 'center' }}>
       <div
         // §5.1: 48px, tabular. "It is the thing people screenshot and paste into
-        // Slack, and it should survive that."
+        // Slack, and it should survive that." Which is exactly why it must not show a
+        // number the audit did not earn.
         style={{
           font: "600 48px/48px 'Inter', system-ui, sans-serif",
           fontVariantNumeric: 'tabular-nums',
-          color: 'var(--text-primary)',
+          color: score === null ? 'var(--text-tertiary)' : 'var(--text-primary)',
         }}
       >
-        {score}
+        {score ?? '—'}
       </div>
+
       <div
         style={{
           font: "500 13px/18px 'Inter', system-ui, sans-serif",
@@ -62,21 +72,76 @@ function ScoreDial({ score, grade }: { readonly score: number; readonly grade: G
           marginTop: 'var(--space-2)',
         }}
       >
-        Grade {grade}
+        {score === null
+          ? 'No categories evaluated'
+          : grade === null
+            ? 'Partial audit'
+            : `Grade ${grade}`}
       </div>
+
+      {/* Coverage sits with the number rather than in a footnote. A score without it
+          is the thing that made `98 · A+` look like a complete audit. */}
+      {coverage.complete ? null : (
+        <div
+          style={{
+            font: "400 11px/14px 'Inter', system-ui, sans-serif",
+            color: 'var(--text-tertiary)',
+            marginTop: 'var(--space-1)',
+          }}
+        >
+          {coverage.evaluated} of {coverage.configured} categories evaluated
+          {coverage.failed > 0 ? ` · ${String(coverage.failed)} could not be evaluated` : ''}
+        </div>
+      )}
     </div>
   );
 }
 
-function CategoryBar({
-  category,
+/** §3.3 — never colour alone. Every state carries words. */
+const STATUS_LABEL: Readonly<Record<Exclude<CategoryOutcome['status'], 'evaluated'>, string>> = {
+  'not-evaluated': 'Not checked',
+  failed: "Couldn't evaluate",
+  'not-applicable': 'None found',
+};
+
+function CategoryRow({
+  outcome,
   overall,
 }: {
-  readonly category: CategoryScore;
-  readonly overall: number;
+  readonly outcome: CategoryOutcome;
+  readonly overall: number | null;
 }) {
+  const label = CATEGORY_LABEL[outcome.category] ?? outcome.category;
+
+  // Anything but `'evaluated'` has no score, so it gets no bar and no number. A full
+  // progress bar for a category nobody checked is the visual half of the same lie.
+  if (outcome.status !== 'evaluated') {
+    return (
+      <li
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr auto',
+          alignItems: 'center',
+          gap: 'var(--space-2)',
+          padding: '6px 0',
+        }}
+      >
+        <span style={{ color: 'var(--text-secondary)' }}>{label}</span>
+        <span
+          style={{
+            font: "400 11px/14px 'Inter', system-ui, sans-serif",
+            color: outcome.status === 'failed' ? 'var(--sev-high)' : 'var(--text-tertiary)',
+          }}
+        >
+          {STATUS_LABEL[outcome.status]}
+        </span>
+      </li>
+    );
+  }
+
+  const category = outcome;
   const rounded = Math.round(category.score);
-  const isOutlier = overall - rounded > OUTLIER_GAP;
+  const isOutlier = overall !== null && overall - rounded > OUTLIER_GAP;
 
   return (
     <li
@@ -88,9 +153,7 @@ function CategoryBar({
         padding: '6px 0',
       }}
     >
-      <span style={{ color: 'var(--text-secondary)' }}>
-        {CATEGORY_LABEL[category.category] ?? category.category}
-      </span>
+      <span style={{ color: 'var(--text-secondary)' }}>{label}</span>
 
       <span
         aria-hidden="true"
@@ -137,13 +200,26 @@ export function Overview({ summary, onReview }: OverviewProps): React.JSX.Elemen
 
   // §5.1 — worst first, never alphabetical. "The list exists to direct attention;
   // alphabetical order would put Colour above Typography and bury the actual problem."
-  const ranked = [...score.categories].sort((a, b) => a.score - b.score);
-  const suppressed = score.overall - score.overallUnsuppressed;
+  //
+  // Scored categories lead, worst first. Unscored ones follow in a stable order: they
+  // carry no number to rank by, and interleaving them by category name would push a
+  // real problem below a row that says "Not checked".
+  const ranked = [...score.categories].sort((a, b) => {
+    if (a.status === 'evaluated' && b.status === 'evaluated') return a.score - b.score;
+    if (a.status === 'evaluated') return -1;
+    if (b.status === 'evaluated') return 1;
+    return 0;
+  });
+
+  const suppressed =
+    score.overall === null || score.overallUnsuppressed === null
+      ? 0
+      : score.overall - score.overallUnsuppressed;
   const top = recommendations[0];
 
   return (
     <div>
-      <ScoreDial score={score.overall} grade={score.grade} />
+      <ScoreDial score={score.overall} grade={score.grade} coverage={score.coverage} />
 
       {/* §5.1 / HEALTH_SCORE §8.1 — visible, not preachy. Shown only when it is true. */}
       {suppressed > 0 ? (
@@ -167,8 +243,8 @@ export function Overview({ summary, onReview }: OverviewProps): React.JSX.Elemen
           </p>
         ) : (
           <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-            {ranked.map((category) => (
-              <CategoryBar key={category.category} category={category} overall={score.overall} />
+            {ranked.map((outcome) => (
+              <CategoryRow key={outcome.category} outcome={outcome} overall={score.overall} />
             ))}
           </ul>
         )}

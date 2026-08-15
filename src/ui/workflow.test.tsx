@@ -59,8 +59,16 @@ const summary = (): ScanSummary => ({
     grade: 'B',
     overallUnsuppressed: 84,
     categories: [
-      { category: 'colour', score: 89.3, weight: 20, eligibleNodes: 380, weightedViolations: 32.6 },
       {
+        status: 'evaluated' as const,
+        category: 'colour',
+        score: 89.3,
+        weight: 20,
+        eligibleNodes: 380,
+        weightedViolations: 32.6,
+      },
+      {
+        status: 'evaluated' as const,
         category: 'typography',
         score: 62.0,
         weight: 20,
@@ -68,6 +76,14 @@ const summary = (): ScanSummary => ({
         weightedViolations: 77.1,
       },
     ],
+    coverage: {
+      configured: 6,
+      evaluated: 2,
+      notApplicable: 0,
+      notEvaluated: 4,
+      failed: 0,
+      complete: false,
+    },
   },
   issues: [
     {

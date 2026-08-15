@@ -22,6 +22,7 @@ import {
   type Issue,
   type ProjectSettings,
   type Recommendation,
+  type RuleCategory,
   type RuleId,
 } from '../../types/index';
 import { gradeFor } from './constants';
@@ -59,7 +60,7 @@ function scoreWithout(
   issues: readonly Issue[],
   eligibleNodes: EligibleNodeCounts,
   options: ScoreOptions,
-): number {
+): number | null {
   return exactOverall(
     issues.filter((issue) => issue.ruleId !== ruleId),
     eligibleNodes,
@@ -70,9 +71,14 @@ function scoreWithout(
 export function recommend(
   issues: readonly Issue[],
   eligibleNodes: EligibleNodeCounts,
-  options: RecommendationOptions = {},
+  options: RecommendationOptions,
 ): readonly Recommendation[] {
   const baseline = exactOverall(issues, eligibleNodes, options);
+
+  // Nothing was scored, so there is no baseline to improve on. Recommending a gain
+  // against a score that does not exist would be inventing the very number the
+  // category-outcome model was built to stop us inventing.
+  if (baseline === null) return [];
 
   const byRule = new Map<RuleId, Issue[]>();
 
@@ -94,7 +100,13 @@ export function recommend(
   const recommendations: Recommendation[] = [];
 
   for (const [ruleId, ruleIssues] of byRule) {
-    const gain = scoreWithout(ruleId, issues, eligibleNodes, options) - baseline;
+    const after = scoreWithout(ruleId, issues, eligibleNodes, options);
+    if (after === null) continue;
+
+    // **Measured against the categories that actually ran**, not against five
+    // unevaluated ones sitting at a notional 100. Removing them from the mean changes
+    // this arithmetic, which is why the estimate is recomputed rather than preserved.
+    const gain = after - baseline;
     if (gain < MIN_GAIN) continue;
 
     const rule = getRule(ruleId);
@@ -143,6 +155,7 @@ export function recommendationsFor(
   issues: readonly Issue[],
   eligibleNodes: EligibleNodeCounts,
   project: ProjectSettings,
+  evaluated: ReadonlySet<RuleCategory>,
 ): readonly Recommendation[] {
-  return recommend(issues, eligibleNodes, { project });
+  return recommend(issues, eligibleNodes, { project, evaluated });
 }

@@ -6,10 +6,29 @@ import {
   type FileSnapshot,
   type Issue,
   type ProjectSettings,
+  type RuleCategory,
   type RuleId,
 } from '../../types/index';
 import { analyse } from '../report';
-import { gradeAfter, recommend } from './recommend';
+import { gradeAfter, recommend as rawRecommend } from './recommend';
+
+/** Every category evaluated — see the note in `scoring.test.ts`. */
+const ALL_EVALUATED = new Set<RuleCategory>([
+  'colour',
+  'typography',
+  'layout',
+  'spacing',
+  'component',
+  'variable',
+]);
+
+function recommend(
+  issues: Parameters<typeof rawRecommend>[0],
+  eligibleNodes: Parameters<typeof rawRecommend>[1],
+  options: Partial<Parameters<typeof rawRecommend>[2]> = {},
+): ReturnType<typeof rawRecommend> {
+  return rawRecommend(issues, eligibleNodes, { evaluated: ALL_EVALUATED, ...options });
+}
 import { settingsHash } from './settings-hash';
 import { ruleCounts, severityTotals, visibleIssues } from './totals';
 
@@ -402,8 +421,17 @@ describe('assembling a scan result', () => {
   it('produces every part of the result', () => {
     const { summary: result } = analyse(snapshot(), options);
 
-    expect(result.score.overall).toBe(100);
-    expect(result.score.grade).toBe('A+');
+    // An empty snapshot leaves colour not-applicable and the other five without an
+    // analyser, so nothing was evaluated — and an unevaluated audit has no score.
+    expect(result.score.overall).toBeNull();
+    expect(result.score.grade).toBeNull();
+    expect(result.score.coverage).toMatchObject({
+      configured: 6,
+      evaluated: 0,
+      notApplicable: 1,
+      notEvaluated: 5,
+      complete: false,
+    });
     expect(result.severityTotals).toEqual({ critical: 0, high: 0, medium: 0, low: 0 });
     expect(result.ruleCounts).toEqual([]);
     expect(result.issues).toEqual([]);

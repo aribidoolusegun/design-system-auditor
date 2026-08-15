@@ -460,6 +460,7 @@ describe('structured-clone safety over every message type', () => {
           overallUnsuppressed: 80,
           categories: [
             {
+              status: 'evaluated' as const,
               category: 'colour',
               score: 75,
               weight: 0.25,
@@ -467,6 +468,14 @@ describe('structured-clone safety over every message type', () => {
               weightedViolations: 1,
             },
           ],
+          coverage: {
+            configured: 6,
+            evaluated: 1,
+            notApplicable: 0,
+            notEvaluated: 5,
+            failed: 0,
+            complete: false,
+          },
         },
         issues: [
           {

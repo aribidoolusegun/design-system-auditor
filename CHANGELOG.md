@@ -6,6 +6,21 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ---
 
+## Score-model fix — `not evaluated` is not `100` · 12 Aug 2026
+
+- **The defect.** A real Community file reported **98 · Grade A+** having audited one category of six. Five categories had eligible nodes, no analyser, and therefore no violations — so the scorer, correctly given what it was told, called them perfect. The arithmetic was never wrong; the model had no way to say _nobody looked_.
+- **Four states, as a discriminated union.** `CategoryOutcome` is `evaluated` / `not-applicable` / `not-evaluated` / `failed`, and **only `evaluated` carries a score**. The defective state was a category with a score and no analyser, so it is now unrepresentable rather than merely avoided — `score?: number` plus `hasRun?: boolean` would have left it expressible.
+- **`ScoreOptions.evaluated` is required, deliberately not defaulted.** Defaulting to "assume everything ran" is precisely the assumption that produced the bug; making every call site state what ran means it cannot recur by omission.
+- **`overall` is `null` when nothing was evaluated.** It used to return 100 for an empty category list, on the reasoning that nothing is wrong with it — true of an empty _file_, false of an _unaudited_ one, and the two arrive indistinguishable.
+- **The letter grade is withheld while coverage is incomplete.** §9 defines the bands and is silent on partial coverage. A number is defensible on partial coverage; a grade is a verdict on the whole system, and an `A+` earned by auditing a sixth of it is what gets screenshotted. `AuditCoverage` carries the counts.
+- **The analyser registry is the single source of truth.** Each entry declares the categories it owns; the scorer is told what ran and the UI reads the answer off the report. No second list to drift.
+- **A failed analyser marks its categories `failed`, never absent.** Absence would be indistinguishable from an unimplemented category, and a crash would read as a feature that has not shipped.
+- Recommendation estimates recalculated against the corrected model — the real file's headline finding moves from `+1` to `+2`, because the gain is no longer diluted across five categories nobody audited.
+- `HEALTH_SCORE.md` §4.1 amended, §11.7 amended (an inapplicable category is now present in the breakdown, still absent from the mean), four invariants added. `REPORT_SCHEMA_VERSION` 1 → 2: a version-1 report cannot be upgraded, because the missing information is not recoverable from what it recorded.
+- 30 tests, mostly **metamorphic** — they compare two runs rather than pin one number, because the invariant that matters is a relationship and a fixture asserting "overall is 90" would survive the model regressing around it.
+
+---
+
 ## Production fix — `dynamic-page` main-component read · 12 Aug 2026
 
 - **Root cause.** `InstanceNode.mainComponent` is **write-only** under `documentAccess: "dynamic-page"`; the typings say so in a doc comment. `collectors/node.ts` read it synchronously, so any file containing an instance terminated the whole audit. Our test file had no instances, which is why it never fired.

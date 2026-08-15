@@ -17,7 +17,9 @@ export type { Issue, IssueEvidence, IssueHeader } from './issue';
 
 export type {
   AuditReport,
-  CategoryScore,
+  AuditCoverage,
+  CategoryOutcome,
+  NotEvaluatedReason,
   Grade,
   HealthScore,
   Recommendation,
