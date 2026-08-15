@@ -8,25 +8,60 @@
  * Figma's theme is read only as a light/dark signal (see hooks/useTheme.ts),
  * and these values come from UI_SPEC.md §3.2 and §13.1.
  *
- * This is the subset the M1 panel actually uses. The full palette — severity
- * colours, the type scale, elevation — lands at M4 with the real UI.
+ * Completed at M4 with the real UI: severity colours (§3.3), the elevation steps
+ * (§3.2) and the 4px spacing scale (§3.5).
  */
 
 :root {
+  /* §3.2 — elevation is lightness, never shadow. Shadows in a 480px panel muddy
+     the edges and cost a paint on every scroll frame of a long list. */
   --bg-base: #0c0d0f;
   --bg-raised: #141619;
+  --bg-hover: #1b1e22;
+  --bg-active: #22262b;
   --border-subtle: #1f2226;
+  --border-strong: #2e3339;
   --text-primary: #e8eaed;
   --text-secondary: #9ba1a9;
   --text-tertiary: #5f666e;
   --accent: #5b8def;
+  --accent-subtle: #1a2740;
 
+  /* §3.3. `medium` is blue rather than amber on purpose: a list whose commonest
+     severity is amber reads as an emergency, and the register of an audit tool
+     matters — "here is your work queue", not "everything is on fire". */
+  --sev-critical: #e5484d;
+  --sev-high: #e5944d;
+  --sev-medium: #5b8def;
+  --sev-low: #6e7681;
+
+  /* §3.5 — 4px base. We audit spacing scales for a living. */
+  --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --row-height: 44px;
+  --chrome-height: 48px;
+  --scope-height: 44px;
+  --tabs-height: 40px;
+  --status-height: 32px;
 
   --font-ui: 13px/1.5 'Inter', system-ui, sans-serif;
   --font-mono: 12px/1.6 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* §2.2 — compact density below 420px. The value column hides and the row loses
+   6px; below that width a 44px row plus a value column wraps to two lines, and
+   scanning the list becomes reading it. */
+@media (max-width: 419px) {
+  :root {
+    --row-height: 38px;
+    --space-4: 12px;
+    --status-height: 24px;
+  }
 }
 
 /*
@@ -41,6 +76,17 @@
   --text-secondary: #5f666e;
   --text-tertiary: #8b9198;
   --accent: #3b6fd4;
+  --bg-hover: #f0f2f4;
+  --bg-active: #e6eaf0;
+  --border-strong: #d2d6db;
+  --accent-subtle: #eaf0fc;
+
+  /* §13.3 — the severity hues darken for AA against white. Amber at #E5944D on
+     white is 2.1:1, which is unreadable as a label however pretty it looks. */
+  --sev-critical: #c62a2f;
+  --sev-high: #9a5a13;
+  --sev-medium: #3b6fd4;
+  --sev-low: #5f666e;
 }
 
 * {
@@ -78,4 +124,44 @@ body {
 code,
 .mono {
   font: var(--font-mono);
+}
+
+/*
+ * §14.5 — focus rings are 2px accent at 2px offset, visible in both themes and
+ * never removed, including on mouse interaction. `:focus-visible` already draws
+ * the mouse/keyboard distinction correctly on its own, so suppressing the ring
+ * for pointer users is a second implementation of a decision the browser has
+ * already made properly.
+ */
+:where(button, [role='treeitem'], input, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/*
+ * §14.5 — `prefers-reduced-motion` removes the score count-up, panel slides and
+ * progress pulse. No functionality depends on animation, so this is a blanket
+ * removal rather than a per-component opt-out.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Screen-reader-only. §14.4 needs live regions and labels that carry no pixels. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }

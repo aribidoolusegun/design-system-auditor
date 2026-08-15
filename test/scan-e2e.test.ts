@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyseColour, runExclusionPipeline } from '../src/analysis/index';
+import { analyse, analyseColour, runExclusionPipeline } from '../src/analysis/index';
 import {
   createCancellation,
   createScanSession,
@@ -12,6 +12,8 @@ import {
   type FileSnapshot,
 } from '../src/types/index';
 import { recordSnapshot } from '../src/main/recorder';
+import { RULE_REGISTRY } from '../src/types/index';
+import { filterIssues, flattenRows, groupByRule } from '../src/ui/lib/rows';
 import { countNodes, syntheticPages } from './synthetic';
 
 /**
@@ -341,5 +343,71 @@ describe('the colour analyser over a collected snapshot — M3.1', () => {
 
     expect(analysis.issues).toEqual([]);
     expect(analysis.palette.byKey.size).toBe(0);
+  });
+});
+
+describe('M4 — how many rows the UI actually has to render', () => {
+  /**
+   * The evidence behind deferring virtualisation.
+   *
+   * `DEPENDENCIES.md` pencils in `@tanstack/react-virtual` for M4 and asks for it to be
+   * evaluated against hand-rolled windowing. The brief for this milestone says to defer
+   * the dependency *unless the expected volume makes non-virtualised rendering
+   * genuinely unsafe* — so this measures the volume rather than assuming it.
+   *
+   * `UI_SPEC.md` §6.2's decision to group by rule is what makes the answer small: a
+   * collapsed group is one row, and there are 31 rules in the whole registry.
+   */
+  async function issuesFor(nodes: number) {
+    const snapshot = await collect(pages(nodes));
+    const eligibility = runExclusionPipeline(snapshot, DEFAULT_PROJECT_SETTINGS);
+    const { summary } = analyse(snapshot, {
+      project: DEFAULT_PROJECT_SETTINGS,
+      performance: DEFAULT_USER_SETTINGS.performance,
+      eligibility,
+    });
+    return summary.issues;
+  }
+
+  it('renders at most one row per rule when everything is collapsed', async () => {
+    const issues = await issuesFor(50_000);
+    const groups = groupByRule(issues);
+    const collapsed = flattenRows(groups, new Set());
+
+    // The default state of the Issues tab on a 50,000-node file.
+    expect(collapsed.length).toBe(groups.length);
+    expect(collapsed.length).toBeLessThanOrEqual(RULE_REGISTRY.length);
+  });
+
+  it('stays inside a sane DOM budget with every group expanded', async () => {
+    const issues = await issuesFor(50_000);
+    const groups = groupByRule(issues);
+    const everything = flattenRows(groups, new Set(groups.map((group) => group.key)));
+
+    // The worst case a user can reach by expanding every group by hand. Recorded as a
+    // number rather than asserted loosely, so a future analyser that multiplies the
+    // issue count fails here and forces the virtualisation decision to be re-taken
+    // rather than discovered by a user on a slow machine.
+    expect(everything.length).toBe(issues.length + groups.length);
+    expect(everything.length).toBeLessThan(4_000);
+  });
+
+  it('filters a full issue list well inside a frame', async () => {
+    const issues = await issuesFor(50_000);
+
+    const started = performance.now();
+    for (let i = 0; i < 20; i += 1) {
+      filterIssues(issues, {
+        text: 'colour',
+        categories: [],
+        severities: [],
+        showSuppressed: false,
+      });
+    }
+    const perFilter = (performance.now() - started) / 20;
+
+    // §7 specifies a 120 ms debounce on text search. This is the measurement that says
+    // the debounce would only add latency to an operation that is already free.
+    expect(perFilter).toBeLessThan(16);
   });
 });

@@ -62,7 +62,24 @@ const ANALYSERS: readonly ((input: AnalyserInput) => readonly Issue[])[] = [
  * from `bridge/`. The boundary is enforced by ESLint and by the TypeScript project
  * references; this shape is structurally identical and the bridge accepts it.
  */
+/**
+ * `DATA_MODEL.md` §8's two-part strategy, made explicit in the type — M4.
+ *
+ * `summary` is what crosses the bridge: headers only, bounded. `issues` stays in the
+ * sandbox and is paged through `requestOccurrences` when the detail panel needs the
+ * layers behind a finding.
+ *
+ * Split at M4 because the UI made the distinction real. Before there was a detail
+ * panel, nothing needed the occurrence arrays after scoring, so `analyse` returned
+ * only the payload — which quietly made §8 part 2 unimplementable without a rescan.
+ */
 export interface ScanResult {
+  readonly summary: ScanSummary;
+  /** Full issues, occurrence arrays included. Never sent whole. */
+  readonly issues: readonly Issue[];
+}
+
+export interface ScanSummary {
   readonly runId: string;
   readonly startedAt: string;
   readonly durationMs: number;
@@ -159,7 +176,7 @@ export function analyse(snapshot: FileSnapshot, options: AnalyseOptions): ScanRe
     eligibleNodes: eligibility.eligibleNodes,
   };
 
-  return {
+  const summary: ScanSummary = {
     runId: options.runId ?? `run-${String(startedAt)}`,
     startedAt: new Date(startedAt).toISOString(),
     durationMs: now() - startedAt,
@@ -172,4 +189,6 @@ export function analyse(snapshot: FileSnapshot, options: AnalyseOptions): ScanRe
     severityTotals: severityTotals(issues, options.project),
     ruleCounts: ruleCounts(issues, options.project),
   };
+
+  return { summary, issues };
 }

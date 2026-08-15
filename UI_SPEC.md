@@ -284,6 +284,16 @@ The list is virtualised from the first commit. Ten thousand rows is a realistic 
 
 This has a real accessibility consequence covered in §13.3: virtualised rows are not in the DOM, so naive tab order breaks entirely.
 
+> **Resolved at M4 — the architecture landed, the windowing did not.**
+>
+> This section's real requirement is the sentence about _retrofitting_, and that is what M4 satisfied. The rendered thing is a **flat `Row[]`** produced by `ui/lib/rows.ts`; grouping is resolved in the model rather than in the component tree, and selection, the roving tabindex and keyboard navigation all address rows **by index into that array**. Windowing is therefore `rows.slice(start, end)` between two spacers, touching the container and nothing else. `visibleRange()` is written and tested for that purpose while being unused, so the claim is verified rather than asserted.
+>
+> **What actually renders is bounded instead.** §6.2's decision to group by rule is what makes this possible: a collapsed group is one row, and there are 31 rules in the registry, so the default Issues tab is at most 31 rows however large the file. Expanded groups are capped at **100 children** (`GROUP_RENDER_CAP`), with the remainder stated as a `Show more · N not shown` row rather than silently dropped — §12.4's principle that a partial result is always labelled as partial.
+>
+> **The measurements.** A 50,000-node synthetic file with a 400-colour palette produces 402 issues across 2 groups. The _ceiling_ is higher and is why the cap exists: `DSA-COL-001` is value-scoped and `DISTINCT_COLOUR_CAP` allows 20,000 distinct colours, so one expanded group could otherwise reach 20,001 rows. With the cap, a fully expanded 31-group list is ~3,100 rows, which renders without pathological cost.
+>
+> The dependency decision stands deferred, and `DEPENDENCIES.md` keeps `@tanstack/react-virtual` pencilled in. M5 adds five analysers to the same list; if the expanded worst case moves materially past a few thousand rows, this is the moment to take it.
+
 ---
 
 ## 7. Filters
@@ -632,18 +642,18 @@ This is the Raycast influence and it is load-bearing rather than decorative. In 
 
 ### 14.2 Bindings
 
-| Key                  | Action                          |
-| -------------------- | ------------------------------- |
-| `⌘K`                 | Command palette                 |
-| `⌘R`                 | Rescan — **see the note below** |
-| `⌥F` / `/`           | Focus filter                    |
-| `1` `2` `3`          | Overview · Issues · Actions     |
-| `j` / `k` or `↓` `↑` | Move through rows               |
-| `←` `→`              | Collapse / expand group         |
-| `Enter`              | Select node on canvas           |
-| `[` `]`              | Previous / next occurrence      |
-| `F`                  | Apply fix                       |
-| `S`                  | Suppress                        |
+| Key                  | Action                               |
+| -------------------- | ------------------------------------ |
+| `⌘K`                 | Command palette — _deferred past M4_ |
+| `⌘R`                 | Rescan — **see the note below**      |
+| `⌥F` / `/`           | Focus filter                         |
+| `1` `2` `3`          | Overview · Issues · Actions          |
+| `j` / `k` or `↓` `↑` | Move through rows                    |
+| `←` `→`              | Collapse / expand group              |
+| `Enter`              | Select node on canvas                |
+| `[` `]`              | Previous / next occurrence           |
+| `F`                  | Apply fix                            |
+| `S`                  | Suppress                             |
 
 **Match modified chords on `event.code`, never `event.key`.** macOS composes Option+letter into an alternate glyph — `Option+F` arrives as `key: 'ƒ'` (U+0192), not `'f'` — so a handler keyed on `event.key` silently never fires for any Option binding. `⌘` and `⌃` do not compose, which is what makes the bug look like a one-off rather than a rule. Found in S1's own harness and fixed there; `SPIKES.md` §S1 carries the evidence. It applies to every keyboard handler in this product, the palette included.
 
@@ -658,6 +668,10 @@ Until S1 reports, Rescan must have an in-panel control that does not depend on t
 Single-letter bindings are suppressed whenever a text input holds focus.
 
 `j`/`k` alongside arrows is not affectation — the users most likely to run a 400-issue triage pass are the ones most likely to reach for them, and they cost nothing to support.
+
+> **Implemented at M4.** `ui/hooks/useListNavigation.ts`, tested in `useListNavigation.test.tsx` and `IssueList.test.tsx`. The focused position is an **index**, never a DOM node, and scrolling is requested through a callback rather than by calling `focus()` on an element that may not be rendered — both accommodations a virtualised list needs, made before there is one.
+>
+> `aria-setsize` and `aria-posinset` are asserted against the **logical** row count at 1,200 rows, which is the property a future windowing change is most likely to break quietly.
 
 ### 14.3 Focus in a virtualised list
 

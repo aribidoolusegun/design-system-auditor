@@ -1,11 +1,12 @@
 /**
  * Scan controls and the recorder — M2.4.
  *
- * **Deliberately plain.** `UI_SPEC.md` and M4 own the dashboard; this exists to
- * demonstrate the M2 exit criterion — a full traversal with live progress and a
- * working cancel — and to get a fixture onto disk. Building a polished panel here
- * would be work M4 throws away, and it would make the milestone about the interface
- * rather than about the engine.
+ * **Superseded as the product UI at M4**, and kept for the one job it still does:
+ * recording a real file to a JSON fixture. `ARCHITECTURE.md` §9 calls that a permanent
+ * debugging tool, and `analysis/` tests run against exactly these fixtures — so
+ * deleting the only way to produce one would cost a documented capability to tidy up a
+ * panel. It now lives behind a collapsed disclosure rather than being the first thing
+ * a user sees.
  *
  * The download uses the blob-anchor technique verified by spike S2 in the real
  * sandboxed iframe on both clients, with the payload confirmed byte-identical. See
@@ -14,10 +15,19 @@
 
 import { useState } from 'react';
 import type { ScanScope, ScanScopeKind } from '../../types/index';
-import type { BridgeActions, ScanState } from '../hooks/useBridge';
+import type { ScanState } from '../hooks/useBridge';
 
-export interface ScanPanelProps extends BridgeActions {
+/**
+ * Declared explicitly rather than by extending `BridgeActions` — M4.
+ *
+ * `BridgeActions` gained the bridge client when the product UI needed it, and a panel
+ * that inherits every action the bridge happens to expose acquires props it does not
+ * use each time that interface grows. The three it actually needs are named here.
+ */
+export interface ScanPanelProps {
   readonly scan: ScanState;
+  readonly startScan: (scope: ScanScope) => void;
+  readonly cancelScan: () => void;
 }
 
 /**

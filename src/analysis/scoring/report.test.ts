@@ -400,7 +400,7 @@ describe('assembling a scan result', () => {
   };
 
   it('produces every part of the result', () => {
-    const result = analyse(snapshot(), options);
+    const { summary: result } = analyse(snapshot(), options);
 
     expect(result.score.overall).toBe(100);
     expect(result.score.grade).toBe('A+');
@@ -412,14 +412,14 @@ describe('assembling a scan result', () => {
   });
 
   it('carries the snapshot stats through rather than recomputing them', () => {
-    const result = analyse(snapshot(42), options);
+    const { summary: result } = analyse(snapshot(42), options);
     expect(result.stats.nodesVisited).toBe(42);
     expect(result.stats.pagesScanned).toBe(1);
   });
 
   it('takes the time from the injected clock', () => {
     let now = 1_000;
-    const result = analyse(snapshot(), {
+    const { summary: result } = analyse(snapshot(), {
       ...options,
       now: () => {
         now += 250;
@@ -432,11 +432,11 @@ describe('assembling a scan result', () => {
   });
 
   it('uses the supplied run id', () => {
-    expect(analyse(snapshot(), { ...options, runId: 'fixed' }).runId).toBe('fixed');
+    expect(analyse(snapshot(), { ...options, runId: 'fixed' }).summary.runId).toBe('fixed');
   });
 
   it('reports dismissals as zero rather than inventing a number', () => {
     // Session dismissal is M6. Nothing tracks it, so nothing may claim to.
-    expect(analyse(snapshot(), options).stats.dismissedCount).toBe(0);
+    expect(analyse(snapshot(), options).summary.stats.dismissedCount).toBe(0);
   });
 });

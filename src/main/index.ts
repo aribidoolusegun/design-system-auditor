@@ -18,7 +18,7 @@ import {
 } from '../bridge/index';
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_USER_SETTINGS, FREE_ENTITLEMENTS } from '../types/index';
 import { analyse } from '../analysis/index';
-import type { ScanScope } from '../types/index';
+import type { Issue, NodeRef, ScanScope } from '../types/index';
 import { createScanSession, ScanInProgressError } from './engine/session';
 import { recordSnapshot } from './recorder';
 
@@ -116,6 +116,29 @@ figma.showUI(__html__, {
  */
 const perf = DEFAULT_USER_SETTINGS.performance;
 
+/**
+ * The issues from the most recent scan.
+ *
+ * Held so `requestOccurrences` can serve a window without re-scanning. This is the
+ * *full* issue list including occurrence arrays — the thing `DATA_MODEL.md` §8 keeps
+ * out of the summary payload precisely so it can stay here and be paged.
+ *
+ * Replaced wholesale on each scan rather than accumulated: occurrences from a previous
+ * run reference nodes that may no longer exist, and serving them would send the user
+ * to a layer that is not there.
+ */
+let lastIssues: readonly Issue[] = [];
+
+/** Whether a node can be handed to `currentPage.selection` right now. */
+function isSceneNodeOnCurrentPage(node: BaseNode): node is SceneNode {
+  let cursor: BaseNode | null = node;
+  while (cursor !== null) {
+    if (cursor.type === 'PAGE') return cursor.id === figma.currentPage.id;
+    cursor = cursor.parent;
+  }
+  return false;
+}
+
 const handlers: Handlers = {
   ping: (request) => ({ sentAt: request.sentAt }),
 
@@ -149,7 +172,78 @@ const handlers: Handlers = {
     return {};
   },
 
-  requestOccurrences: () => ({ issues: [], hasMore: false }),
+  /**
+   * Windowed occurrence fetch — `DATA_MODEL.md` §8 part 2, `UI_SPEC.md` §8.
+   *
+   * The summary payload carries one representative `NodeRef` per issue, because the
+   * full arrays are what make it unbounded. The detail panel's "AFFECTED 31 layers"
+   * list needs the rest, so it asks for a window rather than the whole set.
+   *
+   * Served from the last scan held in memory. There is no re-traversal and no re-
+   * analysis: the issues already exist, and re-deriving them would make opening a
+   * detail panel cost a full scan.
+   */
+  requestOccurrences: (request) => {
+    const wanted = new Set(request.issueIds);
+    // A negative offset would slice from the end of the array and return the wrong
+    // layers with complete confidence. Clamped rather than trusted.
+    const offset = Math.max(0, Math.trunc(request.offset));
+    const limit = Math.max(0, Math.trunc(request.limit));
+
+    let hasMore = false;
+    const issues: { readonly issueId: string; readonly occurrences: readonly NodeRef[] }[] = [];
+
+    for (const issue of lastIssues) {
+      if (!wanted.has(issue.id)) continue;
+      const window = issue.occurrences.slice(offset, offset + limit);
+      if (issue.occurrences.length > offset + limit) hasMore = true;
+      issues.push({ issueId: issue.id, occurrences: window });
+    }
+
+    return { issues, hasMore };
+  },
+
+  /**
+   * Canvas sync — `UI_SPEC.md` §6.4.
+   *
+   * Three things this does not do, each deliberate. It does **not** take focus back
+   * from the canvas; §6.4 is explicit that the user's next action is to look at the
+   * layer. It does **not** prompt before changing page — the UI confirms first, and a
+   * second prompt from here would be one too many. And it does **not** quietly drop
+   * nodes it could not find.
+   */
+  revealNodes: async (request) => {
+    const missing: string[] = [];
+    const found: SceneNode[] = [];
+    let pageChanged = false;
+
+    if (request.pageId !== undefined && request.pageId !== figma.currentPage.id) {
+      const page = await figma.getNodeByIdAsync(request.pageId);
+      if (page?.type === 'PAGE') {
+        await figma.setCurrentPageAsync(page);
+        pageChanged = true;
+      }
+    }
+
+    for (const id of request.nodeIds) {
+      const node = await figma.getNodeByIdAsync(id);
+      // A node that exists but is not on the current page cannot be selected, and
+      // `figma.currentPage.selection` throws rather than ignoring it — so the check is
+      // load-bearing, not defensive.
+      if (node === null || node.removed || !isSceneNodeOnCurrentPage(node)) {
+        missing.push(id);
+        continue;
+      }
+      found.push(node);
+    }
+
+    if (found.length > 0) {
+      figma.currentPage.selection = found;
+      figma.viewport.scrollAndZoomIntoView(found);
+    }
+
+    return { selected: found.length, missing, pageChanged };
+  },
 
   scan: async (request) => {
     const result = await traverse(request.scope);
@@ -157,13 +251,15 @@ const handlers: Handlers = {
     // The analysers and the score run here rather than in the session, because the
     // session's job is the traversal. `analyse` is pure and takes the eligibility the
     // session already computed, so nothing walks the file twice.
-    const summary = analyse(result.snapshot, {
+    const analysis = analyse(result.snapshot, {
       project: DEFAULT_PROJECT_SETTINGS,
       performance: perf,
       eligibility: result.eligibility,
     });
 
-    return { summary };
+    lastIssues = analysis.issues;
+
+    return { summary: analysis.summary };
   },
 
   recordSnapshot: async (request) => {

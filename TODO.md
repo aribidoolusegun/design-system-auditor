@@ -98,16 +98,24 @@ Carried out of M3.1:
 
 ## M4 · UI shell
 
-- [ ] Dark and light themes, both first-class
-- [ ] Virtualised grouped list with roving tabindex — **primary risk**
-- [ ] Filters, canvas sync, detail panel, score breakdown sheet
+- [x] Dark and light themes, both first-class — `theme/tokens.css`, the full §3 palette
+- [x] Grouped list with roving tabindex — **flat row model, windowing deferred**; see `UI_SPEC.md` §6.5
+- [x] Filters, canvas sync, detail panel — severity + category + text, `revealNodes`, §8 panel
+- [x] Replace `ScanPanel` — the product UI is the panel; the recorder survives behind a disclosure
+- [x] Loading, empty and error states — §12.1, §12.2, §12.3, §12.4
+- [x] Summary-plus-window payload consumption — `requestOccurrences` implemented and used
+- [ ] Score breakdown sheet — §5.2, deferred past M4
 - [ ] Scope picker with a page list — unblocks `page` scope, carried out of M2
-- [ ] Replace `ScanPanel` — the M2.4 harness, plain by design
-- [ ] Loading, empty and error states
-- [ ] Summary-plus-window payload consumption
-- [ ] Command palette
+- [ ] Command palette — §14.1, deferred past M4
 
-**Exit:** colour scanning usable end to end, keyboard-navigable throughout, screen-reader verified.
+**Exit:** colour scanning usable end to end, keyboard-navigable throughout, screen-reader verified. **Workflow complete**; screen-reader verification against a real reader is still outstanding — the ARIA contract is asserted in tests, which is not the same thing.
+
+Carried out of M4:
+
+- [ ] **Virtualisation dependency** — architecture is ready (`visibleRange` is written and tested but unused). Revisit when M5's five analysers land; `UI_SPEC.md` §6.5 carries the measurements.
+- [ ] **Screen-reader verification** with a real reader, per the M4 exit criterion.
+- [ ] **`IssueEvidence` variants** — §8 wants swatches and specimens; the detail panel currently shows the rule's rationale and the affected layers only.
+- [ ] **Two-column layout ≥720px** — §2.2. The breakpoint tokens exist; the pinned detail column does not.
 
 ---
 

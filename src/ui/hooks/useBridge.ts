@@ -38,6 +38,14 @@ export interface BridgeState {
 }
 
 export interface BridgeActions {
+  /**
+   * The live client, or `null` before the handshake completes.
+   *
+   * Exposed at M4 so `useAudit` can issue product requests through the same correlated
+   * machinery the handshake uses, rather than opening a second client that would
+   * receive every message twice.
+   */
+  readonly client: BridgeClient | null;
   /** Starts a traversal. Ignored while one is already running. */
   startScan: (scope: ScanScope) => void;
   /** Asks the sandbox to stop. Safe at any time, including when nothing is running. */
@@ -223,7 +231,7 @@ export function useBridge(): BridgeState & BridgeActions {
     clientRef.current?.emit({ type: 'cancelScan' });
   }, []);
 
-  return { ...state, startScan, cancelScan };
+  return { ...state, client: clientRef.current, startScan, cancelScan };
 }
 
 /**

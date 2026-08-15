@@ -67,6 +67,7 @@ const RESPONSE_TYPE = {
   requestOccurrences: 'occurrences',
   scan: 'scanComplete',
   recordSnapshot: 'snapshotRecorded',
+  revealNodes: 'nodesRevealed',
   applyFix: 'fixApplied',
   export: 'exportReady',
 } as const satisfies Record<RequestType, BridgeResponse['type']>;

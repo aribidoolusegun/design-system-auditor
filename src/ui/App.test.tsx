@@ -43,14 +43,28 @@ describe('App', () => {
     view.unmount();
   });
 
-  it('reports waiting until the sandbox answers', async () => {
+  /**
+   * These two used to assert the M1 diagnostic readout — "waiting", and a list of
+   * which runtime APIs the sandbox provides. The product UI replaced that surface at
+   * M4, so they now assert the same *property* through what a user can actually see:
+   * the panel says it is connecting, and Scan is unavailable until the handshake lands.
+   *
+   * The runtime detection itself is untouched — the sandbox still runs it and still
+   * sends it on `ready`. What is gone is a debug readout, not a capability.
+   */
+  it('says it is connecting until the sandbox answers', async () => {
     stubSandbox();
     const view = await render(<App />);
-    expect(view.text()).toContain('waiting');
+
+    expect(view.text()).toContain('Connecting');
+    const scan = [...view.container.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Scan',
+    );
+    expect(scan?.disabled).toBe(true);
     view.unmount();
   });
 
-  it('renders runtime capability once ready arrives', async () => {
+  it('enables scanning once ready arrives', async () => {
     const sandbox = stubSandbox();
     const view = await render(<App />);
 
@@ -58,12 +72,14 @@ describe('App', () => {
       sandbox.reply({
         type: 'ready',
         protocolVersion: PROTOCOL_VERSION,
-        runtime: { 'Object.groupBy': false, structuredClone: true },
+        runtime: { structuredClone: true },
       });
     });
 
-    expect(view.text()).toContain('1 of 2 APIs available');
-    expect(view.text()).toContain('Object.groupBy');
+    const scan = [...view.container.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Scan',
+    );
+    expect(scan?.disabled).toBe(false);
     view.unmount();
   });
 
@@ -82,7 +98,7 @@ describe('App', () => {
     view.unmount();
   });
 
-  it('reports ok once the round trip completes', async () => {
+  it('reports ready once the round trip completes', async () => {
     const sandbox = stubSandbox();
     const view = await render(<App />);
 
@@ -97,7 +113,20 @@ describe('App', () => {
       sandbox.reply({ type: 'pong', requestId: ping.requestId, sentAt: ping.sentAt });
     });
 
-    expect(view.text()).toContain('ok');
+    expect(view.text()).toContain('Ready');
+    view.unmount();
+  });
+
+  it('shows the first-run screen before any scan', async () => {
+    // §12.1 — "the most important screen in the product, and the one most often
+    // treated as a placeholder". One obvious action, and the file-scope warning
+    // *before* the choice rather than after it.
+    stubSandbox();
+    const view = await render(<App />);
+
+    // The rendered apostrophe is U+2019, not U+0027 — `&rsquo;` in the markup.
+    expect(view.text()).toContain('Audit this file\u2019s design system');
+    expect(view.text()).toContain('may take a moment on large files');
     view.unmount();
   });
 

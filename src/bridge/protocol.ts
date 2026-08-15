@@ -28,8 +28,10 @@ import type {
   PageSnapshot,
   ProjectSettings,
   Recommendation,
+  RuleCount,
   ScanScope,
   ScanStats,
+  SeverityTotals,
   SnapshotStats,
   UserSettings,
 } from '../types/index';
@@ -147,6 +149,31 @@ export interface RecordSnapshotRequest extends RequestBase<'recordSnapshot'> {
   readonly maxSerialisedNodes?: number;
 }
 
+/**
+ * Selects nodes on the canvas and scrolls the viewport to them — `UI_SPEC.md` §6.4, M4.
+ *
+ * **A request, not an event**, unlike `cancelScan`. Selection can partly or wholly
+ * fail: a node may have been deleted since the scan, or may live on another page. §6.4
+ * and §12.4's connecting principle both demand that be said out loud rather than
+ * absorbed — "silently doing less than promised is how a fix feature loses trust
+ * permanently". The reply reports what was actually selected.
+ *
+ * The sandbox does **not** take focus back from the canvas when it runs. §6.4: the
+ * user's next action is usually to look at the layer, and a plugin that yanks focus
+ * makes that a fight.
+ */
+export interface RevealNodesRequest extends RequestBase<'revealNodes'> {
+  readonly nodeIds: readonly string[];
+  /**
+   * The page the nodes are expected on.
+   *
+   * Supplied so the sandbox can switch pages when needed. §6.4 requires a confirmation
+   * before a surprise page change, so the **UI** asks first and only then sends this —
+   * the sandbox does not prompt.
+   */
+  readonly pageId?: string;
+}
+
 /** Declared, not implemented at M1. M7 fills it in. */
 export interface ApplyFixRequest extends RequestBase<'applyFix'> {
   readonly issueId: IssueId;
@@ -167,6 +194,7 @@ export type BridgeRequest =
   | RequestOccurrencesRequest
   | ScanRequest
   | RecordSnapshotRequest
+  | RevealNodesRequest
   | ApplyFixRequest
   | ExportRequest;
 
@@ -224,6 +252,17 @@ export interface ScanSummary {
   readonly score: HealthScore;
   readonly issues: readonly IssueHeader[];
   readonly recommendations: readonly Recommendation[];
+  /**
+   * Added at M4, and it should have been at M3.
+   *
+   * The scoring engine produced both from the start, and `analysis/report.ts` returned
+   * them — but the *wire* type never declared them, so they crossed the boundary
+   * untyped and no consumer could see them. Structural typing meant nothing failed:
+   * the fields were present at runtime and invisible to the compiler, which is the
+   * quietest way for a contract to be wrong.
+   */
+  readonly severityTotals: SeverityTotals;
+  readonly ruleCounts: readonly RuleCount[];
 }
 
 export interface ScanCompleteResponse extends ResponseBase<'scanComplete'> {
@@ -269,6 +308,21 @@ export interface SnapshotRecordedResponse extends ResponseBase<'snapshotRecorded
   readonly bytes: number | null;
 }
 
+/**
+ * What the canvas actually did — `UI_SPEC.md` §6.4, M4.
+ *
+ * `missing` is the honest half. Nodes are identified from a snapshot taken at scan
+ * time, and a designer may have deleted one since; reporting four of five selected
+ * without saying so would quietly teach the user the list is unreliable.
+ */
+export interface NodesRevealedResponse extends ResponseBase<'nodesRevealed'> {
+  readonly selected: number;
+  /** IDs that no longer resolve to a node. Never silently dropped. */
+  readonly missing: readonly string[];
+  /** `true` when the sandbox had to change the current page to reach them. */
+  readonly pageChanged: boolean;
+}
+
 /** Any request can fail. This is the response for all of them. */
 export interface ErrorResponse extends ResponseBase<'error'> {
   readonly error: BridgeError;
@@ -282,6 +336,7 @@ export type BridgeResponse =
   | OccurrencesResponse
   | ScanCompleteResponse
   | SnapshotRecordedResponse
+  | NodesRevealedResponse
   | FixAppliedResponse
   | ExportReadyResponse
   | ErrorResponse;
@@ -302,6 +357,7 @@ export interface ResponseMap {
   readonly requestOccurrences: OccurrencesResponse;
   readonly scan: ScanCompleteResponse;
   readonly recordSnapshot: SnapshotRecordedResponse;
+  readonly revealNodes: NodesRevealedResponse;
   readonly applyFix: FixAppliedResponse;
   readonly export: ExportReadyResponse;
 }
@@ -430,6 +486,7 @@ export const REQUEST_TYPES: readonly RequestType[] = [
   'requestOccurrences',
   'scan',
   'recordSnapshot',
+  'revealNodes',
   'applyFix',
   'export',
 ];
@@ -442,6 +499,7 @@ export const RESPONSE_TYPES: readonly BridgeResponse['type'][] = [
   'occurrences',
   'scanComplete',
   'snapshotRecorded',
+  'nodesRevealed',
   'fixApplied',
   'exportReady',
   'error',
@@ -482,6 +540,11 @@ export function isBridgeRequest(value: unknown): value is BridgeRequest {
         }
       }
       return asRecord(m.scope) !== null;
+    case 'revealNodes':
+      // An empty array is rejected: it is never a thing a user asked for, and treating
+      // it as "select nothing" would clear the canvas selection as a side effect of a
+      // bug somewhere upstream.
+      return Array.isArray(m.nodeIds) && m.nodeIds.length > 0;
     case 'applyFix':
       return typeof m.issueId === 'string' && Array.isArray(m.nodeIds);
     case 'export':

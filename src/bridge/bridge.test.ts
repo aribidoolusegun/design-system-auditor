@@ -402,6 +402,7 @@ describe('structured-clone safety over every message type', () => {
     { type: 'scan', requestId: 'r', scope: { kind: 'page', pageId: '0:1' } },
     { type: 'recordSnapshot', requestId: 'r', scope: { kind: 'file' } },
     { type: 'cancelScan' },
+    { type: 'revealNodes', requestId: 'r', nodeIds: ['1:2'], pageId: '0:1' },
     { type: 'applyFix', requestId: 'r', issueId: 'i1', nodeIds: ['1:2'] },
     { type: 'export', requestId: 'r', format: 'csv' },
   ];
@@ -498,6 +499,18 @@ describe('structured-clone safety over every message type', () => {
             affectedNodeCount: 3,
           },
         ],
+        severityTotals: { critical: 0, high: 1, medium: 0, low: 0 },
+        ruleCounts: [
+          {
+            ruleId: 'DSA-COL-001',
+            category: 'colour',
+            severity: 'high',
+            issues: 1,
+            occurrences: 3,
+            suppressed: 0,
+            weightedViolations: 5.94,
+          },
+        ],
       },
     },
     {
@@ -526,6 +539,7 @@ describe('structured-clone safety over every message type', () => {
       omitted: null,
       bytes: 2,
     },
+    { type: 'nodesRevealed', requestId: 'r', selected: 3, missing: ['9:9'], pageChanged: true },
     { type: 'fixApplied', requestId: 'r', applied: 40, skipped: 7 },
     { type: 'exportReady', requestId: 'r', filename: 'audit.csv', contents: 'a,b' },
     { type: 'error', requestId: 'r', error: { code: 'timeout', message: 'gone' } },

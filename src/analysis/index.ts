@@ -57,7 +57,7 @@ export {
 export type { AnalyserContext, IssueDraft } from './rules/context';
 
 export { analyse } from './report';
-export type { AnalyseOptions, AnalyserInput, ScanResult } from './report';
+export type { AnalyseOptions, AnalyserInput, ScanResult, ScanSummary } from './report';
 
 export {
   CATEGORY_WEIGHT,

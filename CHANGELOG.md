@@ -6,6 +6,21 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ---
 
+## M4 — UI shell · _complete_
+
+- The production panel: chrome, scope bar, tabs and status bar per `UI_SPEC.md` §2.3; Overview (§5) with the 48px score, grade, worst-first category breakdown and the top recommendation; Issues (§6) as a grouped list with filters (§7) and a detail panel (§8).
+- **`revealNodes` added to the contract** — §6.4 canvas sync, which nothing implemented before. A request rather than an event, because selection can partly fail: a node deleted since the scan is normal, and the reply says so rather than absorbing it.
+- **`requestOccurrences` implemented** — `DATA_MODEL.md` §8 part 2 was declared at M1 and stubbed until now. The sandbox retains the last scan's issues and serves a window, so opening a detail panel costs no rescan.
+- **A defect from M3, found by the UI.** `severityTotals` and `ruleCounts` were added to the analysis type but never to the _wire_ type. Structural typing meant the fields crossed the boundary at runtime and were invisible to the compiler — the quietest way for a contract to be wrong. Fixed, and the clone-coverage guard caught the two new message types on the same run.
+- **Virtualisation: architecture landed, dependency deferred.** The rendered thing is a flat `Row[]`; selection, roving tabindex and keyboard navigation all address rows by index, so windowing is a `slice` in the container. `visibleRange()` is written and tested while unused, so that claim is verified rather than asserted.
+- **What renders is bounded instead of windowed.** Grouping by rule (§6.2) makes a collapsed list at most 31 rows. Expanded groups cap at 100 children with a `Show more · N not shown` row — §12.4's principle that a partial result is always labelled as partial. Measured: a 50,000-node file gives 402 issues; the ceiling is 20,000 from one value-scoped rule, which is why the cap exists.
+- Roving tabindex per §14.3 — one tab stop, `role="tree"`, `aria-setsize` against the **logical** count, asserted at 1,200 rows.
+- Tailwind not adopted; the existing CSS custom-property token layer completed to §3's full palette instead.
+- `ScanPanel` superseded as the product UI and kept as the fixture recorder `ARCHITECTURE.md` §9 describes.
+- 76 new tests, 720 total.
+
+---
+
 ## M3 — Colour analyser and scoring · _complete_
 
 ### M3.2 — the scoring engine
