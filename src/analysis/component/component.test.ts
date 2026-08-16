@@ -11,8 +11,17 @@ import {
 } from '../../types/index';
 import { runExclusionPipeline } from '../exclusions/pipeline';
 import { childIndex } from '../layout/index';
+import { createOrdinals } from '../rules/context';
 import { analyseComponent } from './index';
-import { looksLikeACopy, namePrefix, similarity, withoutCopySuffix } from './signature';
+import { detachedInstanceScan } from './rules';
+import {
+  bucketBy,
+  bucketKey,
+  looksLikeACopy,
+  namePrefix,
+  similarity,
+  withoutCopySuffix,
+} from './signature';
 
 /**
  * The component analyser — `RULES.md` §6, M8.
@@ -833,5 +842,150 @@ describe('DSA-CMP-001 cannot match on structure alone', () => {
     const file = snapshot(nodes, [NO_PARENT, 0, 0, NO_PARENT, 3, 3]);
 
     expect(of(file, 'DSA-CMP-001')).toHaveLength(1);
+  });
+});
+
+/**
+ * Why `DSA-CMP-001` found nothing — M8 field diagnostics, 16 August 2026.
+ *
+ * The heuristic pass on a real 1,938-node design system returned **zero** findings.
+ * A zero from an inferential rule is the one result that cannot be read on its own:
+ * it looks identical whether the rule worked perfectly, never executed, or was stopped
+ * at a gate nobody thought to check.
+ *
+ * `detachedInstanceScan` returns counts at each gate so the answer comes from the file.
+ * These tests build a snapshot for each possible stopping point and assert the counts
+ * name it — otherwise the diagnostics would be as unfalsifiable as the zero they exist
+ * to explain.
+ */
+describe('the CMP-001 diagnostics distinguish every way of finding nothing', () => {
+  const scan = (file: FileSnapshot) =>
+    analyseComponent(file, {
+      project: DEFAULT_PROJECT_SETTINGS,
+      performance: DEFAULT_USER_SETTINGS.performance,
+      eligibility: runExclusionPipeline(file, DEFAULT_PROJECT_SETTINGS),
+    }).detached;
+
+  it('names "no local components to match against"', () => {
+    // The documented library ceiling. A file whose components all live in a shared
+    // library has nothing in its own tree to compare a frame with.
+    const nodes = [node({ name: 'Card', type: 'FRAME', childCount: 1 }), node({ type: 'TEXT' })];
+    const stats = scan(snapshot(nodes, [NO_PARENT, 0]));
+
+    expect(stats.components).toBe(0);
+    expect(stats.compared).toBe(0);
+    expect(stats.findings).toBe(0);
+  });
+
+  it('names "no candidate frames"', () => {
+    const file = snapshot(definition('Card').slice(), [NO_PARENT, 0, 0]);
+    const stats = scan(file);
+
+    expect(stats.components).toBe(1);
+    // The component's own children are frames, so `frames` is not zero — what matters
+    // is that nothing reached a comparison.
+    expect(stats.compared).toBe(0);
+  });
+
+  it('names "rejected by the structural bucket"', () => {
+    // A frame with a different child-type sequence never reaches scoring at all.
+    const nodes = [
+      node({ name: 'Card', type: 'COMPONENT', childCount: 2, component: component() }),
+      node({ type: 'TEXT' }),
+      node({ type: 'FRAME' }),
+      node({ name: 'Card', type: 'FRAME', childCount: 1 }),
+      node({ type: 'ELLIPSE' }),
+    ];
+    const stats = scan(snapshot(nodes, [NO_PARENT, 0, 0, NO_PARENT, 3]));
+
+    expect(stats.components).toBe(1);
+    expect(stats.framesWithChildren).toBeGreaterThan(0);
+    expect(stats.bucketHits).toBe(0);
+    expect(stats.compared).toBe(0);
+  });
+
+  it('names "compared but under threshold", and says how far under', () => {
+    // The case the real file is most likely in: same shape, unrelated name. The score
+    // ceiling without name overlap is 0.75, so `bestScore` should sit at or below it
+    // while `bestName` is zero — which is the whole explanation in two numbers.
+    const nodes = [
+      node({ name: 'Card', type: 'COMPONENT', childCount: 2, component: component() }),
+      node({ type: 'TEXT' }),
+      node({ type: 'FRAME' }),
+      node({ name: 'Frame 427', type: 'FRAME', childCount: 2 }),
+      node({ type: 'TEXT' }),
+      node({ type: 'FRAME' }),
+    ];
+    const stats = scan(snapshot(nodes, [NO_PARENT, 0, 0, NO_PARENT, 3, 3]));
+
+    expect(stats.compared).toBeGreaterThan(0);
+    expect(stats.findings).toBe(0);
+    expect(stats.bestName).toBe(0);
+    expect(stats.bestScore).toBeLessThan(stats.threshold);
+    expect(stats.bestScore).toBeLessThanOrEqual(0.75);
+  });
+
+  it('names "found", and the finding count agrees with the issues', () => {
+    const nodes = [
+      node({ name: 'Card', type: 'COMPONENT', childCount: 2, component: component() }),
+      node({ type: 'TEXT' }),
+      node({ type: 'FRAME' }),
+      node({ name: 'Card', type: 'FRAME', childCount: 2 }),
+      node({ type: 'TEXT' }),
+      node({ type: 'FRAME' }),
+    ];
+    const file = snapshot(nodes, [NO_PARENT, 0, 0, NO_PARENT, 3, 3]);
+
+    expect(scan(file).findings).toBe(1);
+    expect(of(file, 'DSA-CMP-001')).toHaveLength(1);
+  });
+
+  it('the rule and its instrumented scan cannot disagree', () => {
+    // Two entry points, one implementation. If they ever diverge, the diagnostics
+    // would describe a different run from the one that produced the findings.
+    const nodes = [
+      node({ name: 'Card', type: 'COMPONENT', childCount: 2, component: component() }),
+      node({ type: 'TEXT' }),
+      node({ type: 'FRAME' }),
+      node({ name: 'Card', type: 'FRAME', childCount: 2 }),
+      node({ type: 'TEXT' }),
+      node({ type: 'FRAME' }),
+    ];
+    const file = snapshot(nodes, [NO_PARENT, 0, 0, NO_PARENT, 3, 3]);
+    const eligibility = runExclusionPipeline(file, DEFAULT_PROJECT_SETTINGS);
+    const input = {
+      context: {
+        snapshot: file,
+        eligibility,
+        project: DEFAULT_PROJECT_SETTINGS,
+        performance: DEFAULT_USER_SETTINGS.performance,
+        nextIssueOrdinal: createOrdinals(),
+      },
+      snapshot: file,
+      project: DEFAULT_PROJECT_SETTINGS,
+      nodes: file.nodes.map((n, i) => ({ index: i, node: n })),
+      children: childIndex(file),
+      similarityThreshold: DEFAULT_PROJECT_SETTINGS.detection.thresholds.componentSimilarity,
+      overrideLimit: DEFAULT_PROJECT_SETTINGS.detection.thresholds.overrideSprawlCount,
+    };
+
+    const scanned = detachedInstanceScan(input);
+    expect(scanned.stats.findings).toBe(scanned.issues.length);
+  });
+
+  it('the bucket key the rule looks up is the key the buckets were built with', () => {
+    // These were written out separately once. A key that drifted would make every
+    // lookup miss while looking entirely reasonable, and the rule would report zero
+    // on every file forever.
+    const nodes = [
+      node({ name: 'Card', type: 'COMPONENT', childCount: 2, component: component() }),
+      node({ type: 'TEXT' }),
+      node({ type: 'FRAME' }),
+    ];
+    const file = snapshot(nodes, [NO_PARENT, 0, 0]);
+    const children = childIndex(file);
+
+    expect(bucketKey(file, children, 0)).toBe('2|TEXT,FRAME');
+    expect([...bucketBy(file, children, [0]).keys()]).toEqual([bucketKey(file, children, 0)]);
   });
 });

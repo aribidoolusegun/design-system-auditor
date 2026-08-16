@@ -26,7 +26,14 @@ import {
 import { buildIssue, nodeFingerprint, plural, valueFingerprint } from '../rules/context';
 import type { AnalyserContext } from '../rules/context';
 import type { ChildIndex } from '../layout/index';
-import { bucketBy, looksLikeACopy, namePrefix, similarity, withoutCopySuffix } from './signature';
+import {
+  bucketBy,
+  bucketKey,
+  looksLikeACopy,
+  namePrefix,
+  similarity,
+  withoutCopySuffix,
+} from './signature';
 
 export interface ComponentInput {
   readonly context: AnalyserContext;
@@ -367,6 +374,44 @@ export function ruleShouldBeVariantSet(input: ComponentInput): readonly Issue[] 
 }
 
 /**
+ * Where every candidate went — M8 field diagnostics, 16 August 2026.
+ *
+ * The heuristic pass on a real 1,938-node design system returned **zero** `DSA-CMP-001`
+ * findings, and a zero is the one result an inferential rule cannot be trusted on: it
+ * looks identical whether the rule is working perfectly, silently disabled, or blocked
+ * at a gate nobody thought to check.
+ *
+ * These counts separate those cases without loosening anything. They are returned
+ * rather than logged, because `analysis/` cannot reach a console — the same reason
+ * analyser failures are returned for the sandbox to print.
+ */
+export interface DetachedScanStats {
+  /** Local `COMPONENT` definitions available to match against. Library ones are invisible. */
+  readonly components: number;
+  /** Distinct structural buckets those components fall into. */
+  readonly buckets: number;
+  /** `FRAME` and `GROUP` nodes considered at all. */
+  readonly frames: number;
+  /** Of those, how many had at least one child. */
+  readonly framesWithChildren: number;
+  /** Of those, how many landed in a bucket containing at least one component. */
+  readonly bucketHits: number;
+  /** Pairwise comparisons actually performed. */
+  readonly compared: number;
+  /** The highest similarity seen, whether or not it cleared the threshold. */
+  readonly bestScore: number;
+  /** The name term of that best pair — the one that most often decides. */
+  readonly bestName: number;
+  readonly threshold: number;
+  readonly findings: number;
+}
+
+export interface DetachedScan {
+  readonly issues: readonly Issue[];
+  readonly stats: DetachedScanStats;
+}
+
+/**
  * `DSA-CMP-001` — a frame that looks like it used to be an instance.
  *
  * > *"⚠️ **The Figma API provides no 'was detached' flag.** Detachment is unrecoverable
@@ -375,42 +420,57 @@ export function ruleShouldBeVariantSet(input: ComponentInput): readonly Issue[] 
  *
  * **Hidden by default.** Confidence was lowered to `heuristic` at M8: this is the
  * registry's highest-weighted rule working on inference that has never been validated
- * against a real file, and M7 demonstrated what shipping that costs. It is evaluated
- * on every scan and tagged, but moves neither the list nor the score until a user opts
- * in — `showHeuristicFindings`.
+ * against a real file, and M7 demonstrated what shipping that costs.
  *
- * The wording stays hedged ("may be") for the same reason `RULES.md` gives: the honest
- * framing is what keeps an inferential rule trustworthy.
+ * **A match cannot happen on structure alone.** `score = shape × 0.5 + size × 0.25 +
+ * name × 0.25`, so with no name overlap the ceiling is `0.75` against an `0.85`
+ * threshold. That is a floor on precision — a frame called `Frame 427` is never
+ * reported against `Card` — and equally a ceiling on recall, because a detached
+ * instance someone renamed is invisible.
  *
  * **Ceiling worth knowing:** only *local* components can be matched. A library
- * component's definition is not in the node tree, so a frame detached from a library
- * component is invisible to this rule.
+ * component's definition is not in the node tree.
  */
-export function ruleProbableDetachedInstance(input: ComponentInput): readonly Issue[] {
+export function detachedInstanceScan(input: ComponentInput): DetachedScan {
   const components = input.nodes
     .filter(({ node }) => node.type === 'COMPONENT')
     .map(({ index }) => index);
-  if (components.length === 0) return [];
 
   const byBucket = bucketBy(input.snapshot, input.children, components);
+
+  let frames = 0;
+  let framesWithChildren = 0;
+  let bucketHits = 0;
+  let compared = 0;
+  let bestScore = 0;
+  let bestName = 0;
+
   const issues: Issue[] = [];
 
   for (const { index, node } of input.nodes) {
     // "which is not an instance" — an instance is attached by definition, and a
     // component or set is the thing being matched against.
     if (node.type !== 'FRAME' && node.type !== 'GROUP') continue;
-    if (node.childCount === 0) continue;
+    frames += 1;
 
-    const bucket = byBucket.get(
-      `${String((input.children[index] ?? []).length)}|${(input.children[index] ?? [])
-        .map((child) => input.snapshot.nodes[child]?.type ?? '?')
-        .join(',')}`,
-    );
+    if (node.childCount === 0) continue;
+    framesWithChildren += 1;
+
+    // Shared with the bucket builder rather than reconstructed. The two used to be
+    // written out separately, and a key that drifted would have made every lookup miss
+    // while looking entirely reasonable.
+    const bucket = byBucket.get(bucketKey(input.snapshot, input.children, index));
     if (bucket === undefined) continue;
+    bucketHits += 1;
 
     let best: { index: number; score: number } | null = null;
     for (const candidate of bucket) {
+      compared += 1;
       const match = similarity(input.snapshot, input.children, index, candidate);
+      if (match.score > bestScore) {
+        bestScore = match.score;
+        bestName = match.name;
+      }
       if (match.score >= input.similarityThreshold && (best === null || match.score > best.score)) {
         best = { index: candidate, score: match.score };
       }
@@ -435,7 +495,26 @@ export function ruleProbableDetachedInstance(input: ComponentInput): readonly Is
     );
   }
 
-  return issues;
+  return {
+    issues,
+    stats: {
+      components: components.length,
+      buckets: byBucket.size,
+      frames,
+      framesWithChildren,
+      bucketHits,
+      compared,
+      bestScore,
+      bestName,
+      threshold: input.similarityThreshold,
+      findings: issues.length,
+    },
+  };
+}
+
+/** The registry entry point. See {@link detachedInstanceScan} for the whole rule. */
+export function ruleProbableDetachedInstance(input: ComponentInput): readonly Issue[] {
+  return detachedInstanceScan(input).issues;
 }
 
 export const COMPONENT_RULES: readonly ((input: ComponentInput) => readonly Issue[])[] = [

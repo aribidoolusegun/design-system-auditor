@@ -21,12 +21,26 @@ import type {
 } from '../../types/index';
 import { createOrdinals, type AnalyserContext } from '../rules/context';
 import { childIndex, type ChildIndex } from '../layout/index';
-import { COMPONENT_RULES, type ComponentInput } from './rules';
+import { ruleProbableDetachedInstance } from './rules';
+import {
+  COMPONENT_RULES,
+  detachedInstanceScan,
+  type ComponentInput,
+  type DetachedScanStats,
+} from './rules';
 
 export interface ComponentAnalysis {
   readonly issues: readonly Issue[];
   readonly auditedNodes: number;
   readonly children: ChildIndex;
+  /**
+   * Where `DSA-CMP-001`'s candidates went — M8 field diagnostics.
+   *
+   * A zero from an inferential rule is the one result that cannot be read on its own:
+   * it looks the same whether the rule worked, never ran, or was blocked at a gate.
+   * These counts tell those apart, and the sandbox prints them.
+   */
+  readonly detached: DetachedScanStats;
 }
 
 export interface ComponentAnalyserOptions {
@@ -67,10 +81,18 @@ export function analyseComponent(
     overrideLimit: thresholds.overrideSprawlCount,
   };
 
-  const issues: Issue[] = [];
-  for (const rule of COMPONENT_RULES) issues.push(...rule(input));
+  // `DSA-CMP-001` runs through its instrumented entry point so the diagnostics come
+  // from the same pass that produces the findings — a second pass could disagree with
+  // the first and would be worse than no diagnostics at all.
+  const detachedScan = detachedInstanceScan(input);
 
-  return { issues, auditedNodes: nodes.length, children };
+  const issues: Issue[] = [...detachedScan.issues];
+  for (const rule of COMPONENT_RULES) {
+    if (rule === ruleProbableDetachedInstance) continue;
+    issues.push(...rule(input));
+  }
+
+  return { issues, auditedNodes: nodes.length, children, detached: detachedScan.stats };
 }
 
 export {
@@ -83,6 +105,7 @@ export {
 } from './signature';
 export type { Similarity } from './signature';
 export {
+  detachedInstanceScan,
   ruleDuplicateComponents,
   ruleMissingDescription,
   ruleNoComponentProperties,
@@ -90,4 +113,4 @@ export {
   ruleProbableDetachedInstance,
   ruleShouldBeVariantSet,
 } from './rules';
-export type { ComponentInput } from './rules';
+export type { ComponentInput, DetachedScan, DetachedScanStats } from './rules';

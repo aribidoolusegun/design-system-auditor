@@ -17,7 +17,7 @@ import {
   type MainToUi,
 } from '../bridge/index';
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_USER_SETTINGS, FREE_ENTITLEMENTS } from '../types/index';
-import { analyse } from '../analysis/index';
+import { analyse, analyseComponent } from '../analysis/index';
 import type { Issue, NodeRef, ScanScope } from '../types/index';
 import { createScanSession, ScanInProgressError } from './engine/session';
 import { recordSnapshot } from './recorder';
@@ -281,6 +281,25 @@ const handlers: Handlers = {
     // The plugin console is the diagnostic channel `analysis/` cannot reach itself.
     // A category that produced nothing because it threw must not read as a category
     // that produced nothing because the file is clean.
+    // ─────────────────────────────────────────────────────────────────────
+    // TEMPORARY — M8 `DSA-CMP-001` field diagnostics. REVERT WITH THE TOGGLE.
+    //
+    // The heuristic pass returned zero CMP-001 findings on a real design system, and
+    // a zero from an inferential rule cannot be read on its own: it looks identical
+    // whether the rule worked, never ran, or was stopped at a gate. This prints where
+    // the candidates went so the answer comes from the file rather than a guess.
+    //
+    // A second component pass, deliberately: it reuses the eligibility and snapshot
+    // already computed, and keeping it out of `report.ts` means production carries no
+    // diagnostic plumbing when this is reverted.
+    // ─────────────────────────────────────────────────────────────────────
+    const detached = analyseComponent(result.snapshot, {
+      project: { ...DEFAULT_PROJECT_SETTINGS, showHeuristicFindings: true },
+      performance: perf,
+      eligibility: result.eligibility,
+    }).detached;
+    console.log(`[DSA-CMP-001 diagnostics] ${JSON.stringify(detached)}`);
+
     for (const failure of analysis.failures) {
       console.error(`[analyser:${failure.analyser}] ${failure.message}`);
       figma.notify(`The ${failure.analyser} analyser failed. Other results are unaffected.`, {
