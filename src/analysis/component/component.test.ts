@@ -778,3 +778,60 @@ describe('two icons are not duplicates just because they are both icons', () => 
     expect(similarity(file, childIndex(file), 0, 3).discriminable).toBe(true);
   });
 });
+
+/**
+ * What `DSA-CMP-001` structurally cannot do — established 16 August 2026.
+ *
+ * The concern raised before the heuristic pass was whether the rule merely matches
+ * generic structures: a plain frame holding a text and an icon looks like half the
+ * components in any library.
+ *
+ * It cannot. `score = shape × 0.5 + size × 0.25 + name × 0.25`, so with **zero** name
+ * overlap the ceiling is `0.75` — below the `0.85` threshold however perfect the shape
+ * and size. A match therefore *requires* the frame's name to overlap the component's:
+ * at least 0.40 token similarity even in the best case, and around 0.65 at realistic
+ * shape and size.
+ *
+ * That is a floor on precision rather than an estimate. The cost is recall: a detached
+ * instance renamed to `Frame 427` is invisible to the rule, which is recorded in
+ * `TODO.md` rather than papered over.
+ */
+describe('DSA-CMP-001 cannot match on structure alone', () => {
+  const threshold = DEFAULT_PROJECT_SETTINGS.detection.thresholds.componentSimilarity;
+
+  it('a perfect shape and size match still falls short without a name', () => {
+    const ceiling = 1 * 0.5 + 1 * 0.25 + 0 * 0.25;
+    expect(ceiling).toBeLessThan(threshold);
+  });
+
+  it('a generically named frame is not reported against a component', () => {
+    // `Frame 427` shares no token with `Card`, so the name term contributes nothing.
+    const nodes = [
+      node({ name: 'Card', type: 'COMPONENT', childCount: 2, component: component() }),
+      node({ type: 'TEXT' }),
+      node({ type: 'FRAME' }),
+      node({ name: 'Frame 427', type: 'FRAME', childCount: 2 }),
+      node({ type: 'TEXT' }),
+      node({ type: 'FRAME' }),
+    ];
+    const file = snapshot(nodes, [NO_PARENT, 0, 0, NO_PARENT, 3, 3]);
+
+    expect(similarity(file, childIndex(file), 3, 0).name).toBe(0);
+    expect(of(file, 'DSA-CMP-001')).toHaveLength(0);
+  });
+
+  it('the same frame is reported once it carries the component name', () => {
+    // The recall side of the same coin: naming is what makes the inference possible.
+    const nodes = [
+      node({ name: 'Card', type: 'COMPONENT', childCount: 2, component: component() }),
+      node({ type: 'TEXT' }),
+      node({ type: 'FRAME' }),
+      node({ name: 'Card', type: 'FRAME', childCount: 2 }),
+      node({ type: 'TEXT' }),
+      node({ type: 'FRAME' }),
+    ];
+    const file = snapshot(nodes, [NO_PARENT, 0, 0, NO_PARENT, 3, 3]);
+
+    expect(of(file, 'DSA-CMP-001')).toHaveLength(1);
+  });
+});
