@@ -6,6 +6,30 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ---
 
+## M6 — Spacing · **FROZEN** 16 August 2026
+
+Real-Figma verification passed on the unchanged Community file, and the presentation fix confirmed in place.
+
+**Frozen baseline** — these values must not move on an unchanged document:
+
+|                                 |                                                 |
+| ------------------------------- | ----------------------------------------------- |
+| Overall · coverage              | 85 · 3 of 6 · _Partial audit_                   |
+| Colour                          | 90 · 10 findings                                |
+| Typography                      | 77 · 58 findings · `DSA-TYP-001` 54 occurrences |
+| Spacing                         | 91 · 14 findings                                |
+| Total issues                    | 82                                              |
+| `DSA-SPC-001` · `-002`          | 50 · 37 occurrences                             |
+| `DSA-SPC-003` · `-004` · `-005` | 2 · 1 · 1 occurrences                           |
+
+`DSA-SPC-002` expands to five distinct values — 4px·7, 6px·1, 10px·1, 12px·27, 20px·1 — which is the value fingerprint doing exactly what it should, and the direct confirmation that the earlier look-alike rows were a presentation defect rather than a detection one.
+
+Overall 85 is deterministic but sits at 85.0–85.5, near enough the rounding boundary that a genuine document edit could tip it to 86. Runtime is non-semantic.
+
+Colour frozen since M3, Typography since M5.1, Spacing from today. Layout, Component and Variables remain unevaluated — three of six.
+
+---
+
 ## M6 verification — real-Figma evidence · _presentation fix_
 
 Verified against the same unchanged Community file. Overall 85, coverage 3 of 6, 82 issues. **Colour held at 90/10 and Typography at 77/58**, so the M5.1 freeze survived a third analyser joining the pipeline.

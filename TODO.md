@@ -139,7 +139,7 @@ Carried out of M4:
 ## M5 · Remaining analysers
 
 - [x] **Typography** — M5.1, `analysis/typography/`. All seven `DSA-TYP-*` rules
-- [x] **Spacing** — M6, `analysis/spacing/`. All five `DSA-SPC-*` rules
+- [x] **Spacing** — M6, `analysis/spacing/`. All five `DSA-SPC-*` rules. **Frozen 16 August 2026** after real-Figma verification
 - [ ] Auto Layout, Component, Variables
 - [ ] `DSA-CMP-001/002` on signature bucketing
 - [ ] Classification validation — 500 hand-labelled nodes, ≥95% precision target
@@ -164,6 +164,7 @@ Carried out of M5.1:
 
 ### Presentation — carried out of the M6 verification
 
+- [x] **Resolved 16 August 2026.** The retest confirmed the fix: `DSA-SPC-002` now expands to five visibly distinct rows — 4px·7, 6px·1, 10px·1, 12px·27, 20px·1 — summing to the group's 37. Two of them still share the label `annotation · Components`, and that is now informative rather than confusing, because the value leads the row.
 - [ ] **A row shows one node, and a value-fingerprinted issue is about many.** Fixed for the primary label (the row now leads with the issue title and carries `name · page` beneath), but the underlying tension remains: `IssueHeader.representative` is a single `NodeRef` chosen as the first occurrence, and for `DSA-COL-001`, `DSA-SPC-001/002/003` and `DSA-TYP-003/006` it is one arbitrary member of a set. Worth revisiting when `IssueEvidence` variants land — a value-scoped finding might reasonably show the value rather than a node.
 - [ ] **Group headers borrow the first member's title.** `groupByRule` takes `members[0].title`, so a `DSA-SPC-001` group reading "4px gap is off the spacing scale · 50" is actually several values summing to 50. Accurate in count, misleading in label. A rule-name header would be truthful; `UI_SPEC.md` §6.3 should rule on it.
 
