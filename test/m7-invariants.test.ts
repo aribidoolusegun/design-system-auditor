@@ -38,11 +38,11 @@ const report = (snapshot: FileSnapshot) =>
     eligibility: runExclusionPipeline(snapshot, DEFAULT_PROJECT_SETTINGS),
   });
 
-const EVALUATED = ['colour', 'typography', 'spacing', 'layout'];
-const UNEVALUATED = ['component', 'variable'];
+const EVALUATED = ['colour', 'typography', 'spacing', 'layout', 'component'];
+const UNEVALUATED = ['variable'];
 
-describe('M7 · what a fourth analyser must not disturb', () => {
-  it('C · layout is the only newly evaluated category', async () => {
+describe('M8 · what a fifth analyser must not disturb', () => {
+  it('C · component is the only newly evaluated category', async () => {
     const result = report(await scan());
     const evaluated = result.summary.score.categories
       .filter((category) => category.status === 'evaluated')
@@ -52,15 +52,15 @@ describe('M7 · what a fourth analyser must not disturb', () => {
     expect(evaluated).toEqual([...EVALUATED].sort());
   });
 
-  it('D · coverage reads 4 of 6', async () => {
+  it('D · coverage reads 5 of 6', async () => {
     const { coverage } = report(await scan()).summary.score;
 
     expect(coverage.configured).toBe(ALL_CATEGORIES.length);
-    expect(coverage.evaluated).toBe(4);
+    expect(coverage.evaluated).toBe(5);
     expect(coverage.complete).toBe(false);
   });
 
-  it('E–G · component and variable remain not evaluated', async () => {
+  it('E–G · variables alone remains not evaluated', async () => {
     const result = report(await scan());
 
     for (const name of UNEVALUATED) {
@@ -176,6 +176,7 @@ describe('M7 · what a fourth analyser must not disturb', () => {
       'DSA-TYP': 'typography',
       'DSA-SPC': 'spacing',
       'DSA-LAY': 'layout',
+      'DSA-CMP': 'component',
     };
     for (const issue of result.summary.issues) {
       const expected = banner[issue.ruleId.slice(0, 7)];
@@ -196,6 +197,9 @@ describe('M7 · what a fourth analyser must not disturb', () => {
     // default baseline. That is what makes the M7 freeze safe to keep.
     expect(hidden.summary.issues.some((i) => i.ruleId === 'DSA-LAY-001')).toBe(false);
     expect(hidden.summary.issues.some((i) => i.ruleId === 'DSA-LAY-003')).toBe(false);
+    // `DSA-CMP-001` joined them at M8. It is the registry's highest-weighted rule and
+    // works by inference, so it must not reach the list or the score until asked for.
+    expect(hidden.summary.issues.some((i) => i.ruleId === 'DSA-CMP-001')).toBe(false);
 
     const shown = analyse(snapshot, {
       project: { ...DEFAULT_PROJECT_SETTINGS, showHeuristicFindings: true },
@@ -206,6 +210,10 @@ describe('M7 · what a fourth analyser must not disturb', () => {
     // The fixture's `Section` frames hold evenly spaced, aligned cards, so the rule
     // has something real to find — otherwise this would pass by finding nothing.
     expect(shown.summary.issues.some((i) => i.ruleId === 'DSA-LAY-001')).toBe(true);
+
+    // Likewise `Badge (detached)`, a plain frame built exactly like the `Badge`
+    // component. Without this the heuristic path could be dead and still look green.
+    expect(shown.summary.issues.some((i) => i.ruleId === 'DSA-CMP-001')).toBe(true);
   });
 
   it('D4 · the benchmark fixture actually exercises the layout rules', async () => {
@@ -322,7 +330,7 @@ describe('the observed real-Figma scores follow the model', () => {
     const result = report(await scan());
     const evaluated = result.summary.score.categories.filter((c) => c.status === 'evaluated');
 
-    expect(evaluated).toHaveLength(4);
+    expect(evaluated).toHaveLength(5);
     // Overall must lie within the range of the categories that actually ran.
     // Already narrowed by the filter — the discriminated union carries `score` only
     // on the evaluated arm, which is the whole point of the four-state model.

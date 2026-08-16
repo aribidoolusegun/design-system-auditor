@@ -112,6 +112,8 @@ export interface CollectableNode {
    */
   readonly getMainComponentAsync?: () => Promise<{ readonly id?: unknown } | null>;
   readonly componentProperties?: unknown;
+  readonly overrides?: unknown;
+  readonly componentPropertyDefinitions?: unknown;
   readonly variantProperties?: unknown;
   readonly description?: unknown;
   readonly remote?: unknown;
@@ -411,6 +413,59 @@ function collectText(node: CollectableNode): TextSnapshot | null {
   };
 }
 
+/**
+ * Fields `RULES.md` DSA-CMP-003 tells us not to count.
+ *
+ * Text content is what an instance is *for*, and a declared component property is a
+ * knob someone deliberately exposed. Counting either would make the rule fire loudest
+ * on the components that were built most carefully.
+ */
+const NOT_AN_OVERRIDE = new Set(['characters', 'componentProperties']);
+
+/**
+ * Qualifying overridden fields on an instance — M8, `DSA-CMP-003`.
+ *
+ * `undefined` when `overrides` is not a readable array. **Unknown is not zero**: a
+ * rule that read an unreadable instance as clean would quietly under-report exactly
+ * the files whose data we could not get.
+ */
+function countOverriddenFields(value: unknown): number | undefined {
+  if (!Array.isArray(value)) return undefined;
+
+  let count = 0;
+  for (const entry of value as readonly { overriddenFields?: unknown }[]) {
+    if (!Array.isArray(entry.overriddenFields)) continue;
+    for (const field of entry.overriddenFields as readonly unknown[]) {
+      if (typeof field === 'string' && !NOT_AN_OVERRIDE.has(field)) count += 1;
+    }
+  }
+  return count;
+}
+
+/**
+ * Exposed component properties — M8, `DSA-CMP-006`.
+ *
+ * **Read inside a `try`, which is unusual here and deliberate.**
+ * `componentPropertyDefinitions` throws when accessed on a variant rather than on its
+ * parent set, and a throw inside the collector takes down the whole scan. That is
+ * precisely the `mainComponent` failure that killed a real Community-file audit; the
+ * difference is that this one is guarded before it costs anything.
+ *
+ * `undefined` on anything unreadable, so `DSA-CMP-006` stays silent rather than
+ * asserting a component exposes nothing.
+ */
+function countExposedProperties(node: CollectableNode): number | undefined {
+  if (node.type !== 'COMPONENT' && node.type !== 'COMPONENT_SET') return undefined;
+
+  try {
+    const definitions = node.componentPropertyDefinitions;
+    if (typeof definitions !== 'object' || definitions === null) return undefined;
+    return Object.keys(definitions).length;
+  } catch {
+    return undefined;
+  }
+}
+
 function collectComponent(node: CollectableNode): ComponentSnapshot | null {
   const isComponentish =
     node.type === 'INSTANCE' || node.type === 'COMPONENT' || node.type === 'COMPONENT_SET';
@@ -421,6 +476,8 @@ function collectComponent(node: CollectableNode): ComponentSnapshot | null {
     typeof properties === 'object' && properties !== null ? Object.keys(properties).length : 0;
 
   const variants = node.variantProperties;
+  const overridden = countOverriddenFields(node.overrides);
+  const exposed = countExposedProperties(node);
 
   return {
     // Both filled in by the async pass. An instance starts `'unresolved'` — never
@@ -433,6 +490,8 @@ function collectComponent(node: CollectableNode): ComponentSnapshot | null {
     overrideCount,
     isVariant: typeof variants === 'object' && variants !== null,
     hasDescription: typeof node.description === 'string' && node.description.trim() !== '',
+    ...(overridden === undefined ? {} : { overriddenFieldCount: overridden }),
+    ...(exposed === undefined ? {} : { exposedPropertyCount: exposed }),
   };
 }
 

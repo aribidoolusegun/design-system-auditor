@@ -428,10 +428,10 @@ describe('assembling a scan result', () => {
     expect(result.score.coverage).toMatchObject({
       configured: 6,
       evaluated: 0,
-      // All four registered analysers ran and found nothing applicable in an empty
+      // All five registered analysers ran and found nothing applicable in an empty
       // file — which is a different fact from not having run at all.
-      notApplicable: 4,
-      notEvaluated: 2,
+      notApplicable: 5,
+      notEvaluated: 1,
       complete: false,
     });
     expect(result.severityTotals).toEqual({ critical: 0, high: 0, medium: 0, low: 0 });

@@ -432,7 +432,7 @@ All numeric-versus-scale checks live here, wherever the value occurs. Scale is `
 |                 |                                          |
 | --------------- | ---------------------------------------- |
 | **Severity**    | high                                     |
-| **Confidence**  | probable                                 |
+| **Confidence**  | heuristic                                |
 | **Scores**      | yes, weight **4**                        |
 | **Fingerprint** | node                                     |
 | **Auto-fix**    | no                                       |
@@ -442,7 +442,11 @@ All numeric-versus-scale checks live here, wherever the value occurs. Scale is `
 
 **Recommendation.** "This layer closely matches `<component>`. It may be a detached instance."
 
-**Why it exists.** The highest-severity structural defect a design system can have, and the highest weight in the registry — a detached instance silently opts out of every future system update. It is `probable` confidence and hedged language because we are inferring, and the honest framing ("may be") is what keeps the rule trustworthy. If the M3 spike shows the false-positive rate is unacceptable, this rule drops to heuristic confidence rather than shipping loud and wrong.
+**Why it exists.** The highest-severity structural defect a design system can have, and the highest weight in the registry — a detached instance silently opts out of every future system update. The language is hedged ("may be") because we are inferring, and that honesty is what keeps the rule trustworthy.
+
+**Confidence lowered to `heuristic` — M8, 16 August 2026.** The clause above committed to dropping this rule to heuristic "if the M3 spike shows the false-positive rate is unacceptable". That spike never ran: the harness was removed when M2 closed. Shipping the registry's **highest-weighted** rule visible-and-scoring on unvalidated structural inference is the same bet M7 lost, where `DSA-LAY-003` carried a systemic false positive through three rounds of green unit tests and was caught only on a real file.
+
+So it ships hidden behind `showHeuristicFindings`, alongside `DSA-LAY-001` and `DSA-LAY-003`: it is evaluated on every scan and tagged, but moves neither the issue list nor the score until a user opts in. Promotion to `probable` is a separate decision requiring real-Figma false-positive evidence, and is **not** pre-committed.
 
 ---
 

@@ -67,6 +67,14 @@ export type {
   LayoutInput,
 } from './layout/index';
 
+export { analyseComponent, bucketBy, similarity, withoutCopySuffix } from './component/index';
+export type {
+  ComponentAnalyserOptions,
+  ComponentAnalysis,
+  ComponentInput,
+  Similarity,
+} from './component/index';
+
 export { analyse } from './report';
 export type { AnalyseOptions, AnalyserInput, ScanResult, ScanSummary } from './report';
 

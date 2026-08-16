@@ -306,7 +306,7 @@ export const RULE_REGISTRY = [
     rationale:
       'The highest-severity structural defect a design system can have, and the highest weight in the registry — a detached instance silently opts out of every future system update.',
     defaultSeverity: 'high',
-    confidence: 'probable',
+    confidence: 'heuristic',
     scoring: { scores: true, weight: 4 },
     fingerprintStrategy: 'node',
     enabledByDefault: true,

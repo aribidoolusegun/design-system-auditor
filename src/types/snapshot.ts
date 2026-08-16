@@ -235,8 +235,43 @@ export interface ComponentSnapshot {
    * "not known to be remote" rather than "known to be local".
    */
   readonly isRemote: boolean;
-  /** For an INSTANCE: how many properties differ from the main component. */
+  /**
+   * For an INSTANCE: how many *component properties* it carries.
+   *
+   * **Not the override count, despite the history of this field.** It reads
+   * `InstanceNode.componentProperties`, which is the set of intended, declared
+   * properties — the very thing `DSA-CMP-003` is told to exclude. Kept because it is
+   * a real fact about the instance; see {@link overriddenFieldCount} for the one that
+   * rule actually needs.
+   */
   readonly overrideCount: number;
+  /**
+   * For an INSTANCE: qualifying overridden fields — M8, `DSA-CMP-003`.
+   *
+   * Counted from `InstanceNode.overrides`, which is "all of the fields directly
+   * overridden on this instance". Two classes are excluded, exactly as `RULES.md`
+   * specifies: `characters` (text content, which is what instances are *for*) and
+   * `componentProperties` (the intended, declared knobs).
+   *
+   * **Fields, not nodes** — locked 16 August 2026. Several qualifying fields on one
+   * descendant count individually.
+   *
+   * A count rather than the array: no rule reads *which* fields, and a heavily
+   * overridden instance would otherwise put unbounded data in the snapshot.
+   *
+   * Absent means unknown — never zero, so a rule cannot read "unreadable" as "clean".
+   */
+  readonly overriddenFieldCount?: number;
+  /**
+   * For a COMPONENT or COMPONENT_SET: how many component properties it exposes — M8,
+   * `DSA-CMP-006`.
+   *
+   * **Absent means unknown.** `componentPropertyDefinitions` throws when read on a
+   * variant rather than on its parent set, so the collector reads it defensively. A
+   * component we could not ask is never reported as having none — the `mainComponent`
+   * lesson, applied before it costs a scan rather than after.
+   */
+  readonly exposedPropertyCount?: number;
   /** For a COMPONENT: whether it belongs to a variant set. */
   readonly isVariant: boolean;
   /** For a COMPONENT or COMPONENT_SET: whether a description is set. */

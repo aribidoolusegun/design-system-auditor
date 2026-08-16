@@ -411,14 +411,14 @@ describe('recordSnapshot through the sandbox', () => {
     // and every unevaluated category says so rather than reporting a clean 100.
     expect(complete?.summary.score.grade).toBeNull();
     expect(complete?.summary.score.coverage.configured).toBe(6);
-    // Two, not three: layout landed at M7. Component and variable remain genuinely
+    // One, not two: component landed at M8. Variables alone remains genuinely
     // unaudited, and must keep saying so rather than reporting a clean 100.
-    expect(complete?.summary.score.coverage.notEvaluated).toBe(2);
+    expect(complete?.summary.score.coverage.notEvaluated).toBe(1);
 
     for (const category of complete?.summary.score.categories ?? []) {
       // The evaluated set grows one analyser per milestone; everything outside it
       // must still say so rather than reporting a clean 100.
-      const evaluated = ['colour', 'typography', 'spacing', 'layout'];
+      const evaluated = ['colour', 'typography', 'spacing', 'layout', 'component'];
       if (evaluated.includes(category.category)) continue;
       expect(category.status).toBe('not-evaluated');
     }

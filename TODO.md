@@ -141,7 +141,8 @@ Carried out of M4:
 - [x] **Typography** — M5.1, `analysis/typography/`. All seven `DSA-TYP-*` rules
 - [x] **Spacing** — M6, `analysis/spacing/`. All five `DSA-SPC-*` rules. **Frozen 16 August 2026** after real-Figma verification
 - [x] **Auto Layout** — M7, `analysis/layout/`. All four `DSA-LAY-*` rules. **Frozen 16 August 2026** after real-Figma verification
-- [ ] Component, Variables
+- [x] **Component** — M8, `analysis/component/`. All six `DSA-CMP-*` rules. **Unfrozen** pending real-Figma verification
+- [ ] Variables
 - [ ] `DSA-CMP-001/002` on signature bucketing
 - [ ] Classification validation — 500 hand-labelled nodes, ≥95% precision target
 - [ ] False-positive review across three real files
@@ -168,6 +169,15 @@ Carried out of M5.1:
 - [x] **Resolved 16 August 2026.** The retest confirmed the fix: `DSA-SPC-002` now expands to five visibly distinct rows — 4px·7, 6px·1, 10px·1, 12px·27, 20px·1 — summing to the group's 37. Two of them still share the label `annotation · Components`, and that is now informative rather than confusing, because the value leads the row.
 - [ ] **A row shows one node, and a value-fingerprinted issue is about many.** Fixed for the primary label (the row now leads with the issue title and carries `name · page` beneath), but the underlying tension remains: `IssueHeader.representative` is a single `NodeRef` chosen as the first occurrence, and for `DSA-COL-001`, `DSA-SPC-001/002/003` and `DSA-TYP-003/006` it is one arbitrary member of a set. Worth revisiting when `IssueEvidence` variants land — a value-scoped finding might reasonably show the value rather than a node.
 - [ ] **Group headers borrow the first member's title.** `groupByRule` takes `members[0].title`, so a `DSA-SPC-001` group reading "4px gap is off the spacing scale · 50" is actually several values summing to 50. Accurate in count, misleading in label. A rule-name header would be truthful; `UI_SPEC.md` §6.3 should rule on it.
+
+### Components — carried out of M8
+
+- [ ] **`DSA-CMP-001` is `heuristic`, not `probable`** — lowered in `RULES.md` on 16 August 2026 under decision Q1. The spec's own clause promised to drop it "if the M3 spike shows the false-positive rate is unacceptable"; that spike never ran. Promotion needs real-Figma false-positive evidence and is **not** pre-committed.
+- [ ] **The similarity metric is unspecified and therefore invented.** `RULES.md` configures a threshold but never defines the measure, and `DESIGN_REVIEW.md` §E1 says so explicitly. Two blends live in `signature.ts`: `score` (structure 0.5 / size 0.25 / name 0.25) for CMP-001, which names all three; `structural` (structure 0.5 / styles 0.3 / size 0.2) for CMP-002, whose signature is "child type sequence, depth, resolved styles" with name as a _separate_ path. **Retune from real evidence**, not from taste.
+- [ ] **CMP-001 can only match _local_ components.** A library component's definition is not in the node tree, so a frame detached from a library component is invisible to the rule. A hard recall ceiling, not a bug.
+- [ ] **Detachment is unrecoverable.** `RULES.md`: "once detached, the node is an ordinary frame". Every CMP-001 finding is inference and says so in its own wording.
+- [ ] **`ComponentSnapshot.overrideCount` is misnamed** and reads `componentProperties` — the _intended_ properties, which CMP-003 excludes. Left in place because it is a real fact and nothing depends on it; `overriddenFieldCount` is the field CMP-003 actually uses. Worth renaming when something else touches that type.
+- [ ] **`componentPropertyDefinitions` is read inside a `try`.** It throws when accessed on a variant rather than on its parent set. Unknown yields `undefined`, never `0`, so CMP-006 stays silent rather than accusing a component of exposing nothing.
 
 ### Layout — carried out of M7
 

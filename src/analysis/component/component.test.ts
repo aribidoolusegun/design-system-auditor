@@ -1,0 +1,675 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_PROJECT_SETTINGS,
+  DEFAULT_USER_SETTINGS,
+  NO_PARENT,
+  getRule,
+  type ComponentSnapshot,
+  type FileSnapshot,
+  type NodeSnapshot,
+  type ProjectSettings,
+} from '../../types/index';
+import { runExclusionPipeline } from '../exclusions/pipeline';
+import { childIndex } from '../layout/index';
+import { analyseComponent } from './index';
+import { looksLikeACopy, namePrefix, similarity, withoutCopySuffix } from './signature';
+
+/**
+ * The component analyser — `RULES.md` §6, M8.
+ *
+ * This category carries the registry's **highest weight** and its **least certain
+ * evidence**. Figma keeps no record that a node was ever detached — `RULES.md` calls it
+ * "unrecoverable metadata" — so `DSA-CMP-001` infers, and is `heuristic` for it.
+ *
+ * The tests that matter most are the refusals: a variant set reported once rather than
+ * a dozen times, two deliberately distinct components not called forks, an instance
+ * whose only overrides are text content left alone, and unknown data producing silence
+ * rather than a confident wrong answer.
+ */
+
+let counter = 0;
+
+function component(over: Partial<ComponentSnapshot> = {}): ComponentSnapshot {
+  return {
+    mainComponentId: null,
+    mainComponentResolution: 'not-applicable',
+    isRemote: false,
+    overrideCount: 0,
+    isVariant: false,
+    hasDescription: true,
+    ...over,
+  };
+}
+
+function node(over: Partial<NodeSnapshot> = {}): NodeSnapshot {
+  counter += 1;
+  return {
+    id: `n${String(counter)}`,
+    name: 'Layer',
+    type: 'FRAME',
+    pageIndex: 0,
+    depth: 1,
+    visible: true,
+    effectivelyHidden: false,
+    locked: false,
+    opacity: 1,
+    effectiveOpacity: 1,
+    width: 120,
+    height: 40,
+    fills: [],
+    strokes: [],
+    strokeWeights: null,
+    corners: null,
+    styles: { fill: null, stroke: null, text: null, effect: null, grid: null },
+    boundVariables: { byField: {}, cornerRadiusFullyBound: false, strokeWeightFullyBound: false },
+    autoLayout: null,
+    text: null,
+    component: null,
+    insideInstance: false,
+    childCount: 0,
+    hasVisibleEffects: false,
+    ...over,
+  };
+}
+
+/** A component definition with two children — the shape most fixtures reuse. */
+const definition = (name: string, over: Partial<NodeSnapshot> = {}): readonly NodeSnapshot[] => [
+  node({
+    name,
+    type: 'COMPONENT',
+    childCount: 2,
+    component: component({ exposedPropertyCount: 1 }),
+    ...over,
+  }),
+  node({ type: 'TEXT' }),
+  node({ type: 'FRAME' }),
+];
+
+function snapshot(nodes: readonly NodeSnapshot[], parentIndex: readonly number[]): FileSnapshot {
+  return {
+    schemaVersion: 1,
+    capturedAt: '2026-08-16T00:00:00.000Z',
+    scope: { kind: 'file' },
+    fileName: 'Design System',
+    stats: {
+      nodesVisited: nodes.length,
+      pagesScanned: 1,
+      durationMs: 0,
+      truncated: false,
+      truncatedReason: null,
+      excludedCount: 0,
+    },
+    eligibleNodes: { colour: 0, typography: 0, layout: 0, spacing: 0, component: 0, variable: 0 },
+    pages: [{ id: 'p', name: 'Components', nodeCount: nodes.length }],
+    nodes,
+    parentIndex,
+    localStyles: [],
+    localVariables: [],
+    variableCollections: [],
+  };
+}
+
+/** Two definitions side by side, each with its own two children. */
+function twoDefinitions(a: string, b: string, over: Partial<NodeSnapshot> = {}): FileSnapshot {
+  const nodes = [...definition(a), ...definition(b, over)];
+  return snapshot(nodes, [NO_PARENT, 0, 0, NO_PARENT, 3, 3]);
+}
+
+const run = (file: FileSnapshot, project: ProjectSettings = DEFAULT_PROJECT_SETTINGS) =>
+  analyseComponent(file, {
+    project,
+    performance: DEFAULT_USER_SETTINGS.performance,
+    eligibility: runExclusionPipeline(file, project),
+  });
+
+const of = (
+  file: FileSnapshot,
+  ruleId: string,
+  project: ProjectSettings = DEFAULT_PROJECT_SETTINGS,
+) => run(file, project).issues.filter((issue) => issue.ruleId === ruleId);
+
+// ── the signature helpers ──────────────────────────────────────────────────
+
+describe('name helpers', () => {
+  it.each([
+    ['Button 2', 'Button'],
+    ['Button Copy', 'Button'],
+    ['Button copy 3', 'Button'],
+    ['Button (copy)', 'Button'],
+    ['Button (2)', 'Button'],
+  ])('strips the copy marker from %s', (input, expected) => {
+    expect(withoutCopySuffix(input)).toBe(expected);
+    expect(looksLikeACopy(input)).toBe(true);
+  });
+
+  it('leaves a name that merely ends in a word alone', () => {
+    expect(withoutCopySuffix('Button Primary')).toBe('Button Primary');
+    expect(looksLikeACopy('Button Primary')).toBe(false);
+  });
+
+  it('reads a slash-delimited family', () => {
+    expect(namePrefix('Button/Primary')).toBe('Button');
+    expect(namePrefix('Form/Field/Text')).toBe('Form/Field');
+    expect(namePrefix('Button')).toBeNull();
+    expect(namePrefix('/Orphan')).toBeNull();
+  });
+});
+
+// ── DSA-CMP-005 ────────────────────────────────────────────────────────────
+
+describe('DSA-CMP-005 — missing description', () => {
+  it('flags a component with no description', () => {
+    const file = snapshot(
+      definition('Button', { component: component({ hasDescription: false }) }).slice(),
+      [NO_PARENT, 0, 0],
+    );
+    expect(of(file, 'DSA-CMP-005')).toHaveLength(1);
+  });
+
+  it('says nothing when a description is set', () => {
+    const file = snapshot(definition('Button').slice(), [NO_PARENT, 0, 0]);
+    expect(of(file, 'DSA-CMP-005')).toHaveLength(0);
+  });
+
+  it('reports a variant set once, not once per member', () => {
+    // `RULES.md`: "the set carries the description, so evaluating each variant would
+    // report the same omission a dozen times."
+    const nodes = [
+      node({
+        name: 'Button',
+        type: 'COMPONENT_SET',
+        childCount: 3,
+        component: component({ hasDescription: false }),
+      }),
+      node({
+        name: 'Button/Primary',
+        type: 'COMPONENT',
+        component: component({ hasDescription: false, isVariant: true }),
+      }),
+      node({
+        name: 'Button/Secondary',
+        type: 'COMPONENT',
+        component: component({ hasDescription: false, isVariant: true }),
+      }),
+      node({
+        name: 'Button/Tertiary',
+        type: 'COMPONENT',
+        component: component({ hasDescription: false, isVariant: true }),
+      }),
+    ];
+    const issues = of(snapshot(nodes, [NO_PARENT, 0, 0, 0]), 'DSA-CMP-005');
+
+    expect(issues).toHaveLength(1);
+    expect(issues[0]?.detail).toContain('Button');
+  });
+
+  it('does not score — advisory only', () => {
+    expect(getRule('DSA-CMP-005').scoring.scores).toBe(false);
+  });
+});
+
+// ── DSA-CMP-006 ────────────────────────────────────────────────────────────
+
+describe('DSA-CMP-006 — no component properties', () => {
+  const withEditable = (exposed: number | undefined) => {
+    const parent = node({
+      name: 'Card',
+      type: 'COMPONENT',
+      childCount: 2,
+      component: component(exposed === undefined ? {} : { exposedPropertyCount: exposed }),
+    });
+    return snapshot(
+      [parent, node({ type: 'TEXT' }), node({ type: 'INSTANCE' })],
+      [NO_PARENT, 0, 0],
+    );
+  };
+
+  it('flags a component with editable content and nothing exposed', () => {
+    const [issue] = of(withEditable(0), 'DSA-CMP-006');
+    expect(issue?.title).toBe('Component has no component properties');
+    expect(issue?.detail).toContain('2 editable layers');
+  });
+
+  it('says nothing when properties are exposed', () => {
+    expect(of(withEditable(3), 'DSA-CMP-006')).toHaveLength(0);
+  });
+
+  it('unknown property data is silence, never an accusation', () => {
+    // `componentPropertyDefinitions` throws when read on a variant, so the collector
+    // may have been unable to ask. Absent must not read as "exposes none".
+    expect(of(withEditable(undefined), 'DSA-CMP-006')).toHaveLength(0);
+  });
+
+  it('says nothing about a component with no editable content', () => {
+    const parent = node({
+      name: 'Divider',
+      type: 'COMPONENT',
+      childCount: 1,
+      component: component({ exposedPropertyCount: 0 }),
+    });
+    const file = snapshot([parent, node({ type: 'RECTANGLE' })], [NO_PARENT, 0]);
+    expect(of(file, 'DSA-CMP-006')).toHaveLength(0);
+  });
+
+  it('does not score, and is heuristic', () => {
+    expect(getRule('DSA-CMP-006').scoring.scores).toBe(false);
+    expect(getRule('DSA-CMP-006').confidence).toBe('heuristic');
+  });
+});
+
+// ── DSA-CMP-003 ────────────────────────────────────────────────────────────
+
+describe('DSA-CMP-003 — override sprawl', () => {
+  const instance = (overridden: number | undefined) =>
+    snapshot(
+      [
+        node({
+          name: 'Card',
+          type: 'INSTANCE',
+          component: component(
+            overridden === undefined ? {} : { overriddenFieldCount: overridden },
+          ),
+        }),
+      ],
+      [NO_PARENT],
+    );
+
+  it('flags an instance past the limit', () => {
+    const [issue] = of(instance(9), 'DSA-CMP-003');
+    expect(issue?.title).toBe('9 overrides on one instance');
+    expect(issue?.detail).toContain(
+      'Text content and declared component properties are not counted',
+    );
+  });
+
+  it('holds at the limit and fires past it', () => {
+    // Default `overrideSprawlCount` is 5, and the rule says "more than N".
+    expect(of(instance(5), 'DSA-CMP-003')).toHaveLength(0);
+    expect(of(instance(6), 'DSA-CMP-003')).toHaveLength(1);
+  });
+
+  it('counts fields, not overridden descendants', () => {
+    // Locked 16 August 2026. The collector sums qualifying fields across every
+    // overridden descendant, so six fields on one child is sprawl.
+    expect(of(instance(6), 'DSA-CMP-003')[0]?.title).toBe('6 overrides on one instance');
+  });
+
+  it('unknown override data is silence', () => {
+    expect(of(instance(undefined), 'DSA-CMP-003')).toHaveLength(0);
+  });
+
+  it('says nothing about a component definition', () => {
+    const file = snapshot(definition('Button').slice(), [NO_PARENT, 0, 0]);
+    expect(of(file, 'DSA-CMP-003')).toHaveLength(0);
+  });
+});
+
+// ── DSA-CMP-002 ────────────────────────────────────────────────────────────
+
+describe('DSA-CMP-002 — duplicate components', () => {
+  it('flags a copy-suffixed pair', () => {
+    const [issue] = of(twoDefinitions('Button', 'Button 2'), 'DSA-CMP-002');
+    expect(issue?.title).toContain('Button');
+    expect(issue?.detail).toContain('copy suffix');
+  });
+
+  it('flags a structural match even when the names differ', () => {
+    // The fork that was renamed afterwards — the case name evidence alone misses.
+    const [issue] = of(twoDefinitions('Button', 'Btn'), 'DSA-CMP-002');
+    expect(issue?.detail).toContain('structure and dimensions match');
+  });
+
+  it('leaves two genuinely different components alone', () => {
+    const file = twoDefinitions('Button', 'Avatar', { width: 640, height: 480 });
+    expect(of(file, 'DSA-CMP-002')).toHaveLength(0);
+  });
+
+  it('does not report two components that merely share a name', () => {
+    // Same base name but neither carries a copy marker, and their structures differ.
+    const file = twoDefinitions('Button', 'Button', { width: 900, height: 700 });
+    expect(of(file, 'DSA-CMP-002')).toHaveLength(0);
+  });
+
+  it('ignores members of a variant set, which are supposed to be alike', () => {
+    const nodes = [
+      node({ name: 'Button', type: 'COMPONENT_SET', childCount: 2, component: component() }),
+      node({ name: 'Button/Primary', type: 'COMPONENT', component: component() }),
+      node({ name: 'Button/Primary 2', type: 'COMPONENT', component: component() }),
+    ];
+    expect(of(snapshot(nodes, [NO_PARENT, 0, 0]), 'DSA-CMP-002')).toHaveLength(0);
+  });
+
+  it('produces a stable cluster fingerprint whatever the order', () => {
+    const build = () => {
+      counter = 0;
+      return twoDefinitions('Button', 'Button 2');
+    };
+    expect(of(build(), 'DSA-CMP-002')[0]?.fingerprint).toBe(
+      of(build(), 'DSA-CMP-002')[0]?.fingerprint,
+    );
+  });
+
+  it('reports a pair once, not twice', () => {
+    expect(of(twoDefinitions('Button', 'Button Copy'), 'DSA-CMP-002')).toHaveLength(1);
+  });
+});
+
+// ── DSA-CMP-004 ────────────────────────────────────────────────────────────
+
+describe('DSA-CMP-004 — should be a variant set', () => {
+  it('flags a slash family of comparable standalone components', () => {
+    const [issue] = of(twoDefinitions('Button/Primary', 'Button/Secondary'), 'DSA-CMP-004');
+    expect(issue?.title).toBe('Button should be a variant set');
+    expect(issue?.occurrenceCount).toBe(2);
+  });
+
+  it('says nothing when the family is already a set', () => {
+    const nodes = [
+      node({ name: 'Button', type: 'COMPONENT_SET', childCount: 2, component: component() }),
+      node({ name: 'Button/Primary', type: 'COMPONENT', component: component() }),
+      node({ name: 'Button/Secondary', type: 'COMPONENT', component: component() }),
+    ];
+    expect(of(snapshot(nodes, [NO_PARENT, 0, 0]), 'DSA-CMP-004')).toHaveLength(0);
+  });
+
+  it('says nothing about a folder of genuinely different components', () => {
+    // Slash-naming is how many teams organise a library without intending variants.
+    // "with comparable structure" is what separates the two cases.
+    const nodes = [
+      node({ name: 'Icons/Chevron', type: 'COMPONENT', childCount: 1, component: component() }),
+      node({ type: 'VECTOR' }),
+      node({
+        name: 'Icons/Illustration',
+        type: 'COMPONENT',
+        childCount: 3,
+        width: 800,
+        height: 600,
+        component: component(),
+      }),
+      node({ type: 'RECTANGLE' }),
+      node({ type: 'TEXT' }),
+      node({ type: 'FRAME' }),
+    ];
+    const file = snapshot(nodes, [NO_PARENT, 0, NO_PARENT, 2, 2, 2]);
+    expect(of(file, 'DSA-CMP-004')).toHaveLength(0);
+  });
+
+  it('needs at least two members', () => {
+    const file = snapshot(definition('Button/Primary').slice(), [NO_PARENT, 0, 0]);
+    expect(of(file, 'DSA-CMP-004')).toHaveLength(0);
+  });
+});
+
+// ── DSA-CMP-001 ────────────────────────────────────────────────────────────
+
+describe('DSA-CMP-001 — probable detached instance', () => {
+  /** A component, and a plain frame built exactly like it. */
+  const detachedLike = (frameName: string, over: Partial<NodeSnapshot> = {}) => {
+    const nodes = [
+      ...definition('Card'),
+      node({ name: frameName, type: 'FRAME', childCount: 2, ...over }),
+      node({ type: 'TEXT' }),
+      node({ type: 'FRAME' }),
+    ];
+    return snapshot(nodes, [NO_PARENT, 0, 0, NO_PARENT, 3, 3]);
+  };
+
+  it('flags a frame that closely matches a component', () => {
+    const [issue] = of(detachedLike('Card'), 'DSA-CMP-001');
+    expect(issue?.title).toBe('Probable detached instance');
+    expect(issue?.detail).toContain('may be a detached instance');
+  });
+
+  it('hedges, because Figma keeps no record of detachment', () => {
+    // `RULES.md` is explicit that this is inference. The wording is what keeps an
+    // inferential rule trustworthy, so it is pinned rather than left to drift.
+    expect(of(detachedLike('Card'), 'DSA-CMP-001')[0]?.detail).toContain(
+      'Figma keeps no record of detachment',
+    );
+  });
+
+  it('leaves an unrelated frame alone', () => {
+    expect(of(detachedLike('Sidebar', { width: 900, height: 700 }), 'DSA-CMP-001')).toHaveLength(0);
+  });
+
+  it('never flags an instance — an instance is attached by definition', () => {
+    const file = detachedLike('Card', { type: 'INSTANCE', component: component() });
+    expect(of(file, 'DSA-CMP-001')).toHaveLength(0);
+  });
+
+  it('never flags the component it matched against', () => {
+    const issues = of(detachedLike('Card'), 'DSA-CMP-001');
+    expect(issues.length).toBeGreaterThan(0);
+    for (const issue of issues) {
+      for (const occurrence of issue.occurrences) expect(occurrence.type).not.toBe('COMPONENT');
+    }
+  });
+
+  it('is heuristic, so it is withheld from list and score by default', () => {
+    // Lowered from `probable` at M8: the registry's highest-weighted rule, working on
+    // inference that has never been validated against a real file.
+    expect(getRule('DSA-CMP-001').confidence).toBe('heuristic');
+    expect(getRule('DSA-CMP-001').scoring).toEqual({ scores: true, weight: 4 });
+  });
+});
+
+// ── populations, determinism, volume ───────────────────────────────────────
+
+describe('populations and edges', () => {
+  it('an empty file produces nothing', () => {
+    expect(run(snapshot([], [])).issues).toEqual([]);
+  });
+
+  it('a file with no components produces nothing', () => {
+    expect(run(snapshot([node(), node()], [NO_PARENT, NO_PARENT])).issues).toEqual([]);
+  });
+
+  it('two rules may report the same component independently', () => {
+    // A description-less component that also exposes no properties is two separate
+    // facts. `RULES.md` defines no relationship, and detection rules do not suppress
+    // each other — the locked TYP-001/003 principle.
+    const parent = node({
+      name: 'Card',
+      type: 'COMPONENT',
+      childCount: 1,
+      component: component({ hasDescription: false, exposedPropertyCount: 0 }),
+    });
+    const file = snapshot([parent, node({ type: 'TEXT' })], [NO_PARENT, 0]);
+
+    expect(of(file, 'DSA-CMP-005')).toHaveLength(1);
+    expect(of(file, 'DSA-CMP-006')).toHaveLength(1);
+  });
+
+  it('is deterministic across identical runs', () => {
+    const build = () => {
+      counter = 0;
+      return twoDefinitions('Button', 'Button 2');
+    };
+    const fingerprints = (file: FileSnapshot) => run(file).issues.map((i) => i.fingerprint);
+    expect(fingerprints(build())).toEqual(fingerprints(build()));
+  });
+
+  it('bucketing keeps a large library linear rather than quadratic', () => {
+    // 400 components across 40 distinct shapes. Compared naively that is 80,000 pairs;
+    // bucketed it is 40 buckets of 10, so 1,800 — the point of `DESIGN_REVIEW.md` §E1.
+    const nodes: NodeSnapshot[] = [];
+    const parents: number[] = [];
+
+    for (let i = 0; i < 400; i += 1) {
+      const shape = i % 40;
+      parents.push(nodes.length);
+      nodes.push(
+        node({
+          name: `Component ${String(i)}`,
+          type: 'COMPONENT',
+          width: 100 + shape * 10,
+          height: 40 + shape,
+          childCount: 1 + (shape % 3),
+          component: component({ exposedPropertyCount: 1 }),
+        }),
+      );
+      for (let k = 0; k <= shape % 3; k += 1) {
+        nodes.push(node({ type: k % 2 === 0 ? 'TEXT' : 'FRAME' }));
+      }
+    }
+
+    const parentIndex = nodes.map(() => NO_PARENT);
+    let current = -1;
+    for (let i = 0; i < nodes.length; i += 1) {
+      if (parents.includes(i)) current = i;
+      else parentIndex[i] = current;
+    }
+
+    const started = Date.now();
+    const result = run(snapshot(nodes, parentIndex));
+
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(result.issues.every((issue) => Number.isFinite(issue.occurrenceCount))).toBe(true);
+  });
+});
+
+/**
+ * The degenerate inputs.
+ *
+ * Every one of these is a shape a real file can produce — a zero-size node, an
+ * unnamed layer, a component with no children — and each takes a branch the happy
+ * path never reaches. They are pinned because an inference rule that throws or
+ * returns `NaN` on a malformed node is worse than one that says nothing.
+ */
+describe('the similarity metric under degenerate input', () => {
+  const pair = (a: Partial<NodeSnapshot>, b: Partial<NodeSnapshot>, kids = 0) => {
+    const nodes = [node({ type: 'COMPONENT', childCount: kids, ...a })];
+    for (let i = 0; i < kids; i += 1) nodes.push(node({ type: 'TEXT' }));
+    const offset = nodes.length;
+    nodes.push(node({ type: 'COMPONENT', childCount: kids, ...b }));
+    for (let i = 0; i < kids; i += 1) nodes.push(node({ type: 'TEXT' }));
+
+    const parentIndex = nodes.map((_, i) =>
+      i === 0 || i === offset ? NO_PARENT : i < offset ? 0 : offset,
+    );
+    return { file: snapshot(nodes, parentIndex), a: 0, b: offset };
+  };
+
+  it('treats two childless components as structurally identical', () => {
+    const { file, a, b } = pair({ name: 'One' }, { name: 'Two' });
+    const match = similarity(file, childIndex(file), a, b);
+
+    expect(match.structure).toBe(1);
+    expect(Number.isFinite(match.score)).toBe(true);
+  });
+
+  it('does not divide by zero on a zero-size node', () => {
+    const { file, a, b } = pair(
+      { name: 'A', width: 0, height: 0 },
+      { name: 'B', width: 0, height: 0 },
+    );
+    const match = similarity(file, childIndex(file), a, b);
+
+    expect(match.size).toBe(1);
+    expect(Number.isFinite(match.score)).toBe(true);
+  });
+
+  it('scores a large size difference near zero rather than negative', () => {
+    const { file, a, b } = pair({ width: 10, height: 10 }, { width: 10_000, height: 10_000 });
+    expect(similarity(file, childIndex(file), a, b).size).toBeGreaterThanOrEqual(0);
+  });
+
+  it('treats two unnamed layers as name-identical', () => {
+    const { file, a, b } = pair({ name: '' }, { name: '' });
+    expect(similarity(file, childIndex(file), a, b).name).toBe(1);
+  });
+
+  it('returns a zero score for an index that is not in the snapshot', () => {
+    const { file, a } = pair({}, {});
+    const match = similarity(file, childIndex(file), a, 9_999);
+
+    expect(match).toEqual({ score: 0, structural: 0, structure: 0, styles: 0, size: 0, name: 0 });
+  });
+
+  it('separates two components whose children are styled differently', () => {
+    // The "resolved styles" element of CMP-002's signature. Same skeleton, same size,
+    // different fills — which is a badge and a chip, not a fork.
+    const nodes = [
+      node({ name: 'Badge', type: 'COMPONENT', childCount: 1 }),
+      node({
+        type: 'FRAME',
+        fills: [{ kind: 'solid', visible: true, opacity: 1, colour: { r: 1, g: 0, b: 0, a: 1 } }],
+      }),
+      node({ name: 'Chip', type: 'COMPONENT', childCount: 1 }),
+      node({
+        type: 'FRAME',
+        fills: [{ kind: 'solid', visible: true, opacity: 1, colour: { r: 0, g: 0, b: 1, a: 1 } }],
+      }),
+    ];
+    const file = snapshot(nodes, [NO_PARENT, 0, NO_PARENT, 2]);
+    const match = similarity(file, childIndex(file), 0, 2);
+
+    expect(match.structure).toBe(1);
+    expect(match.styles).toBe(0);
+    expect(match.structural).toBeLessThan(
+      DEFAULT_PROJECT_SETTINGS.detection.thresholds.componentSimilarity,
+    );
+  });
+
+  it('matches children that share a fill style id', () => {
+    const styled = (id: string) =>
+      node({
+        type: 'FRAME',
+        styles: { fill: id, stroke: null, text: null, effect: null, grid: null },
+      });
+    const nodes = [
+      node({ name: 'A', type: 'COMPONENT', childCount: 1 }),
+      styled('S:1'),
+      node({ name: 'B', type: 'COMPONENT', childCount: 1 }),
+      styled('S:1'),
+    ];
+    const file = snapshot(nodes, [NO_PARENT, 0, NO_PARENT, 2]);
+
+    expect(similarity(file, childIndex(file), 0, 2).styles).toBe(1);
+  });
+});
+
+describe('rules under degenerate input', () => {
+  it('ignores a definition whose component payload is missing', () => {
+    // `component` is `null` on anything that is not componentish. A rule reaching for
+    // it must not assume the collector filled it in.
+    const file = snapshot([node({ type: 'COMPONENT', component: null })], [NO_PARENT]);
+    expect(run(file).issues).toEqual([]);
+  });
+
+  it('flags a top-level component set with no description', () => {
+    const file = snapshot(
+      [
+        node({
+          name: 'Button',
+          type: 'COMPONENT_SET',
+          component: component({ hasDescription: false }),
+        }),
+      ],
+      [NO_PARENT],
+    );
+    expect(of(file, 'DSA-CMP-005')).toHaveLength(1);
+  });
+
+  it('treats a parent index outside the snapshot as no parent', () => {
+    const file = snapshot(
+      [
+        node({
+          name: 'Orphan',
+          type: 'COMPONENT',
+          component: component({ hasDescription: false }),
+        }),
+      ],
+      [42],
+    );
+    expect(() => run(file)).not.toThrow();
+  });
+
+  it('says nothing about a single component with a slash name', () => {
+    const file = snapshot(
+      [node({ name: 'Button/Only', type: 'COMPONENT', component: component() })],
+      [NO_PARENT],
+    );
+    expect(of(file, 'DSA-CMP-004')).toHaveLength(0);
+  });
+});

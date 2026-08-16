@@ -218,7 +218,16 @@ export function syntheticPages(options: SyntheticOptions): readonly WalkablePage
   const nextId = ids();
   const hiddenEvery = options.hiddenEvery ?? 0;
 
-  const perPage = Math.ceil(target / pageCount);
+  // Built once, up front, and **counted against the target** — the generator promises
+  // never to exceed the node budget, and a library bolted on afterwards would quietly
+  // break that on every benchmark run.
+  const library = componentLibrary(nextId, palette);
+  // Reserved from the budget rather than added to `produced`: `perPage` divides the
+  // budget too, so seeding the counter alone let page one refill the space the library
+  // had taken and overshoot by exactly the amount reserved.
+  const budget = Math.max(0, target - countSubtree(library));
+
+  const perPage = Math.ceil(budget / pageCount);
   const pages: WalkablePage[] = [];
   let produced = 0;
 
@@ -226,7 +235,7 @@ export function syntheticPages(options: SyntheticOptions): readonly WalkablePage
     const sections: CollectableNode[] = [];
     let onPage = 0;
 
-    while (onPage < perPage && produced < target) {
+    while (onPage < perPage && produced < budget) {
       const cards: CollectableNode[] = [];
       let inSection = 1;
 
@@ -234,7 +243,7 @@ export function syntheticPages(options: SyntheticOptions): readonly WalkablePage
       // point is a stable shape, not a realistic information architecture.
       for (
         let c = 0;
-        c < 8 && onPage + inSection < perPage && produced + inSection < target;
+        c < 8 && onPage + inSection < perPage && produced + inSection < budget;
         c += 1
       ) {
         const rows: CollectableNode[] = [];
@@ -244,7 +253,7 @@ export function syntheticPages(options: SyntheticOptions): readonly WalkablePage
           const index = produced + inSection + inCard;
           const built = row(nextId, index, rand, palette, hiddenEvery > 0 && r % hiddenEvery === 0);
           const size = rowSize(index, built.children?.[0]?.children?.length ?? 0);
-          if (produced + inSection + inCard + size > target) break;
+          if (produced + inSection + inCard + size > budget) break;
           rows.push(built);
           inCard += size;
         }
@@ -282,7 +291,10 @@ export function syntheticPages(options: SyntheticOptions): readonly WalkablePage
         // shadow, so it is load-bearing rather than redundant.
         // Cards run 0..7 within a section, so both branches are reachable: one plain
         // wrapper and one shadowed wrapper per full section.
-        if (c % 4 === 3) {
+        // Budget-checked, because this runs *after* the card loop's own guard and so
+        // could otherwise push the tree one node past the target — which it did, by
+        // exactly one, from M7 until the component library made it visible.
+        if (c % 4 === 3 && produced + inSection + 1 <= budget) {
           const shadowed = c === 7;
           const card = cards.pop();
           if (card !== undefined) {
@@ -332,6 +344,9 @@ export function syntheticPages(options: SyntheticOptions): readonly WalkablePage
       produced += inSection;
     }
 
+    // One component library on the first page — a real file has one, not one per page.
+    if (p === 0) sections.unshift(library);
+
     pages.push({
       id: `page-${String(p)}`,
       name: `Page ${String(p + 1)}`,
@@ -341,6 +356,120 @@ export function syntheticPages(options: SyntheticOptions): readonly WalkablePage
   }
 
   return pages;
+}
+
+/**
+ * A small component library, so the Component rules have something real to read — M8.
+ *
+ * Built to exercise each rule deliberately rather than by accident:
+ *
+ * - `Badge` and `Badge 2` — a copy-suffixed fork for `DSA-CMP-002`
+ * - `Chip/Small` and `Chip/Large` — a slash family that never became a set, `-004`
+ * - `Tag` — described and parameterised, so it is the negative control for `-005`/`-006`
+ * - `Note` — no description, no exposed properties, editable content: `-005` and `-006`
+ * - `Badge (detached)` — a plain frame built exactly like `Badge`, for `-001`
+ *
+ * The detached-looking frame is the one that matters. `DSA-CMP-001` is the registry's
+ * highest-weighted rule and works purely by inference, so a fixture that never
+ * exercises it would leave it in exactly the position `DSA-LAY-003` was in before the
+ * real-Figma pass caught its systemic false positive.
+ */
+function componentLibrary(nextId: () => string, palette: number): CollectableNode {
+  const label = (name: string): CollectableNode => ({
+    id: nextId(),
+    name,
+    type: 'TEXT',
+    visible: true,
+    width: 48,
+    height: 16,
+    fills: solid(1, palette),
+    fontSize: 12,
+    fontName: { family: 'Inter', style: 'Regular' },
+    characters: name,
+    textAlignHorizontal: 'LEFT',
+    lineHeight: { unit: 'PERCENT', value: 140 },
+    letterSpacing: { unit: 'PERCENT', value: 0 },
+  });
+
+  /**
+   * Each component gets its own tint and size, because real ones do.
+   *
+   * The first version of this fixture gave every component the same skeleton, fill and
+   * dimensions, and `DSA-CMP-002` duly reported all fifteen pairs. A fixture artefact —
+   * but it exposed a real omission in the signature, which was missing the "resolved
+   * styles" element `RULES.md` names. Components that differ is the realistic case; the
+   * one deliberate fork below is the finding.
+   */
+  const body = (tint: number): CollectableNode[] => [
+    label('Label'),
+    {
+      id: nextId(),
+      name: 'Dot',
+      type: 'ELLIPSE',
+      visible: true,
+      width: 8,
+      height: 8,
+      fills: solid(tint, palette),
+    },
+  ];
+
+  const shell = (
+    name: string,
+    type: string,
+    tint: number,
+    width: number,
+    extra: Record<string, unknown> = {},
+  ): CollectableNode => ({
+    id: nextId(),
+    name,
+    type,
+    visible: true,
+    width,
+    height: 24,
+    fills: solid(tint, palette),
+    cornerRadius: 12,
+    children: body(tint),
+    ...extra,
+  });
+
+  return {
+    id: nextId(),
+    name: 'Library',
+    type: 'FRAME',
+    visible: true,
+    width: 1440,
+    height: 200,
+    fills: [],
+    children: [
+      // `-002`: a copy-suffixed fork of an otherwise identical component.
+      shell('Badge', 'COMPONENT', 3, 96, {
+        description: 'A status badge.',
+        componentPropertyDefinitions: { Label: {} },
+      }),
+      shell('Badge 2', 'COMPONENT', 3, 96, {
+        description: 'A status badge.',
+        componentPropertyDefinitions: { Label: {} },
+      }),
+      // `-004`: a slash family of comparable standalone components.
+      shell('Chip/Small', 'COMPONENT', 5, 64, {
+        description: 'A chip.',
+        componentPropertyDefinitions: { Label: {} },
+      }),
+      shell('Chip/Large', 'COMPONENT', 5, 88, {
+        description: 'A chip.',
+        componentPropertyDefinitions: { Label: {} },
+      }),
+      // The negative control: documented and parameterised, so neither -005 nor -006.
+      shell('Tag', 'COMPONENT', 7, 128, {
+        description: 'A tag.',
+        componentPropertyDefinitions: { Label: {} },
+      }),
+      // `-005` and `-006`: undocumented, unparameterised, editable content inside.
+      shell('Note', 'COMPONENT', 9, 160, { description: '  ', componentPropertyDefinitions: {} }),
+      // `-001`: a plain frame built exactly like `Badge`.
+      shell('Badge (detached)', 'FRAME', 3, 96),
+    ],
+  };
 }
 
 /**
@@ -410,6 +539,13 @@ function positioned(node: CollectableNode, x: number, y: number): CollectableNod
   }
 
   return { ...node, absoluteBoundingBox: box, children: placed };
+}
+
+/** Nodes in one subtree, including the root. */
+function countSubtree(node: CollectableNode): number {
+  let total = 1;
+  for (const child of node.children ?? []) total += countSubtree(child);
+  return total;
 }
 
 /** Total nodes in a tree. Used to report what was actually built, not what was asked for. */

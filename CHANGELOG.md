@@ -24,6 +24,25 @@ Worse than a miscount: the rule's advice is _"set it to hug"_, which on such a f
 
 ---
 
+## M8 — Component analyser · _implemented, unfrozen_
+
+Coverage becomes **5 of 6**. Colour, Typography, Spacing and Layout all frozen and unchanged. Variables remains Not checked.
+
+- All six `DSA-CMP-*` rules: probable detached instance · duplicate components · override sprawl · should be a variant set · missing description · no component properties.
+- **`DSA-CMP-001` ships `heuristic`, not `probable`.** `RULES.md`'s own clause promised to drop it "if the M3 spike shows the false-positive rate is unacceptable" — and that spike never ran, because the harness was removed when M2 closed. Shipping the registry's highest-weighted rule visible-and-scoring on unvalidated structural inference is the bet M7 lost with `DSA-LAY-003`. It is evaluated and tagged on every scan, and moves neither list nor score until a user opts in.
+- **Bucketed matching, per `DESIGN_REVIEW.md` §E1.** The naive reading — every candidate frame against every component — is 12 million subtree walks on a large file. An order-sensitive signature buckets first; the graded comparison runs only inside a bucket.
+- **Two collector gaps closed, both additive.** `overriddenFieldCount` reads `InstanceNode.overrides` and excludes `characters` and `componentProperties`, exactly the two classes CMP-003 names — the pre-existing `overrideCount` read `componentProperties`, which is the _intended_ properties and therefore precisely inverted. `exposedPropertyCount` reads `componentPropertyDefinitions` inside a `try`, because it throws on a variant; unknown is never zero.
+- **The signature omitted "resolved styles" and the fixture caught it.** `RULES.md` defines CMP-002's signature as "child type sequence, depth, **resolved styles**"; without the third element every component sharing a skeleton matched every other, and a six-component library produced all fifteen pairs. Name is deliberately _not_ in the structural score — it is CMP-002's separate alternative path, and folding it in would make a renamed fork unreachable.
+- A variant set is reported **once**, not once per member — CMP-005's own clause, and the same deference in CMP-004 and CMP-002.
+- The synthetic fixture gains a component library with a deliberate copy-suffixed fork, a slash family, a documented negative control, and a plain frame built exactly like a component so CMP-001 has something real to find.
+- Fixed a latent off-by-one: the M7 wrapper frames were added after the card loop's budget check and pushed the generator one node past its target. Invisible until the library made the total cross a round number.
+
+**Decisions locked** (see `TODO.md`): CMP-001 heuristic · CMP-003 counts fields not nodes · CMP-002's copy-suffix matching is specified detection, distinct from the locked no-name-heuristics rule for suppression.
+
+52 new tests, 1,042 total. **M8 remains unfrozen until real-Figma verification, including a heuristics-enabled pass for CMP-001.**
+
+---
+
 ## M7 — Layout · **FROZEN** 16 August 2026
 
 Real-Figma verification passed on the unchanged Community file.
