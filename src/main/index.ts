@@ -252,22 +252,7 @@ const handlers: Handlers = {
     // session's job is the traversal. `analyse` is pure and takes the eligibility the
     // session already computed, so nothing walks the file twice.
     const analysis = analyse(result.snapshot, {
-      // ─────────────────────────────────────────────────────────────────────
-      // TEMPORARY — M7 field verification, 16 August 2026. REVERT AFTER USE.
-      //
-      // `DSA-LAY-001` and `DSA-LAY-003` are `heuristic`, so `visibleIssues()`
-      // withholds them from the list *and* the score by default. That is correct
-      // shipping behaviour and it is why the frozen 86 / Layout 94 baseline never
-      // saw them — leaving three of the four Layout rules unproven on a real file.
-      //
-      // There is no UI toggle yet (`setSettings` is still a stub, `SETTINGS.md`
-      // §8.2 owns the control), so this call site is the only place to flip it.
-      // Scoped to the scan alone: `DEFAULT_PROJECT_SETTINGS` is untouched, so every
-      // test that asserts the shipping default still asserts `false`.
-      //
-      // Revert with:  git revert --no-edit <this commit>
-      // ─────────────────────────────────────────────────────────────────────
-      project: { ...DEFAULT_PROJECT_SETTINGS, showHeuristicFindings: true },
+      project: DEFAULT_PROJECT_SETTINGS,
       performance: perf,
       eligibility: result.eligibility,
     });
