@@ -191,7 +191,11 @@ describe('M7 · what a fourth analyser must not disturb', () => {
     const snapshot = await scan();
     const hidden = report(snapshot);
 
+    // Both heuristic Layout rules, not just one — `DSA-LAY-003` is the rule the real
+    // file actually surfaced, so a change to it must be unable to move the frozen
+    // default baseline. That is what makes the M7 freeze safe to keep.
     expect(hidden.summary.issues.some((i) => i.ruleId === 'DSA-LAY-001')).toBe(false);
+    expect(hidden.summary.issues.some((i) => i.ruleId === 'DSA-LAY-003')).toBe(false);
 
     const shown = analyse(snapshot, {
       project: { ...DEFAULT_PROJECT_SETTINGS, showHeuristicFindings: true },

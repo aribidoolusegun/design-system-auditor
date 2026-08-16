@@ -6,6 +6,24 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ---
 
+## M7 defect fix — `DSA-LAY-003` and filling children · 16 August 2026
+
+Found by the optional heuristic field-verification pass, which is the reason it was worth running.
+
+**The defect.** `DSA-LAY-003` reported 52 findings on the Community file. A child whose `layoutSizing*` is `FILL` stretches to its parent's inner box **by definition**, so `content + padding === parentSize` holds always — it evidences nothing about hand-sizing. The rule therefore fired on every fixed-size Auto Layout frame containing a filling child: text fields, buttons, cards, list rows — the dominant pattern in a design system. One of the reported examples was `Textfield/Multiline`.
+
+Worse than a miscount: the rule's advice is _"set it to hug"_, which on such a frame would collapse it to the child's intrinsic width and change the design. Advice that breaks the file is worse than no advice.
+
+**The fix.** `layoutSizingHorizontal` / `layoutSizingVertical` added to the collector; an axis with a filling in-flow child is no longer judged. Not a threshold change — a filling child makes the frame's hug size _indeterminate_, because the child's intrinsic minimum is not observable. Unknown remains not-a-violation, and absent sizing still permits the finding so older snapshots are unaffected.
+
+**The frozen baseline cannot have moved.** `DSA-LAY-003` is `heuristic`, and `visibleIssues()` filters heuristic findings _before_ scoring, so no `LAY-003` change can reach the default scan. Now pinned: the invariants file asserts both `LAY-001` and `LAY-003` are absent from a default report.
+
+**Also verified.** `LAY-001 = 0` and `LAY-002 = 0` are facts about the file, not registration failures — a new test builds one snapshot satisfying all four rules and asserts all four fire. The Colour 10→11 and Typography 58→59 movement is `DSA-COL-003` and `DSA-TYP-007`, both file-level heuristic rules that score nothing; their scores held at 90 and 77 throughout.
+
++4 tests, 999 total.
+
+---
+
 ## M7 — Layout · **FROZEN** 16 August 2026
 
 Real-Figma verification passed on the unchanged Community file.

@@ -325,6 +325,25 @@ export interface NodeSnapshot {
    * Optional: Figma only exposes it on children of Auto Layout frames.
    */
   readonly layoutPositioning?: 'AUTO' | 'ABSOLUTE';
+  /**
+   * How the node sizes itself on each axis — M7 field-verification fix.
+   *
+   * **`'FILL'` is why this exists.** A filling child stretches to its parent's inner
+   * box by definition, so `content + padding === parentSize` holds *always* and says
+   * nothing about whether anyone sized the parent by hand. Without this,
+   * `DSA-LAY-003` fired on every fixed-size Auto Layout frame with a filling child —
+   * the dominant pattern in a design system, and a case where its advice ("set it to
+   * hug") would collapse the frame to the child's intrinsic width and change the
+   * design.
+   *
+   * A filling child also makes the frame's hug size **indeterminate**: the child's
+   * intrinsic minimum is not observable, so the axis cannot be judged at all.
+   *
+   * Optional — Figma exposes these only on Auto Layout frames, their children and
+   * text nodes. Absent means unknown, and unknown is never a violation.
+   */
+  readonly layoutSizingHorizontal?: 'FIXED' | 'HUG' | 'FILL';
+  readonly layoutSizingVertical?: 'FIXED' | 'HUG' | 'FILL';
 
   /**
    * **Optional, added at M2.3.** Whether this frame clips its children.

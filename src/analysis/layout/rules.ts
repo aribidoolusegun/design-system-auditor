@@ -149,6 +149,18 @@ export function ruleGroupInsteadOfFrame(input: LayoutInput): readonly Issue[] {
  *
  * The point is that it *looks* right and stops being right the moment the content
  * changes, which no static review catches.
+ *
+ * **A filling child disqualifies its axis** — found by the real-Figma heuristic pass,
+ * 16 August 2026. A child with `layoutSizing* === 'FILL'` stretches to the parent's
+ * inner box *by definition*, so `content + padding === parentSize` holds always and
+ * evidences nothing about hand-sizing. It also makes the frame's hug size
+ * indeterminate, because the child's intrinsic minimum is not observable.
+ *
+ * Left in, the rule fired on every fixed-size Auto Layout frame with a filling child —
+ * text fields, buttons, cards, list rows, the dominant pattern in a design system —
+ * and told the user to set it to hug, which would collapse the frame to the child's
+ * intrinsic width and change the design. Advice that breaks the file is worse than no
+ * advice at all.
  */
 export function ruleFixedWhereHugFits(input: LayoutInput): readonly Issue[] {
   const issues: Issue[] = [];
@@ -169,6 +181,11 @@ export function ruleFixedWhereHugFits(input: LayoutInput): readonly Issue[] {
     const offenders: string[] = [];
 
     if (layout.counterAxisSizing === 'FIXED' || layout.primaryAxisSizing === 'FIXED') {
+      // An axis with a filling child cannot be judged: the equality is guaranteed by
+      // the fill rather than earned by hand-sizing, and the hug size is unknowable.
+      const fillsWidth = kids.some((kid) => kid.node.layoutSizingHorizontal === 'FILL');
+      const fillsHeight = kids.some((kid) => kid.node.layoutSizingVertical === 'FILL');
+
       const horizontal = extentOf(boxes, 'x');
       const vertical = extentOf(boxes, 'y');
 
@@ -179,6 +196,7 @@ export function ruleFixedWhereHugFits(input: LayoutInput): readonly Issue[] {
 
       if (
         fixedWidth === 'FIXED' &&
+        !fillsWidth &&
         horizontal !== null &&
         closeEnough(
           horizontal.max - horizontal.min + layout.paddingLeft + layout.paddingRight,
@@ -190,6 +208,7 @@ export function ruleFixedWhereHugFits(input: LayoutInput): readonly Issue[] {
 
       if (
         fixedHeight === 'FIXED' &&
+        !fillsHeight &&
         vertical !== null &&
         closeEnough(
           vertical.max - vertical.min + layout.paddingTop + layout.paddingBottom,

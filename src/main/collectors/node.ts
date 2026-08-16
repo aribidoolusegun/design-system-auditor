@@ -53,6 +53,8 @@ export interface CollectableNode {
 
   readonly effects?: unknown;
   readonly layoutPositioning?: unknown;
+  readonly layoutSizingHorizontal?: unknown;
+  readonly layoutSizingVertical?: unknown;
 
   readonly fills?: unknown;
   readonly strokes?: unknown;
@@ -234,6 +236,19 @@ function collectHasVisibleEffects(value: unknown): boolean | undefined {
   }
 
   return false;
+}
+
+/**
+ * One axis of `layoutSizing*`, narrowed against the three documented values.
+ *
+ * Narrowed rather than cast: an unrecognised string means "unknown", and unknown must
+ * not be smuggled through as a value `DSA-LAY-003` would then trust.
+ */
+function sizing(
+  key: 'layoutSizingHorizontal' | 'layoutSizingVertical',
+  value: unknown,
+): Record<string, 'FIXED' | 'HUG' | 'FILL'> {
+  return value === 'FIXED' || value === 'HUG' || value === 'FILL' ? { [key]: value } : {};
 }
 
 /** The four corner keys an aggregate `cornerRadius` write decomposes into. */
@@ -467,6 +482,8 @@ export function collectNode(node: CollectableNode, context: NodeContext): NodeSn
     styles: collectStyles(node),
     boundVariables: collectBoundVariables(node.boundVariables),
     ...(effects === undefined ? {} : { hasVisibleEffects: effects }),
+    ...sizing('layoutSizingHorizontal', node.layoutSizingHorizontal),
+    ...sizing('layoutSizingVertical', node.layoutSizingVertical),
     ...(node.layoutPositioning === 'ABSOLUTE'
       ? { layoutPositioning: 'ABSOLUTE' as const }
       : node.layoutPositioning === 'AUTO'

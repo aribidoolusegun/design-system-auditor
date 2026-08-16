@@ -171,7 +171,8 @@ Carried out of M5.1:
 
 ### Layout — carried out of M7
 
-- [ ] **Three of the four Layout rules have no real-Figma evidence yet.** The verification file produced 44 findings, _all_ `DSA-LAY-004`. `LAY-001` and `LAY-003` are `heuristic` and suppressed by default, so they were never displayed; `LAY-002` found nothing. All three are spec-faithful and unit-tested, but unproven in the field. **Cheapest next check:** flip `showHeuristicFindings` on for one scan of the same file and read what `LAY-001` and `LAY-003` produce — that is the number most likely to surprise, and the same class of exposure that TYP-001's 54 turned out to be.
+- [ ] **`DSA-LAY-003` needs one more real-Figma scan.** The heuristic pass surfaced 52 findings, and a systemic false positive was found and fixed as a result (see below). The corrected count is unknown and should be measured before `LAY-003` is treated as field-verified. **Not blocking** — the rule is heuristic and hidden by default, so it cannot move the frozen baseline.
+- [ ] ~~Three of the four Layout rules have no real-Figma evidence~~ — partly closed 16 August 2026. `LAY-003` was exercised (52 findings, defect found and fixed). `LAY-001` and `LAY-002` returned zero on this file; an anti-dead-rule test now proves all four fire from one snapshot, so those zeros are a property of the document rather than of the code. Original note: The verification file produced 44 findings, _all_ `DSA-LAY-004`. `LAY-001` and `LAY-003` are `heuristic` and suppressed by default, so they were never displayed; `LAY-002` found nothing. All three are spec-faithful and unit-tested, but unproven in the field. **Cheapest next check:** flip `showHeuristicFindings` on for one scan of the same file and read what `LAY-001` and `LAY-003` produce — that is the number most likely to surprise, and the same class of exposure that TYP-001's 54 turned out to be.
 
 - [ ] **`GRID` row and column gaps are still uncollected**, so a grid layout's spacing is invisible to `DSA-SPC-001`. Unchanged by M7; no rule asks for it yet.
 - [ ] **Instance layout overrides are not distinguishable.** `overrideCount` lives on the instance, not the overridden field, so "this frame's layout was overridden from its component" cannot be asserted. Layout inside instances is audited as ordinary layout.
@@ -196,6 +197,24 @@ The unchanged Community file, after M7. Frozen: any drift on an unchanged docume
 **Manually verified in Figma**, not inferred: `DSA-LAY-004` expands; occurrence navigation selected the corresponding layer for Frame 1, Frame 5 and Frame 6; Frame 6 was spot-checked for a visible effect or shadow and had none, which is the condition the `hasVisibleEffects` evidence exists to enforce. Layout filtering, Overview ↔ Issues and rescan determinism all confirmed.
 
 Arithmetic cross-check: the four displayed scores admit an overall in 86.35–87.35, which overlaps the 85.5–86.5 window that displays as 86. Layout 94 implies roughly 677–800 layout-eligible nodes out of 1,938 — consistent with text and icons being layout-exempt.
+
+### Real-Figma heuristic verification — 16 August 2026
+
+`showHeuristicFindings` was temporarily enabled for one diagnostic scan of the unchanged Community file, then reverted. It is not, and was not, a shipping change.
+
+|                 | default  | heuristics on |
+| --------------- | -------- | ------------- |
+| Overall · total | 86 · 126 | 85 · 180      |
+| Colour          | 90 · 10  | **90** · 11   |
+| Typography      | 77 · 58  | **77** · 59   |
+| Spacing         | 91 · 14  | 91 · 14       |
+| Layout          | 94 · 44  | 88 · 96       |
+
+**The Colour and Typography +1s are expected, and not a leak.** `showHeuristicFindings` governs every `heuristic`-confidence rule, not only Layout's. Two of them live outside Layout: `DSA-COL-003` _Unused local colour style_ and `DSA-TYP-007` _Excessive font family count_. Both are **file-level and non-scoring**, so each contributes exactly one finding and zero score — which is precisely what was observed. Spacing has no heuristic rule and did not move at all. The scores staying at 90 and 77 while the counts rose is the toggle behaving correctly.
+
+**`LAY-001 = 0` and `LAY-002 = 0` are properties of the file, not failures.** Registration and filtering are both proven: `LAY-003` is heuristic and produced 52, `LAY-004` is probable and produced 44, and both live in the same `LAYOUT_RULES` array. A new test — _all four rules are reachable from one snapshot_ — builds a fixture satisfying every rule and asserts every rule fires, so a silently dead rule cannot recur unnoticed. In a mature design system most containers already use Auto Layout, which is exactly why `LAY-003` has so much to look at and `LAY-001` so little.
+
+**`DSA-LAY-003` had a systemic false positive, now fixed.** See the M7 defect note in `CHANGELOG.md`.
 
 ### Locked product decisions — 16 August 2026 · Layout
 

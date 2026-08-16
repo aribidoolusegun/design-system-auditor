@@ -337,8 +337,22 @@ describe('DSA-LAY-002 — group used instead of a frame', () => {
 // ── DSA-LAY-003 ────────────────────────────────────────────────────────────
 
 describe('DSA-LAY-003 — fixed sizing where hug fits', () => {
-  const hugging = (over: Partial<AutoLayoutSnapshot> = {}, parent: Partial<NodeSnapshot> = {}) =>
-    tree(
+  const hugging = (
+    over: Partial<AutoLayoutSnapshot> = {},
+    parent: Partial<NodeSnapshot> = {},
+    childSizing: {
+      horizontal?: 'FIXED' | 'HUG' | 'FILL';
+      vertical?: 'FIXED' | 'HUG' | 'FILL';
+    } = {},
+  ) => {
+    const sizing = {
+      ...(childSizing.horizontal === undefined
+        ? {}
+        : { layoutSizingHorizontal: childSizing.horizontal }),
+      ...(childSizing.vertical === undefined ? {} : { layoutSizingVertical: childSizing.vertical }),
+    };
+
+    return tree(
       {
         ...parent,
         width: 232,
@@ -356,10 +370,11 @@ describe('DSA-LAY-003 — fixed sizing where hug fits', () => {
         }),
       },
       [
-        { absoluteBoundingBox: box(16, 16, 200, 40) },
-        { absoluteBoundingBox: box(16, 60, 200, 40) },
+        { ...sizing, absoluteBoundingBox: box(16, 16, 200, 40) },
+        { ...sizing, absoluteBoundingBox: box(16, 60, 200, 40) },
       ],
     );
+  };
 
   it('flags a frame whose content already fills its fixed size', () => {
     const [issue] = of(hugging(), 'DSA-LAY-003');
@@ -407,6 +422,33 @@ describe('DSA-LAY-003 — fixed sizing where hug fits', () => {
 
   it('says nothing about a frame with no Auto Layout', () => {
     expect(of(tree({}, stackedChildren), 'DSA-LAY-003')).toHaveLength(0);
+  });
+
+  it('says nothing when children fill both measured axes', () => {
+    // Found on the real file, 16 August 2026. A filling child stretches to the
+    // parent's inner box *by definition*, so content + padding equals the fixed
+    // dimension always — it evidences nothing about hand-sizing. The rule fired on
+    // every fixed-size Auto Layout frame with a filling child, which in a design
+    // system is text fields, buttons, cards and list rows.
+    expect(
+      of(hugging({}, {}, { horizontal: 'FILL', vertical: 'FILL' }), 'DSA-LAY-003'),
+    ).toHaveLength(0);
+  });
+
+  it('disqualifies one axis at a time, not the whole frame', () => {
+    // A child filling horizontally says nothing about whether the *height* was
+    // hand-sized, so the height must still be judged.
+    const [issue] = of(hugging({}, {}, { horizontal: 'FILL' }), 'DSA-LAY-003');
+
+    expect(issue?.detail).toContain('fixed height');
+    expect(issue?.detail).not.toContain('width');
+  });
+
+  it('treats unknown sizing as unknown, not as filling', () => {
+    // A snapshot from before this fix, or a node type Figma does not expose sizing
+    // for. Absent must not silently disqualify the axis — that would turn a real
+    // finding off for every older snapshot.
+    expect(of(hugging(), 'DSA-LAY-003')).toHaveLength(1);
   });
 });
 
@@ -525,6 +567,69 @@ describe('populations and edges', () => {
 
     expect(of(file, 'DSA-LAY-004')).toHaveLength(1);
     expect(of(file, 'DSA-LAY-002')).toHaveLength(1);
+  });
+
+  it('all four rules are reachable from one snapshot — no rule is silently dead', () => {
+    // The question the real-Figma pass raised: LAY-001 and LAY-002 reported zero, so
+    // is that the file or a registration/filter failure? This builds one snapshot
+    // that satisfies all four and asserts all four fire. If a rule ever stops being
+    // registered, reachable, or able to produce evidence, this is what goes red —
+    // and a zero on a real file can then be trusted as a fact about the file.
+    const nodes = [
+      // 0: LAY-001 — no Auto Layout, three evenly spaced aligned children
+      node({ name: 'Section', childCount: 3, absoluteBoundingBox: box(0, 0, 200, 170) }),
+      node({ absoluteBoundingBox: box(0, 0, 200, 50) }),
+      node({ absoluteBoundingBox: box(0, 60, 200, 50) }),
+      node({ absoluteBoundingBox: box(0, 120, 200, 50) }),
+      // 4: LAY-002 — the same shape, as a GROUP
+      node({
+        name: 'Rows',
+        type: 'GROUP',
+        childCount: 3,
+        absoluteBoundingBox: box(0, 0, 200, 170),
+      }),
+      node({ absoluteBoundingBox: box(500, 0, 200, 50) }),
+      node({ absoluteBoundingBox: box(500, 60, 200, 50) }),
+      node({ absoluteBoundingBox: box(500, 120, 200, 50) }),
+      // 8: LAY-003 — fixed sizing that content already fills, nothing filling
+      node({
+        name: 'Card',
+        childCount: 1,
+        width: 232,
+        height: 72,
+        absoluteBoundingBox: box(0, 400, 232, 72),
+        autoLayout: layout({
+          paddingTop: 16,
+          paddingBottom: 16,
+          paddingLeft: 16,
+          paddingRight: 16,
+          counterAxisSizing: 'FIXED',
+          primaryAxisSizing: 'FIXED',
+        }),
+      }),
+      node({ absoluteBoundingBox: box(16, 416, 200, 40) }),
+      // 10: LAY-004 — a bare single-child wrapper at the same size
+      node({ name: 'Wrapper', childCount: 1, absoluteBoundingBox: box(0, 600, 200, 100) }),
+      node({ absoluteBoundingBox: box(0, 600, 200, 100) }),
+    ];
+    const file = snapshot(nodes, [
+      NO_PARENT,
+      0,
+      0,
+      0,
+      NO_PARENT,
+      4,
+      4,
+      4,
+      NO_PARENT,
+      8,
+      NO_PARENT,
+      10,
+    ]);
+
+    for (const ruleId of ['DSA-LAY-001', 'DSA-LAY-002', 'DSA-LAY-003', 'DSA-LAY-004']) {
+      expect({ ruleId, found: of(file, ruleId).length }).toEqual({ ruleId, found: 1 });
+    }
   });
 
   it('is deterministic across identical runs', () => {
