@@ -156,11 +156,16 @@ Carried out of M5.1:
 
 ### Spacing — carried out of M6
 
-- [ ] **`DSA-SPC-002` fingerprint contradiction.** `RULES.md` §5's detection prose says "one issue per frame listing all offending sides"; its own Fingerprint row and the machine-checked registry say `value`. Implemented as `value`, matching the registry and `DSA-SPC-001`. **Needs a ruling** — the alternative is a one-line change to `nodeFingerprint`.
+- [x] **`DSA-SPC-002` fingerprint — resolved by real-Figma evidence, 16 August 2026.** `RULES.md` §5's prose says "one issue per frame listing all offending sides"; its Fingerprint row and the machine-checked registry say `value`. Implemented as `value`. The real file then produced two SPC-002 rows both reading `annotation / Components` with counts 7 and 1, which looked like accidental splitting and was not: they are two distinct off-scale padding values whose first-seen layer happened to share a name. The analyser was correct and the **row was hiding the only distinguishing field** — see the presentation fix below. The prose's intent is preserved separately: a frame with four bad sides is one occurrence.
 - [ ] **Zero is treated as the absence of spacing**, not an off-scale value, for gaps, padding and radius alike. Under the default `linear: 8` this is already true (`0 % 8 === 0`) and the default radius scale lists `0` explicitly; the interpretation only bites in `custom` mode, where a literal reading would flag nearly every frame in every file. Worth confirming.
 - [ ] **GRID row/column gaps are not collected.** `counterAxisSpacing` is captured only on wrapped layouts, per `RULES.md`'s "counter-axis spacing on wrapped layouts". A `GRID` layout's row gap is therefore invisible to `DSA-SPC-001`. No rule asks for it yet.
 - [ ] **Instance spacing overrides are not distinguishable.** `overrideCount` lives on the instance, not on the overridden field, so "this gap was overridden from its component" cannot be asserted at the frame the rule judges. Spacing inside instances is audited as ordinary spacing.
 - [ ] **Variable-bound spacing is audited, not exempted.** `RULES.md` never exempts it, and a variable holding 10px on an 8pt system is worth knowing. The binding is surfaced in the issue detail so the user knows the fix belongs in the variable. Contrast the typography decision, where the scale was _inferred_ rather than configured.
+
+### Presentation — carried out of the M6 verification
+
+- [ ] **A row shows one node, and a value-fingerprinted issue is about many.** Fixed for the primary label (the row now leads with the issue title and carries `name · page` beneath), but the underlying tension remains: `IssueHeader.representative` is a single `NodeRef` chosen as the first occurrence, and for `DSA-COL-001`, `DSA-SPC-001/002/003` and `DSA-TYP-003/006` it is one arbitrary member of a set. Worth revisiting when `IssueEvidence` variants land — a value-scoped finding might reasonably show the value rather than a node.
+- [ ] **Group headers borrow the first member's title.** `groupByRule` takes `members[0].title`, so a `DSA-SPC-001` group reading "4px gap is off the spacing scale · 50" is actually several values summing to 50. Accurate in count, misleading in label. A rule-name header would be truthful; `UI_SPEC.md` §6.3 should rule on it.
 
 ### Locked product decisions — 15 August 2026
 

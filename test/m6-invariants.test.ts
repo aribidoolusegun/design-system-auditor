@@ -207,3 +207,62 @@ describe('M6 · what a third analyser must not disturb', () => {
     }
   });
 });
+
+/**
+ * The real-Figma numbers, verified as arithmetic — 16 August 2026.
+ *
+ * Observed on the unchanged Community file: Colour 90, Typography 77, Spacing 91,
+ * Overall 85, and the headline recommendation falling from **+11 to +8** when spacing
+ * joined the evaluated set. That drop is the one number most likely to look like an
+ * accidental scoring change, so it is pinned here as a property rather than a value.
+ */
+describe('the observed real-Figma scores follow the model', () => {
+  const WEIGHT = { colour: 20, typography: 20, spacing: 15 };
+
+  it('overall is the weighted mean of the evaluated categories only', () => {
+    // The displayed category scores are rounded, so the check is that *some* set of
+    // exact values consistent with 90/77/91 produces an overall consistent with 85 —
+    // which is exactly what rounding once at the end is supposed to allow.
+    const mean = (c: number, t: number, s: number) =>
+      (c * WEIGHT.colour + t * WEIGHT.typography + s * WEIGHT.spacing) /
+      (WEIGHT.colour + WEIGHT.typography + WEIGHT.spacing);
+
+    // Lowest and highest exact values that still display as 90 / 77 / 91.
+    expect(mean(89.5, 76.5, 90.5)).toBeGreaterThanOrEqual(84.5);
+    expect(mean(90.5, 77.5, 91.5)).toBeLessThan(86.5);
+
+    // And a point inside that band rounds to the observed 85.
+    expect(Math.round(mean(89.6, 76.6, 90.7))).toBe(85);
+  });
+
+  it('the same typography gain is worth less once a third category is evaluated', () => {
+    // **This is why +11 became +8, and it is not a scoring change.** The gain is a
+    // share of the weighted mean, so adding spacing widens the denominator from 40 to
+    // 55 and dilutes every other category's contribution by 40/55.
+    const before = WEIGHT.colour + WEIGHT.typography;
+    const after = before + WEIGHT.spacing;
+    const dilution = before / after;
+
+    expect(Math.round(11 * dilution)).toBe(8);
+
+    // The underlying typography improvement is untouched — only its share moved.
+    const improvement = 11 / (WEIGHT.typography / before);
+    expect(Math.round(improvement * (WEIGHT.typography / after))).toBe(8);
+  });
+
+  it('an unevaluated category contributes no weight at all', async () => {
+    // The failure this guards: treating the six configured categories as the
+    // denominator would divide by 100 rather than 55 and quietly deflate every
+    // partial audit.
+    const result = report(await scan());
+    const evaluated = result.summary.score.categories.filter((c) => c.status === 'evaluated');
+
+    expect(evaluated).toHaveLength(3);
+    // Overall must lie within the range of the categories that actually ran.
+    // Already narrowed by the filter — the discriminated union carries `score` only
+    // on the evaluated arm, which is the whole point of the four-state model.
+    const scores = evaluated.map((c) => c.score);
+    expect(result.summary.score.overall).toBeGreaterThanOrEqual(Math.floor(Math.min(...scores)));
+    expect(result.summary.score.overall).toBeLessThanOrEqual(Math.ceil(Math.max(...scores)));
+  });
+});

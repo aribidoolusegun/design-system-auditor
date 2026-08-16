@@ -176,7 +176,22 @@ export function IssueRow({
               {row.group.title}
             </>
           ) : (
-            row.issue.representative.name || row.issue.title
+            /**
+             * **The issue title, not the node name** — found on the real Community
+             * file, 16 August 2026.
+             *
+             * Under one rule group the rows are separate *issues*, and for a
+             * value-fingerprinted rule what separates them is the value: `4px padding`
+             * against `12px padding`. Showing the representative node's name instead
+             * discarded exactly that, so two SPC-002 findings whose first-seen layer
+             * happened to share a name rendered as two identical rows with different
+             * counts and no way to tell why.
+             *
+             * The node has not been lost — it moved to the line below, beside the
+             * page. For a node-fingerprinted rule like `DSA-TYP-001`, where every
+             * title is the same sentence, that line is what distinguishes the rows.
+             */
+            row.issue.title
           )}
         </span>
 
@@ -185,7 +200,11 @@ export function IssueRow({
         <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
           <SeverityTag severity={isGroup ? row.group.severity : row.issue.severity} />
           <span className="mono" style={{ color: 'var(--text-tertiary)', fontSize: 11 }}>
-            {isGroup ? row.group.ruleId : row.issue.representative.pageName}
+            {isGroup
+              ? row.group.ruleId
+              : [row.issue.representative.name, row.issue.representative.pageName]
+                  .filter((part) => part !== '')
+                  .join(' · ')}
           </span>
         </span>
       </span>

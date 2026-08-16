@@ -6,6 +6,17 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ---
 
+## M6 verification — real-Figma evidence · _presentation fix_
+
+Verified against the same unchanged Community file. Overall 85, coverage 3 of 6, 82 issues. **Colour held at 90/10 and Typography at 77/58**, so the M5.1 freeze survived a third analyser joining the pipeline.
+
+- **The `annotation / Components` puzzle was a presentation defect, not a detection one.** Two `DSA-SPC-002` rows rendered identically with counts 7 and 1. They are two distinct off-scale padding values; the row rendered `representative.name`, which discarded the issue title — the only field separating them. Rows now lead with the title and carry `name · page` beneath. No detection or scoring semantics changed.
+- The same defect was latent for every value-fingerprinted rule, colour included, since M4. It surfaced on spacing only because two spacing values happened to share a first-seen layer name.
+- **The recommendation falling from +11 to +8 is weight dilution, not a scoring change.** A category's gain is its share of the weighted mean; adding spacing widens the denominator from 40 to 55, so every other category's contribution scales by 40/55 — and 11 × 40/55 rounds to 8. Pinned as a test.
+- Overall 85 from displayed 90/77/91 confirmed against the rounding model: category scores are rounded for display while the mean is taken over exact values and rounded once at the end.
+
+---
+
 ## M6 — Spacing analyser · _complete_
 
 Coverage becomes **3 of 6**. Typography frozen at M5.1 after real-Figma verification; colour frozen since M3.

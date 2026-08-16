@@ -230,3 +230,66 @@ describe('large lists', () => {
     view.unmount();
   });
 });
+
+/**
+ * The `annotation / Components` ambiguity — found on the real Community file,
+ * 16 August 2026.
+ *
+ * `DSA-SPC-002` is value-fingerprinted, so one rule group holds one issue per distinct
+ * off-scale padding value. The row rendered the *representative node's* name, and two
+ * findings whose first-seen layer happened to share a name became two identical rows
+ * with different counts and nothing to explain the difference.
+ *
+ * The analyser was right; the row was hiding the only field that distinguished them.
+ */
+describe('two findings under one rule are distinguishable', () => {
+  const sameNode = {
+    id: '9:9',
+    name: 'annotation',
+    type: 'FRAME',
+    pageId: '0:2',
+    pageName: 'Components',
+  };
+
+  const rows = flattenRows(
+    groupByRule([
+      header({
+        ruleId: 'DSA-SPC-002',
+        category: 'spacing',
+        title: '4px padding is off the spacing scale',
+        occurrenceCount: 7,
+        representative: sameNode,
+      }),
+      header({
+        ruleId: 'DSA-SPC-002',
+        category: 'spacing',
+        title: '12px padding is off the spacing scale',
+        occurrenceCount: 1,
+        representative: sameNode,
+      }),
+    ]),
+    new Set(['DSA-SPC-002']),
+  );
+
+  it('shows the value that separates them', async () => {
+    const text = (await render(list(rows))).text();
+
+    expect(text).toContain('4px padding is off the spacing scale');
+    expect(text).toContain('12px padding is off the spacing scale');
+  });
+
+  it('still says which layer and page each one points at', async () => {
+    // The node did not disappear — it moved to the secondary line. Losing it would
+    // trade one ambiguity for another, because a node-fingerprinted rule like
+    // `DSA-TYP-001` gives every issue the same title and needs the name to tell rows
+    // apart.
+    expect((await render(list(rows))).text()).toContain('annotation · Components');
+  });
+
+  it('keeps each row′s own occurrence count', async () => {
+    const text = (await render(list(rows))).text();
+
+    expect(text).toContain('7');
+    expect(text).toContain('1');
+  });
+});
