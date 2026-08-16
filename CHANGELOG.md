@@ -24,6 +24,29 @@ Worse than a miscount: the rule's advice is _"set it to hug"_, which on such a f
 
 ---
 
+## M8 blocker fix — `DSA-CMP-002` and vector geometry · 16 August 2026
+
+Real-Figma verification found a systemic false positive. **102** `DSA-CMP-002` findings on the 1,938-node Community file, including `Icons/Mono/Search` and `Icons/Email` — a magnifying glass and an envelope — as probable duplicates, plus clusters like Search/Email/Success.
+
+**Diagnosis.** Two icon components are structurally identical _wrappers_: one vector child each, same fill, same 24×24 box. Every field the matcher compared was equal, because the one field that differed — the path data — was not in the snapshot at all. They matched at **100%**, and so did every other pair in the set.
+
+**Fix, in two parts and neither of them a name check.**
+
+- **`geometryHash`** — an FNV-1a hash of `vectorPaths`, collected for `VECTOR`, `STAR`, `POLYGON`, `LINE` and `BOOLEAN_OPERATION`. Eight hex characters against path strings that run to hundreds, which is `DATA_MODEL.md` §9's case for a derived value. `RECTANGLE` and `ELLIPSE` are deliberately excluded: type, size and corners already describe them completely.
+- **Abstention.** A component whose entire content is artwork with no readable geometry has nothing that could distinguish it — type, size and fill are all it has, and every icon in a library shares those. `similarity()` now reports `discriminable: false` and forces `structural` to `0`, so the threshold cannot be cleared on absent evidence.
+
+The child comparison became a **content** key — type, geometry, resolved styles and size — rather than styles alone.
+
+**Recall preserved.** Two icons with the _same_ artwork under different names are still reported, and the name path is untouched, so `Search` / `Search 2` still matches whether geometry is readable or not. Both are pinned by test.
+
+**Bucketing unchanged** — the cheap key is still the child type sequence, so matching stays linear. Analysis median 85 → 92 ms at 50k.
+
+The benchmark fixture gains six icon components differing only in path data, two of which share artwork deliberately. Before the fix that library alone produced fifteen pairs.
+
++6 tests, 1,059 total. **M8 still unfrozen — the real-Figma retest is the gate.**
+
+---
+
 ## M8 — Component analyser · _implemented, unfrozen_
 
 Coverage becomes **5 of 6**. Colour, Typography, Spacing and Layout all frozen and unchanged. Variables remains Not checked.

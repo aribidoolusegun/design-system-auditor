@@ -583,7 +583,15 @@ describe('the similarity metric under degenerate input', () => {
     const { file, a } = pair({}, {});
     const match = similarity(file, childIndex(file), a, 9_999);
 
-    expect(match).toEqual({ score: 0, structural: 0, structure: 0, styles: 0, size: 0, name: 0 });
+    expect(match).toEqual({
+      score: 0,
+      structural: 0,
+      discriminable: false,
+      structure: 0,
+      shape: 0,
+      size: 0,
+      name: 0,
+    });
   });
 
   it('separates two components whose children are styled differently', () => {
@@ -605,7 +613,7 @@ describe('the similarity metric under degenerate input', () => {
     const match = similarity(file, childIndex(file), 0, 2);
 
     expect(match.structure).toBe(1);
-    expect(match.styles).toBe(0);
+    expect(match.shape).toBe(0);
     expect(match.structural).toBeLessThan(
       DEFAULT_PROJECT_SETTINGS.detection.thresholds.componentSimilarity,
     );
@@ -625,7 +633,7 @@ describe('the similarity metric under degenerate input', () => {
     ];
     const file = snapshot(nodes, [NO_PARENT, 0, NO_PARENT, 2]);
 
-    expect(similarity(file, childIndex(file), 0, 2).styles).toBe(1);
+    expect(similarity(file, childIndex(file), 0, 2).shape).toBe(1);
   });
 });
 
@@ -671,5 +679,102 @@ describe('rules under degenerate input', () => {
       [NO_PARENT],
     );
     expect(of(file, 'DSA-CMP-004')).toHaveLength(0);
+  });
+});
+
+/**
+ * The `Icons/Mono/Search` vs `Icons/Email` blocker — real Figma, 16 August 2026.
+ *
+ * On the 1,938-node Community file `DSA-CMP-002` reported **102** findings, including
+ * a magnifying glass and an envelope as probable duplicates, plus clusters like
+ * Search/Email/Success and Error/Close/Resize.
+ *
+ * The cause was total: two icon components are structurally identical *wrappers* —
+ * one vector child each, same fill, same 24×24 box — and everything the matcher read
+ * was equal, because the one field that differed was the path data, which the snapshot
+ * did not carry. They matched at 100%.
+ */
+describe('two icons are not duplicates just because they are both icons', () => {
+  /** A component wrapping a single vector, exactly as an icon set is built. */
+  const icon = (name: string, geometryHash: string | undefined): readonly NodeSnapshot[] => [
+    node({
+      name,
+      type: 'COMPONENT',
+      width: 24,
+      height: 24,
+      childCount: 1,
+      component: component({ exposedPropertyCount: 0 }),
+    }),
+    node({
+      name: 'Vector',
+      type: 'VECTOR',
+      width: 20,
+      height: 20,
+      ...(geometryHash === undefined ? {} : { geometryHash }),
+      fills: [{ kind: 'solid', visible: true, opacity: 1, colour: { r: 0, g: 0, b: 0, a: 1 } }],
+    }),
+  ];
+
+  const library = (...icons: readonly (readonly NodeSnapshot[])[]) => {
+    const nodes: NodeSnapshot[] = [];
+    const parents: number[] = [];
+    for (const set of icons) {
+      parents.push(nodes.length);
+      nodes.push(...set);
+    }
+    const parentIndex = nodes.map((_, i) => (parents.includes(i) ? NO_PARENT : i - 1));
+    return snapshot(nodes, parentIndex);
+  };
+
+  it('does not report Search and Email as duplicates', () => {
+    const file = library(icon('Icons/Mono/Search', 'a1b2c3d4'), icon('Icons/Email', 'deadbeef'));
+    expect(of(file, 'DSA-CMP-002')).toHaveLength(0);
+  });
+
+  it('does not cluster six different icons', () => {
+    // Search / Email / Success / Error / Close / Resize — the shape of the clusters
+    // the real file produced. Fifteen pairs, all of which used to match.
+    const file = library(
+      icon('Icons/Search', '11111111'),
+      icon('Icons/Email', '22222222'),
+      icon('Icons/Success', '33333333'),
+      icon('Icons/Error', '44444444'),
+      icon('Icons/Close', '55555555'),
+      icon('Icons/Resize', '66666666'),
+    );
+    expect(of(file, 'DSA-CMP-002')).toHaveLength(0);
+  });
+
+  it('still reports two icons that really are the same artwork', () => {
+    // The recall that must survive. Same geometry, different names — a genuine
+    // duplicate, and the case the structural path exists for.
+    const file = library(icon('Icons/Search', 'a1b2c3d4'), icon('Icons/Magnify', 'a1b2c3d4'));
+    expect(of(file, 'DSA-CMP-002')).toHaveLength(1);
+  });
+
+  it('abstains when no geometry is readable at all', () => {
+    // An older snapshot, or artwork Figma exposes no paths for. Type, size and fill are
+    // all that is left, and every icon in a library shares those — so the honest answer
+    // is silence rather than a confident hundred findings.
+    const file = library(icon('Icons/Search', undefined), icon('Icons/Email', undefined));
+    const match = similarity(file, childIndex(file), 0, 2);
+
+    expect(match.discriminable).toBe(false);
+    expect(match.structural).toBe(0);
+    expect(of(file, 'DSA-CMP-002')).toHaveLength(0);
+  });
+
+  it('still catches a copy-suffixed icon by name, geometry or not', () => {
+    // The name path is independent of all this, and must keep working when the
+    // structural path abstains.
+    const file = library(icon('Icons/Search', undefined), icon('Icons/Search 2', undefined));
+    expect(of(file, 'DSA-CMP-002')).toHaveLength(1);
+  });
+
+  it('a component with text is discriminable even without geometry', () => {
+    // Text, instances and nested frames all distinguish components on their own, so
+    // abstention applies only to bare artwork.
+    const file = twoDefinitions('Button', 'Btn');
+    expect(similarity(file, childIndex(file), 0, 3).discriminable).toBe(true);
   });
 });

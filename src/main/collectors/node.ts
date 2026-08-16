@@ -51,6 +51,7 @@ export interface CollectableNode {
   readonly absoluteBoundingBox?: unknown;
   readonly clipsContent?: unknown;
 
+  readonly vectorPaths?: unknown;
   readonly effects?: unknown;
   readonly layoutPositioning?: unknown;
   readonly layoutSizingHorizontal?: unknown;
@@ -251,6 +252,46 @@ function sizing(
   value: unknown,
 ): Record<string, 'FIXED' | 'HUG' | 'FILL'> {
   return value === 'FIXED' || value === 'HUG' || value === 'FILL' ? { [key]: value } : {};
+}
+
+/**
+ * Node types whose identity lives in their path data rather than their box.
+ *
+ * Deliberately narrow. `RECTANGLE` and `ELLIPSE` are fully described by type, size and
+ * corners — which the snapshot already carries — so reading geometry for them would be
+ * cost without information. These are the types where two nodes can be identical in
+ * every collected field and still be different pictures.
+ */
+const VECTOR_TYPES = new Set(['VECTOR', 'STAR', 'POLYGON', 'LINE', 'BOOLEAN_OPERATION']);
+
+/**
+ * FNV-1a over the node's path data — M8, `DSA-CMP-002`.
+ *
+ * A 32-bit hash in hex: eight characters per artwork node, against path strings that
+ * routinely run to several hundred. Collisions are possible and harmless — a collision
+ * makes two different icons *look* alike, which is the behaviour we already had and are
+ * fixing, so the failure mode degrades to the status quo rather than to something new.
+ *
+ * `undefined` when there is nothing readable, which the analyser treats as unknown.
+ */
+function collectGeometryHash(node: CollectableNode): string | undefined {
+  if (!VECTOR_TYPES.has(node.type)) return undefined;
+  if (!Array.isArray(node.vectorPaths)) return undefined;
+
+  let hash = 0x811c9dc5;
+  for (const path of node.vectorPaths as readonly { data?: unknown; windingRule?: unknown }[]) {
+    const data = typeof path.data === 'string' ? path.data : '';
+    const rule = typeof path.windingRule === 'string' ? path.windingRule : '';
+    for (const text of [rule, data]) {
+      for (let i = 0; i < text.length; i += 1) {
+        hash ^= text.charCodeAt(i);
+        // The FNV prime, via shifts — `Math.imul` keeps it in 32 bits.
+        hash = Math.imul(hash, 0x01000193);
+      }
+    }
+  }
+
+  return (hash >>> 0).toString(16);
 }
 
 /** The four corner keys an aggregate `cornerRadius` write decomposes into. */
@@ -507,6 +548,7 @@ function collectStyles(node: CollectableNode): StyleRefSnapshot {
 
 export function collectNode(node: CollectableNode, context: NodeContext): NodeSnapshot {
   const effects = collectHasVisibleEffects(node.effects);
+  const geometry = collectGeometryHash(node);
 
   return {
     id: node.id,
@@ -541,6 +583,7 @@ export function collectNode(node: CollectableNode, context: NodeContext): NodeSn
     styles: collectStyles(node),
     boundVariables: collectBoundVariables(node.boundVariables),
     ...(effects === undefined ? {} : { hasVisibleEffects: effects }),
+    ...(geometry === undefined ? {} : { geometryHash: geometry }),
     ...sizing('layoutSizingHorizontal', node.layoutSizingHorizontal),
     ...sizing('layoutSizingVertical', node.layoutSizingVertical),
     ...(node.layoutPositioning === 'ABSOLUTE'

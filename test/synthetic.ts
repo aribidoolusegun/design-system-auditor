@@ -468,6 +468,53 @@ function componentLibrary(nextId: () => string, palette: number): CollectableNod
       shell('Note', 'COMPONENT', 9, 160, { description: '  ', componentPropertyDefinitions: {} }),
       // `-001`: a plain frame built exactly like `Badge`.
       shell('Badge (detached)', 'FRAME', 3, 96),
+      // Six icon components — the real-Figma blocker, in the benchmark.
+      //
+      // Identical wrappers differing only in path data. Before the geometry hash they
+      // matched each other at 100% and produced all fifteen pairs; the last two share
+      // artwork deliberately, so genuine duplicate detection stays exercised too.
+      ...['Search', 'Email', 'Success', 'Error', 'Close'].map((name, i) =>
+        iconComponent(nextId, palette, `Icons/${name}`, `M${String(i)} 0 L${String(i + 8)} 12 Z`),
+      ),
+      iconComponent(nextId, palette, 'Icons/Magnify', 'M0 0 L8 12 Z'),
+    ],
+  };
+}
+
+/**
+ * An icon component: one vector child, nothing else — M8 hardening.
+ *
+ * The shape that broke `DSA-CMP-002` on a real file. Every icon in a set is the same
+ * wrapper at the same size with the same fill, and only the path data differs, so a
+ * matcher that cannot read geometry sees a library of identical components.
+ */
+function iconComponent(
+  nextId: () => string,
+  palette: number,
+  name: string,
+  path: string,
+): CollectableNode {
+  return {
+    id: nextId(),
+    name,
+    type: 'COMPONENT',
+    visible: true,
+    width: 24,
+    height: 24,
+    fills: [],
+    description: 'An icon.',
+    componentPropertyDefinitions: {},
+    children: [
+      {
+        id: nextId(),
+        name: 'Vector',
+        type: 'VECTOR',
+        visible: true,
+        width: 20,
+        height: 20,
+        fills: solid(1, palette),
+        vectorPaths: [{ windingRule: 'NONZERO', data: path }],
+      },
     ],
   };
 }

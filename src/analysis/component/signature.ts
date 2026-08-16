@@ -76,26 +76,91 @@ function sequenceScore(a: readonly string[], b: readonly string[]): number {
   return same / longest;
 }
 
-/**
- * How alike two children's *resolved styles* are, position by position.
- *
- * **`RULES.md` names this explicitly** and the first implementation omitted it:
- * `DSA-CMP-002`'s signature is "child type sequence, depth, **resolved styles**".
- * Without it every component sharing a skeleton matched every other — six
- * same-shaped components in the benchmark library produced all fifteen pairs. A badge
- * and a chip are built the same way and styled differently, and the styling is what
- * says they are different components.
- */
-function styleScore(snapshot: FileSnapshot, children: ChildIndex, a: number, b: number): number {
-  const refsOf = (index: number) =>
-    (children[index] ?? []).map((child) => {
-      const node = snapshot.nodes[child];
-      if (node === undefined) return '?';
-      const fill = node.styles.fill ?? node.fills.map((paint) => paint.colour?.r ?? '-').join(',');
-      return `${fill}|${node.styles.stroke ?? ''}|${node.styles.text ?? ''}`;
-    });
+/** Node types whose identity is their artwork, not their box. Mirrors the collector. */
+const ARTWORK_TYPES = new Set([
+  'VECTOR',
+  'STAR',
+  'POLYGON',
+  'LINE',
+  'BOOLEAN_OPERATION',
+  'RECTANGLE',
+  'ELLIPSE',
+]);
 
-  return sequenceScore(refsOf(a), refsOf(b));
+const n3 = (value: number): string => (Math.round(value * 1000) / 1000).toString();
+
+/**
+ * Everything about one child that could distinguish it from another — M8 hardening.
+ *
+ * **The real-Figma blocker.** `Icons/Mono/Search` and `Icons/Email` were reported as
+ * duplicates on the Community file. They are structurally identical wrappers: one
+ * vector child each, same fill, same 24x24 box. Every field the comparison read was
+ * equal, because the one field that differed — the path data — was not being read at
+ * all. A magnifying glass and an envelope matched at 100%.
+ *
+ * So the key now carries {@link NodeSnapshot.geometryHash} alongside type, styles and
+ * size. Two icons differ in the hash and nothing else, which is exactly the truth about
+ * them.
+ */
+function contentKey(node: NodeSnapshot | undefined): string {
+  if (node === undefined) return '?';
+
+  const fill =
+    node.styles.fill ??
+    node.fills
+      .filter((paint) => paint.visible)
+      .map((paint) =>
+        paint.colour === undefined
+          ? paint.kind
+          : `${n3(paint.colour.r)},${n3(paint.colour.g)},${n3(paint.colour.b)},${n3(paint.colour.a)}`,
+      )
+      .join('/');
+
+  return [
+    node.type,
+    node.geometryHash ?? '',
+    fill,
+    node.styles.stroke ?? '',
+    node.styles.text ?? '',
+    `${n3(node.width)}x${n3(node.height)}`,
+  ].join('|');
+}
+
+/**
+ * How alike two components' children are as *content*, position by position.
+ *
+ * `RULES.md` calls CMP-002's signature "child type sequence, depth, resolved styles".
+ * This is that, plus the geometry hash — because without geometry the signature cannot
+ * tell two icons apart, and a real design system is mostly icons.
+ */
+function shapeScore(snapshot: FileSnapshot, children: ChildIndex, a: number, b: number): number {
+  const keysOf = (index: number) =>
+    (children[index] ?? []).map((child) => contentKey(snapshot.nodes[child]));
+
+  return sequenceScore(keysOf(a), keysOf(b));
+}
+
+/**
+ * Whether there is anything here capable of telling two components apart.
+ *
+ * A component whose entire content is artwork with no readable geometry is one we know
+ * nothing distinguishing about: type, size and fill are all it has, and every icon in a
+ * library shares those. Claiming duplication from that is claiming knowledge we do not
+ * have, so `DSA-CMP-002`'s structural path abstains instead.
+ *
+ * Anything else — text, an instance, a nested frame, or a readable geometry hash —
+ * counts, because those genuinely differ between different components.
+ */
+function hasDiscriminator(snapshot: FileSnapshot, children: ChildIndex, index: number): boolean {
+  const kids = children[index] ?? [];
+  if (kids.length === 0) return false;
+
+  return kids.some((child) => {
+    const node = snapshot.nodes[child];
+    if (node === undefined) return false;
+    if (node.geometryHash !== undefined) return true;
+    return !ARTWORK_TYPES.has(node.type);
+  });
 }
 
 /** How alike two dimensions are. Exact at equal, decaying with proportional error. */
@@ -144,9 +209,16 @@ export interface Similarity {
    * threshold.
    */
   readonly structural: number;
+  /**
+   * `false` when nothing about either component could tell them apart — bare artwork
+   * with no readable geometry. `structural` is forced to `0` so the threshold cannot be
+   * cleared on absent evidence.
+   */
+  readonly discriminable: boolean;
+  /** Bare child *type* sequence — what `DSA-CMP-004` means by "comparable structure". */
   readonly structure: number;
-  /** Resolved styles across the children — the third element of CMP-002's signature. */
-  readonly styles: number;
+  /** Child content: type, geometry, styles and size. CMP-002's signature. */
+  readonly shape: number;
   readonly size: number;
   readonly name: number;
 }
@@ -168,22 +240,36 @@ export function similarity(
   const left = snapshot.nodes[a];
   const right = snapshot.nodes[b];
   if (left === undefined || right === undefined) {
-    return { score: 0, structural: 0, structure: 0, styles: 0, size: 0, name: 0 };
+    return {
+      score: 0,
+      structural: 0,
+      discriminable: false,
+      structure: 0,
+      shape: 0,
+      size: 0,
+      name: 0,
+    };
   }
 
   const typesOf = (index: number) =>
     (children[index] ?? []).map((child) => snapshot.nodes[child]?.type ?? '?');
 
   const structure = sequenceScore(typesOf(a), typesOf(b));
-  const styles = styleScore(snapshot, children, a, b);
+  const shape = shapeScore(snapshot, children, a, b);
   const size = sizeScore(left, right);
   const name = nameScore(left.name, right.name);
 
+  // Neither side offers anything that could distinguish it. Not a low score — *no*
+  // score, so a caller cannot clear the threshold on absent evidence.
+  const discriminable =
+    hasDiscriminator(snapshot, children, a) || hasDiscriminator(snapshot, children, b);
+
   return {
-    score: structure * 0.5 + size * 0.25 + name * 0.25,
-    structural: structure * 0.5 + styles * 0.3 + size * 0.2,
+    score: shape * 0.5 + size * 0.25 + name * 0.25,
+    structural: discriminable ? shape * 0.7 + size * 0.3 : 0,
+    discriminable,
     structure,
-    styles,
+    shape,
     size,
     name,
   };

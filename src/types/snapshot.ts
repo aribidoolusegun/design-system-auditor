@@ -351,6 +351,24 @@ export interface NodeSnapshot {
    */
   readonly hasVisibleEffects?: boolean;
   /**
+   * A hash of the node's vector geometry — M8 hardening, `DSA-CMP-002`.
+   *
+   * **The artwork is the only thing that distinguishes two icons.** A real Community
+   * file reported `Icons/Mono/Search` and `Icons/Email` as duplicates because they are
+   * structurally identical wrappers: one vector child each, same fill, same 24×24 box.
+   * Everything the snapshot carried about them was equal, because the one field that
+   * differed — the path data — was not carried at all.
+   *
+   * A hash rather than the paths: an icon's `data` string runs to hundreds of
+   * characters, and `DATA_MODEL.md` §9 names snapshot memory as the main risk on a
+   * large file. A hash is the §9 case for a derived value — expensive at the Figma
+   * boundary, cheap once extracted.
+   *
+   * Absent on nodes with no vector geometry, and absent means unknown. Two components
+   * whose artwork we cannot read are never called duplicates on structure alone.
+   */
+  readonly geometryHash?: string;
+  /**
    * `ABSOLUTE` when the node is taken out of its parent's Auto Layout flow — M7.
    *
    * `DSA-LAY-003` compares a frame's fixed size against the bounds of its *content*,
