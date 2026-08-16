@@ -1090,8 +1090,10 @@ describe('detached-instance naming, and what the name term costs', () => {
     expect(top?.bucket).toBe('2|TEXT,FRAME');
   });
 
-  it('keeps one candidate per component so a family cannot dominate', () => {
-    // Ten frames against one component yields one row, not ten near-identical ones.
+  it('keeps one candidate per frame, so every candidate frame is visible', () => {
+    // Ten frames against one component yields ten rows — one per frame. Keying by
+    // component instead would collapse a positive-control file to a single row and
+    // hide the very cases the experiment exists to compare.
     const nodes: NodeSnapshot[] = [
       node({ name: 'Card', type: 'COMPONENT', childCount: 2, component: component() }),
       node({ type: 'TEXT' }),
@@ -1112,6 +1114,136 @@ describe('detached-instance naming, and what the name term costs', () => {
     }).detached;
 
     expect(stats.compared).toBe(10);
-    expect(stats.topCandidates).toHaveLength(1);
+    expect(stats.topCandidates).toHaveLength(10);
+    expect(new Set(stats.topCandidates.map((c) => c.frameName)).size).toBe(10);
+  });
+});
+
+/**
+ * The positive-control matrix, simulated — M8, 16 August 2026.
+ *
+ * The verification file gave `DSA-CMP-001` 818 comparisons and zero findings, best
+ * score 0.453. That is consistent with two very different worlds: a detector too strict
+ * to recognise a real detachment, or a file containing none. One zero cannot separate
+ * them, so the next evidence has to be a file where the ground truth is known.
+ *
+ * These model the five cases that experiment will build and record what the current
+ * detector does with each. **A prediction, not a result** — the Figma file is the
+ * measurement, and if it disagrees with these rows, that disagreement is the finding.
+ *
+ * Nothing here tunes the detector. The fixture is built from what a detach actually
+ * produces, and each assertion records the outcome whatever it turned out to be.
+ */
+describe('positive-control matrix — a known detach, five ways', () => {
+  const build = () => {
+    const nodes: NodeSnapshot[] = [];
+    const parents: number[] = [];
+
+    const push = (parent: NodeSnapshot, kids: readonly NodeSnapshot[]) => {
+      const at = nodes.length;
+      nodes.push({ ...parent, childCount: kids.length });
+      parents.push(NO_PARENT);
+      for (const kid of kids) {
+        nodes.push(kid);
+        parents.push(at);
+      }
+      return at;
+    };
+
+    const label = () => node({ name: 'Label', type: 'TEXT', width: 80, height: 16 });
+    const dot = (r = 0) =>
+      node({
+        name: 'Dot',
+        type: 'ELLIPSE',
+        width: 8,
+        height: 8,
+        fills: [{ kind: 'solid', visible: true, opacity: 1, colour: { r, g: 0, b: 0, a: 1 } }],
+      });
+
+    const at: Record<string, number> = {};
+    at.component = push(
+      node({ name: 'Card', type: 'COMPONENT', width: 120, height: 40, component: component() }),
+      [label(), dot()],
+    );
+
+    // 1 · exact detach — an identical clone under the original name.
+    at.exact = push(node({ name: 'Card', width: 120, height: 40 }), [label(), dot()]);
+    // 2 · renamed detach — identical, unrelated name.
+    at.renamed = push(node({ name: 'Promo panel', width: 120, height: 40 }), [label(), dot()]);
+    // 3 · content edit — one child recoloured, name kept.
+    at.content = push(node({ name: 'Card', width: 120, height: 40 }), [label(), dot(1)]);
+    // 4 · structure edit — one child added, name kept.
+    at.structure = push(node({ name: 'Card', width: 120, height: 40 }), [
+      label(),
+      dot(),
+      node({ name: 'Badge', type: 'RECTANGLE', width: 12, height: 12 }),
+    ]);
+    // 5 · negative control — never an instance, unrelated in every term.
+    at.negative = push(node({ name: 'Sidebar', width: 300, height: 600 }), [
+      node({ name: 'Nav', type: 'TEXT', width: 200, height: 24 }),
+      node({ name: 'Rule', type: 'RECTANGLE', width: 280, height: 1 }),
+    ]);
+
+    return { file: snapshot(nodes, parents), at };
+  };
+
+  const { file, at } = build();
+  const stats = analyseComponent(file, {
+    project: DEFAULT_PROJECT_SETTINGS,
+    performance: DEFAULT_USER_SETTINGS.performance,
+    eligibility: runExclusionPipeline(file, DEFAULT_PROJECT_SETTINGS),
+  }).detached;
+  const reported = new Set(
+    of(file, 'DSA-CMP-001').flatMap((issue) => issue.occurrences.map((o) => o.id)),
+  );
+  const idOf = (key: string) => file.nodes[at[key] ?? -1]?.id ?? '?';
+
+  it('1 · an exact detach is detected — the case that must not fail', () => {
+    // If a byte-identical clone under the original name is missed, the detector has a
+    // fundamental problem and nothing else about it is worth tuning.
+    expect(reported.has(idOf('exact'))).toBe(true);
+  });
+
+  it('2 · a renamed detach is missed — the name dependence, quantified', () => {
+    expect(reported.has(idOf('renamed'))).toBe(false);
+  });
+
+  it('3 · a content edit is MISSED — the shape metric is brittle, and this is why', () => {
+    // The headline prediction, and not the one I expected to write. Recolouring ONE
+    // child of a two-child component drops `shape` to 0.5 and the score to exactly
+    // 0.750 — the same ceiling a renamed detach hits, reached by a different route.
+    //
+    // `shape` is a position-wise sequence match, so on a two-child component one
+    // differing child costs half of it. That also explains the verification file,
+    // whose best candidate had shape 0.5 and could never have cleared 0.85 whatever
+    // the name term did.
+    //
+    // Recorded as observed, not asserted as desired.
+    expect(reported.has(idOf('content'))).toBe(false);
+  });
+
+  it('4 · a structure edit never reaches comparison', () => {
+    // An added child changes the bucket key, so the pair is rejected before scoring.
+    // This isolates the near-bucket question from the scoring question.
+    expect(stats.topCandidates.some((c) => c.bucket.startsWith('3'))).toBe(false);
+    expect(reported.has(idOf('structure'))).toBe(false);
+  });
+
+  it('5 · the negative control is rejected', () => {
+    expect(reported.has(idOf('negative'))).toBe(false);
+  });
+
+  it('the diagnostics show one row per candidate frame', () => {
+    // Three frames share the component's bucket: exact, renamed, content-edited. The
+    // structure-edited frame and the negative control sit in different buckets and
+    // never reach comparison — itself part of the result.
+    expect(stats.topCandidates).toHaveLength(3);
+
+    // **Two rows will read `Card`** — the exact detach and the content-edited one,
+    // because case 3 deliberately keeps the name. They are told apart by `shape`
+    // (1.000 against 0.500), not by name, and the console table must be read that way.
+    const cards = stats.topCandidates.filter((c) => c.frameName === 'Card');
+    expect(cards).toHaveLength(2);
+    expect(new Set(cards.map((c) => c.shape))).toEqual(new Set([1, 0.5]));
   });
 });

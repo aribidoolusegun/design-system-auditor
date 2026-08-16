@@ -428,11 +428,16 @@ export interface DetachedScanStats {
   readonly threshold: number;
   readonly findings: number;
   /**
-   * The strongest candidates, best-first, **one per component**.
+   * The strongest candidates, best-first, **one per candidate frame**.
    *
-   * Deduplicated by component so a single popular shape cannot fill the sample with ten
-   * variations of itself — the question is what the *range* of near-misses looks like,
-   * not which frame lost by the least.
+   * Keyed by frame rather than by component, because the frame is what `DSA-CMP-001`
+   * reports and what a reader can go and look at. Each frame contributes only its own
+   * best match, so one frame cannot fill the sample with thirty-eight near-misses
+   * against every component in the file.
+   *
+   * The earlier keying was per *component*, which collapsed a positive-control file —
+   * five deliberately different frames all matched against one component would have
+   * produced a single row, hiding the four the experiment exists to compare.
    */
   readonly topCandidates: readonly DetachedCandidate[];
 }
@@ -479,8 +484,8 @@ export function detachedInstanceScan(input: ComponentInput): DetachedScan {
   let bestScore = 0;
   let bestName = 0;
 
-  // Best pair per component, so the sample shows range rather than repetition.
-  const bestPerComponent = new Map<number, DetachedCandidate>();
+  // Best match per candidate frame, so the sample shows range rather than repetition.
+  const bestPerFrame = new Map<number, DetachedCandidate>();
   const issues: Issue[] = [];
 
   for (const { index, node } of input.nodes) {
@@ -508,10 +513,10 @@ export function detachedInstanceScan(input: ComponentInput): DetachedScan {
         bestName = match.name;
       }
 
-      const previous = bestPerComponent.get(candidate);
+      const previous = bestPerFrame.get(index);
       if (previous === undefined || match.score > previous.score) {
         const componentNode = input.snapshot.nodes[candidate];
-        bestPerComponent.set(candidate, {
+        bestPerFrame.set(index, {
           frameName: node.name,
           componentName: componentNode?.name ?? '?',
           bucket: bucketKey(input.snapshot, input.children, index),
@@ -560,8 +565,8 @@ export function detachedInstanceScan(input: ComponentInput): DetachedScan {
       bestName,
       threshold: input.similarityThreshold,
       findings: issues.length,
-      topCandidates: [...bestPerComponent.values()]
-        .sort((a, b) => b.score - a.score || (a.componentName < b.componentName ? -1 : 1))
+      topCandidates: [...bestPerFrame.values()]
+        .sort((a, b) => b.score - a.score || (a.frameName < b.frameName ? -1 : 1))
         .slice(0, TOP_CANDIDATES),
     },
   };
