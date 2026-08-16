@@ -6,7 +6,32 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ---
 
-## M7 — Layout analyser · _implemented, unfrozen_
+## M7 — Layout · **FROZEN** 16 August 2026
+
+Real-Figma verification passed on the unchanged Community file.
+
+**Frozen baseline** — must not move on an unchanged document:
+
+|                       |                                                        |
+| --------------------- | ------------------------------------------------------ |
+| Overall · coverage    | **86** · 4 of 6 · _Partial audit_ · **126** issues     |
+| Colour                | 90 · 10 findings                                       |
+| Typography            | 77 · 58 findings · `DSA-TYP-001` 54 occurrences        |
+| Spacing               | 91 · 14 findings · `DSA-SPC-001` 50 · `DSA-SPC-002` 37 |
+| Layout                | **94 · 44 findings — all `DSA-LAY-004`**               |
+| Component · Variables | Not checked                                            |
+
+The three frozen categories held exactly through a fourth analyser joining the pipeline, which is what the M7 invariants file exists to keep true.
+
+- **`DSA-LAY-004` verified by hand**, not merely counted: occurrence navigation selected the corresponding Figma layer for three sampled frames, and one was spot-checked for a visible effect — the condition `hasVisibleEffects` was added to enforce. None present, so no false positive in the sample.
+- `DSA-LAY-001` and `DSA-LAY-003` absent by default, correctly: both are `heuristic`, and `SETTINGS.md` §8.2 applies that filter before scoring rather than at display.
+- **Honest limitation:** only `DSA-LAY-004` has real-Figma evidence. `LAY-002` found nothing on this file, and `LAY-001`/`LAY-003` were never displayed. All three are spec-faithful and unit-tested but unproven in the field — recorded in `TODO.md` with the cheapest way to close the gap.
+
+Colour frozen since M3, Typography since M5.1, Spacing since M6, Layout from today. Two categories remain unevaluated.
+
+---
+
+## M7 — Layout analyser · _implementation_
 
 Coverage becomes **4 of 6**. Colour, Typography and Spacing all frozen and unchanged.
 

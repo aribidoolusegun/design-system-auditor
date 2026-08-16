@@ -140,7 +140,7 @@ Carried out of M4:
 
 - [x] **Typography** — M5.1, `analysis/typography/`. All seven `DSA-TYP-*` rules
 - [x] **Spacing** — M6, `analysis/spacing/`. All five `DSA-SPC-*` rules. **Frozen 16 August 2026** after real-Figma verification
-- [x] **Auto Layout** — M7, `analysis/layout/`. All four `DSA-LAY-*` rules. **Unfrozen** pending real-Figma review
+- [x] **Auto Layout** — M7, `analysis/layout/`. All four `DSA-LAY-*` rules. **Frozen 16 August 2026** after real-Figma verification
 - [ ] Component, Variables
 - [ ] `DSA-CMP-001/002` on signature bucketing
 - [ ] Classification validation — 500 hand-labelled nodes, ≥95% precision target
@@ -171,10 +171,31 @@ Carried out of M5.1:
 
 ### Layout — carried out of M7
 
+- [ ] **Three of the four Layout rules have no real-Figma evidence yet.** The verification file produced 44 findings, _all_ `DSA-LAY-004`. `LAY-001` and `LAY-003` are `heuristic` and suppressed by default, so they were never displayed; `LAY-002` found nothing. All three are spec-faithful and unit-tested, but unproven in the field. **Cheapest next check:** flip `showHeuristicFindings` on for one scan of the same file and read what `LAY-001` and `LAY-003` produce — that is the number most likely to surprise, and the same class of exposure that TYP-001's 54 turned out to be.
+
 - [ ] **`GRID` row and column gaps are still uncollected**, so a grid layout's spacing is invisible to `DSA-SPC-001`. Unchanged by M7; no rule asks for it yet.
 - [ ] **Instance layout overrides are not distinguishable.** `overrideCount` lives on the instance, not the overridden field, so "this frame's layout was overridden from its component" cannot be asserted. Layout inside instances is audited as ordinary layout.
 - [ ] **`absoluteBoundingBox` excludes strokes and effects**, so `DSA-LAY-003`'s 1px comparison is against layout bounds rather than rendered bounds. Correct for hug arithmetic; worth knowing if the rule is ever extended.
 - [ ] **`maxNodes: 250000` is further from certification**, not closer — 861 bytes/node now projects to ~205 MB. See `BENCHMARK.md` §0.
+
+### Verified real-Figma baseline — 16 August 2026
+
+The unchanged Community file, after M7. Frozen: any drift on an unchanged document is a regression.
+
+|                       |                                                        |
+| --------------------- | ------------------------------------------------------ |
+| Overall · coverage    | **86** · 4 of 6 · _Partial audit_ · **126** issues     |
+| Colour                | 90 · 10 findings                                       |
+| Typography            | 77 · 58 findings · `DSA-TYP-001` 54 occurrences        |
+| Spacing               | 91 · 14 findings · `DSA-SPC-001` 50 · `DSA-SPC-002` 37 |
+| Layout                | **94 · 44 findings — all `DSA-LAY-004`, severity LOW** |
+| Component · Variables | Not checked                                            |
+
+`DSA-LAY-001` and `DSA-LAY-003` are absent by default and that is correct: both are `heuristic`, and `showHeuristicFindings` withholds them from the list _and_ the score until the user opts in. `DSA-LAY-002` produced nothing on this file.
+
+**Manually verified in Figma**, not inferred: `DSA-LAY-004` expands; occurrence navigation selected the corresponding layer for Frame 1, Frame 5 and Frame 6; Frame 6 was spot-checked for a visible effect or shadow and had none, which is the condition the `hasVisibleEffects` evidence exists to enforce. Layout filtering, Overview ↔ Issues and rescan determinism all confirmed.
+
+Arithmetic cross-check: the four displayed scores admit an overall in 86.35–87.35, which overlaps the 85.5–86.5 window that displays as 86. Layout 94 implies roughly 677–800 layout-eligible nodes out of 1,938 — consistent with text and icons being layout-exempt.
 
 ### Locked product decisions — 16 August 2026 · Layout
 
