@@ -140,7 +140,8 @@ Carried out of M4:
 
 - [x] **Typography** — M5.1, `analysis/typography/`. All seven `DSA-TYP-*` rules
 - [x] **Spacing** — M6, `analysis/spacing/`. All five `DSA-SPC-*` rules. **Frozen 16 August 2026** after real-Figma verification
-- [ ] Auto Layout, Component, Variables
+- [x] **Auto Layout** — M7, `analysis/layout/`. All four `DSA-LAY-*` rules. **Unfrozen** pending real-Figma review
+- [ ] Component, Variables
 - [ ] `DSA-CMP-001/002` on signature bucketing
 - [ ] Classification validation — 500 hand-labelled nodes, ≥95% precision target
 - [ ] False-positive review across three real files
@@ -167,6 +168,20 @@ Carried out of M5.1:
 - [x] **Resolved 16 August 2026.** The retest confirmed the fix: `DSA-SPC-002` now expands to five visibly distinct rows — 4px·7, 6px·1, 10px·1, 12px·27, 20px·1 — summing to the group's 37. Two of them still share the label `annotation · Components`, and that is now informative rather than confusing, because the value leads the row.
 - [ ] **A row shows one node, and a value-fingerprinted issue is about many.** Fixed for the primary label (the row now leads with the issue title and carries `name · page` beneath), but the underlying tension remains: `IssueHeader.representative` is a single `NodeRef` chosen as the first occurrence, and for `DSA-COL-001`, `DSA-SPC-001/002/003` and `DSA-TYP-003/006` it is one arbitrary member of a set. Worth revisiting when `IssueEvidence` variants land — a value-scoped finding might reasonably show the value rather than a node.
 - [ ] **Group headers borrow the first member's title.** `groupByRule` takes `members[0].title`, so a `DSA-SPC-001` group reading "4px gap is off the spacing scale · 50" is actually several values summing to 50. Accurate in count, misleading in label. A rule-name header would be truthful; `UI_SPEC.md` §6.3 should rule on it.
+
+### Layout — carried out of M7
+
+- [ ] **`GRID` row and column gaps are still uncollected**, so a grid layout's spacing is invisible to `DSA-SPC-001`. Unchanged by M7; no rule asks for it yet.
+- [ ] **Instance layout overrides are not distinguishable.** `overrideCount` lives on the instance, not the overridden field, so "this frame's layout was overridden from its component" cannot be asserted. Layout inside instances is audited as ordinary layout.
+- [ ] **`absoluteBoundingBox` excludes strokes and effects**, so `DSA-LAY-003`'s 1px comparison is against layout bounds rather than rendered bounds. Correct for hug arithmetic; worth knowing if the rule is ever extended.
+- [ ] **`maxNodes: 250000` is further from certification**, not closer — 861 bytes/node now projects to ~205 MB. See `BENCHMARK.md` §0.
+
+### Locked product decisions — 16 August 2026 · Layout
+
+- **D1 · Alignment includes centre.** "Common edge alignment" in `DSA-LAY-001` means common _geometric_ alignment — leading edge, centre or trailing edge on the relevant axis. A centred stack is as deliberately composed as a left-aligned one, and the literal reading would have missed exactly the compositions most likely to want Auto Layout. The tolerance remains `detection.thresholds.autoLayoutAlignTolerance`; this is not proximity matching. Pinned by `layout.test.ts` → _a centre-aligned stack is eligible_.
+- **D2 · Ignored children are not evidence.** A child excluded by scope or the ignore heuristics contributes nothing to the ≥ 3 threshold, to alignment, or to gap evidence. It must never be able to push an otherwise ineligible frame into a finding. Pinned by two tests, one for the threshold and one for the alignment.
+- **D3 · `hasVisibleEffects` is required before a wrapper is called redundant.** Derived in the collector from effects that are enabled and materially render. **Absent means unknown, never "none"** — `DSA-LAY-004` requires an explicit `false`. A wrapper whose only contribution is a drop shadow is load-bearing, not redundant.
+- **D4 · The synthetic fixture carries real geometry.** Correctness of the measurement beats continuity of the number; `BENCHMARK.md` §0 records both baselines and attributes each change.
 
 ### Locked product decisions — 15 August 2026
 

@@ -300,6 +300,31 @@ export interface NodeSnapshot {
    * `{0,0,0,0}` would place every node at the origin and clip half a file.
    */
   readonly absoluteBoundingBox?: BoundingBox | null;
+  /**
+   * Whether the node renders at least one effect — M7, required by `DSA-LAY-004`.
+   *
+   * The rule excludes a wrapper that carries "no fill, no stroke, **no effects**", and
+   * without this a frame whose entire purpose is a drop shadow would be reported as
+   * redundant — the one case where the wrapper is load-bearing.
+   *
+   * **A boolean rather than the effects array.** No rule reads an effect's type,
+   * colour or radius, and copying the structure would be memory spent on nothing.
+   *
+   * **Absent means unknown, not "none".** It is set whenever the node exposed an
+   * `effects` array and omitted otherwise, so `DSA-LAY-004` requires an explicit
+   * `false`. A node we could not read effects for is never called redundant.
+   */
+  readonly hasVisibleEffects?: boolean;
+  /**
+   * `ABSOLUTE` when the node is taken out of its parent's Auto Layout flow — M7.
+   *
+   * `DSA-LAY-003` compares a frame's fixed size against the bounds of its *content*,
+   * and an absolutely-positioned child is not content the layout sizes itself around.
+   * Counting one would make a correctly hugging frame look wrong.
+   *
+   * Optional: Figma only exposes it on children of Auto Layout frames.
+   */
+  readonly layoutPositioning?: 'AUTO' | 'ABSOLUTE';
 
   /**
    * **Optional, added at M2.3.** Whether this frame clips its children.

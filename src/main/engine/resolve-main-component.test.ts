@@ -227,7 +227,12 @@ describe('one analyser failing does not lose the others', () => {
     // All three registered analysers hit the same malformed input, and each is
     // isolated independently — which is the property the boundary exists to provide.
     // The list grows with every milestone; that it grows is the point.
-    expect(result.failures.map((f) => f.analyser)).toEqual(['colour', 'typography', 'spacing']);
+    expect(result.failures.map((f) => f.analyser)).toEqual([
+      'colour',
+      'typography',
+      'spacing',
+      'layout',
+    ]);
     expect(result.failures[0]?.message).toContain('malformed eligibility');
 
     // A complete report rather than a thrown scan — and crucially **not** a healthy
@@ -238,9 +243,9 @@ describe('one analyser failing does not lose the others', () => {
     expect(result.summary.score.categories.find((c) => c.category === 'colour')?.status).toBe(
       'failed',
     );
-    // One per registered analyser — three at M6. A crashed analyser must never
+    // One per registered analyser — four at M7. A crashed analyser must never
     // improve the score by disappearing into a perfect category.
-    expect(result.summary.score.coverage.failed).toBe(3);
+    expect(result.summary.score.coverage.failed).toBe(4);
     expect(result.summary.issues).toEqual([]);
   });
 });

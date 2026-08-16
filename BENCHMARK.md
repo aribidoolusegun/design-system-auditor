@@ -1,10 +1,34 @@
 # Benchmark
 
-**Status:** M2.4 measurement. Numbers recorded 9 August 2026.
+**Status:** M2.4 measurement, **rebaselined at M7** — 16 August 2026. The original M2.4 numbers below are kept for comparison; see §0.
 **Gates:** `TODO.md` §M2 — _"Memory benchmark gates the milestone — columnar layout if needed"_
 **Answers:** `ARCHITECTURE.md` §6.4, `SETTINGS.md` §7 (`performance.chunkSize`, `performance.maxNodes`)
 
 Run it with `npm run bench`. The harness is `test/benchmark.ts`, the tree it measures is `test/synthetic.ts`, and both are deterministic — same seed, same tree, so two runs are comparable.
+
+---
+
+## 0. M7 rebaseline — 16 August 2026
+
+The fixture changed, so the numbers changed. **This is not a performance regression**, and separating the two causes is the whole point of this section.
+
+**Why the fixture changed.** `test/synthetic.ts` emitted `width` and `height` but no `x`, `y` or `absoluteBoundingBox`, and the collector only emits bounds when the source node carries them. Every geometry-dependent Layout rule was therefore silent on this benchmark: it looked fast and clean because nothing could be computed. The fixture now positions every node according to its own layout semantics, and wraps two cards per section — one plain, one carrying a drop shadow — so `DSA-LAY-004` and its negative control are both exercised.
+
+| 50,000 nodes          | M6 (17 Aug baseline) | M7 (corrected fixture) | Cause                                                             |
+| --------------------- | -------------------- | ---------------------- | ----------------------------------------------------------------- |
+| walk                  | 78 ms                | 79 ms                  | noise                                                             |
+| pipeline              | 49 ms                | 49 ms                  | unchanged                                                         |
+| analysis median       | 62 ms                | 78 ms                  | **implementation** — a fourth analyser, +16 ms                    |
+| retained              | 37.0 MB              | 41.0 MB                | **fixture** — bounds on every node                                |
+| bytes/node retained   | 775                  | 861                    | **fixture** — `absoluteBoundingBox` + `hasVisibleEffects`         |
+| serialised bytes/node | 653                  | 718                    | **fixture**, same cause                                           |
+| issues                | 7,113                | 5,982                  | **fixture** — wrapper frames displace rows inside the node budget |
+| analyser failures     | 0                    | 0                      | —                                                                 |
+| coverage              | 3 of 6               | 4 of 6                 | **implementation**                                                |
+
+**Read the issue count carefully.** It fell because the tree now contains wrapper frames that consume part of the fixed 50,000-node budget, leaving fewer text-bearing rows — `DSA-TYP-001` went 7,066 → 5,874 for that reason alone. No frozen category's _behaviour_ changed; colour still reports the same three rules, and the real-Figma baselines are the contract that matters.
+
+**Memory.** 861 bytes/node projects to roughly **205 MB at 250,000 nodes**, up from 185 MB. `performance.maxNodes: 250000` remains **uncertified**, and this moves it further from comfortable rather than closer.
 
 ---
 

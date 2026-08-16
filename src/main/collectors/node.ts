@@ -51,6 +51,9 @@ export interface CollectableNode {
   readonly absoluteBoundingBox?: unknown;
   readonly clipsContent?: unknown;
 
+  readonly effects?: unknown;
+  readonly layoutPositioning?: unknown;
+
   readonly fills?: unknown;
   readonly strokes?: unknown;
   readonly strokeWeight?: unknown;
@@ -186,6 +189,51 @@ function collectPaints(value: unknown): readonly PaintSnapshot[] {
     });
   }
   return paints;
+}
+
+/**
+ * Whether any effect on the node actually renders — M7, `DSA-LAY-004`.
+ *
+ * Three ways an effect exists but renders nothing, and each is a fact about the API
+ * rather than a judgement:
+ *
+ * - `visible: false` — switched off in the panel
+ * - a blur with `radius <= 0` — blurs nothing
+ * - a shadow with no radius, no spread and no offset — occupies no pixels
+ *
+ * Anything else counts, including a fully transparent shadow: opacity lives inside
+ * `color.a`, and deciding that a faint shadow is "not really there" would be the
+ * collector making a judgement, which is exactly what it must not do.
+ *
+ * Returns `undefined` when `effects` is not a readable array. **Unknown is not
+ * "none"** — `DSA-LAY-004` requires an explicit `false` before it calls a wrapper
+ * redundant.
+ */
+function collectHasVisibleEffects(value: unknown): boolean | undefined {
+  if (!Array.isArray(value)) return undefined;
+
+  for (const raw of value as readonly Record<string, unknown>[]) {
+    if (raw.visible === false) continue;
+
+    const type = typeof raw.type === 'string' ? raw.type : '';
+    const radius = numberOr(raw.radius, 0);
+
+    if (type === 'LAYER_BLUR' || type === 'BACKGROUND_BLUR') {
+      if (radius > 0) return true;
+      continue;
+    }
+
+    const offset = raw.offset as Record<string, unknown> | undefined;
+    const inert =
+      radius === 0 &&
+      numberOr(raw.spread, 0) === 0 &&
+      numberOr(offset?.x, 0) === 0 &&
+      numberOr(offset?.y, 0) === 0;
+
+    if (!inert) return true;
+  }
+
+  return false;
 }
 
 /** The four corner keys an aggregate `cornerRadius` write decomposes into. */
@@ -384,6 +432,8 @@ function collectStyles(node: CollectableNode): StyleRefSnapshot {
 }
 
 export function collectNode(node: CollectableNode, context: NodeContext): NodeSnapshot {
+  const effects = collectHasVisibleEffects(node.effects);
+
   return {
     id: node.id,
     name: node.name,
@@ -416,6 +466,12 @@ export function collectNode(node: CollectableNode, context: NodeContext): NodeSn
     corners: collectCorners(node),
     styles: collectStyles(node),
     boundVariables: collectBoundVariables(node.boundVariables),
+    ...(effects === undefined ? {} : { hasVisibleEffects: effects }),
+    ...(node.layoutPositioning === 'ABSOLUTE'
+      ? { layoutPositioning: 'ABSOLUTE' as const }
+      : node.layoutPositioning === 'AUTO'
+        ? { layoutPositioning: 'AUTO' as const }
+        : {}),
 
     autoLayout: collectAutoLayout(node),
     text: collectText(node),

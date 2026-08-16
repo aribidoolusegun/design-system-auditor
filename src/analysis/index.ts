@@ -59,6 +59,14 @@ export type { AnalyserContext, IssueDraft } from './rules/context';
 export { analyseSpacing, isFullyRounded, radiusScale, spacingScale } from './spacing/index';
 export type { Scale, SpacingAnalyserOptions, SpacingAnalysis, SpacingInput } from './spacing/index';
 
+export { analyseLayout, childIndex, sharesAlignment, stackEvidence } from './layout/index';
+export type {
+  ChildIndex,
+  LayoutAnalyserOptions,
+  LayoutAnalysis,
+  LayoutInput,
+} from './layout/index';
+
 export { analyse } from './report';
 export type { AnalyseOptions, AnalyserInput, ScanResult, ScanSummary } from './report';
 

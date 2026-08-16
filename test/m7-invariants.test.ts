@@ -10,10 +10,10 @@ import {
 import { syntheticPages } from './synthetic';
 
 /**
- * The M6 regression contract — 16 August 2026.
+ * The regression contract — M6, extended for M7 on 16 August 2026.
  *
- * Colour and Typography are frozen baselines. Adding a third analyser is exactly the
- * kind of change that moves a frozen number by accident: a shared helper gains a
+ * Colour, Typography and Spacing are frozen baselines. Adding an analyser is exactly
+ * the kind of change that moves a frozen number by accident: a shared helper gains a
  * parameter, a denominator is recounted, a category weight is "tidied". These run the
  * whole pipeline over one fixture and assert the properties that must survive every
  * remaining milestone, not just this one.
@@ -38,11 +38,11 @@ const report = (snapshot: FileSnapshot) =>
     eligibility: runExclusionPipeline(snapshot, DEFAULT_PROJECT_SETTINGS),
   });
 
-const EVALUATED = ['colour', 'typography', 'spacing'];
-const UNEVALUATED = ['layout', 'component', 'variable'];
+const EVALUATED = ['colour', 'typography', 'spacing', 'layout'];
+const UNEVALUATED = ['component', 'variable'];
 
-describe('M6 · what a third analyser must not disturb', () => {
-  it('C · spacing is the only newly evaluated category', async () => {
+describe('M7 · what a fourth analyser must not disturb', () => {
+  it('C · layout is the only newly evaluated category', async () => {
     const result = report(await scan());
     const evaluated = result.summary.score.categories
       .filter((category) => category.status === 'evaluated')
@@ -52,15 +52,15 @@ describe('M6 · what a third analyser must not disturb', () => {
     expect(evaluated).toEqual([...EVALUATED].sort());
   });
 
-  it('D · coverage reads 3 of 6', async () => {
+  it('D · coverage reads 4 of 6', async () => {
     const { coverage } = report(await scan()).summary.score;
 
     expect(coverage.configured).toBe(ALL_CATEGORIES.length);
-    expect(coverage.evaluated).toBe(3);
+    expect(coverage.evaluated).toBe(4);
     expect(coverage.complete).toBe(false);
   });
 
-  it('E–G · layout, component and variable remain not evaluated', async () => {
+  it('E–G · component and variable remain not evaluated', async () => {
     const result = report(await scan());
 
     for (const name of UNEVALUATED) {
@@ -158,26 +158,87 @@ describe('M6 · what a third analyser must not disturb', () => {
     expect(result.summary.score.grade).toBeNull();
   });
 
-  it('A–B · colour and typography are unaffected by spacing running alongside them', async () => {
-    // The freeze, made executable. Spacing shares the eligibility pipeline, the issue
-    // builder and the scorer with both — so the cheapest way for it to break them is a
-    // shared helper quietly changing shape.
+  it('A–B · the frozen categories are unaffected by layout running alongside them', async () => {
+    // The freeze, made executable. Every analyser shares the eligibility pipeline, the
+    // issue builder and the scorer, so the cheapest way for a new one to break the
+    // others is a shared helper quietly changing shape.
+    const result = report(await scan());
+
+    for (const name of ['colour', 'typography', 'spacing']) {
+      expect(result.summary.score.categories.find((c) => c.category === name)?.status).toBe(
+        'evaluated',
+      );
+    }
+
+    // No finding may appear under another category's banner.
+    const banner: Readonly<Record<string, string>> = {
+      'DSA-COL': 'colour',
+      'DSA-TYP': 'typography',
+      'DSA-SPC': 'spacing',
+      'DSA-LAY': 'layout',
+    };
+    for (const issue of result.summary.issues) {
+      const expected = banner[issue.ruleId.slice(0, 7)];
+      if (expected !== undefined) expect(issue.category).toBe(expected);
+    }
+  });
+
+  it('LAY-001 is evaluated but withheld from the report by default', async () => {
+    // `RULES.md`: the rule is "hidden by default behind the heuristic toggle", and
+    // `SETTINGS.md` §8.2 puts that filter *before* scoring rather than at display —
+    // so a heuristic finding must move neither the list nor the number until the user
+    // opts in. The analyser still runs, which is what makes the toggle instant.
     const snapshot = await scan();
-    const withSpacing = report(snapshot);
+    const hidden = report(snapshot);
 
-    const colour = withSpacing.summary.score.categories.find((c) => c.category === 'colour');
-    const typography = withSpacing.summary.score.categories.find(
-      (c) => c.category === 'typography',
-    );
+    expect(hidden.summary.issues.some((i) => i.ruleId === 'DSA-LAY-001')).toBe(false);
 
-    expect(colour?.status).toBe('evaluated');
-    expect(typography?.status).toBe('evaluated');
+    const shown = analyse(snapshot, {
+      project: { ...DEFAULT_PROJECT_SETTINGS, showHeuristicFindings: true },
+      performance: DEFAULT_USER_SETTINGS.performance,
+      eligibility: runExclusionPipeline(snapshot, DEFAULT_PROJECT_SETTINGS),
+    });
 
-    // Spacing findings must not appear under another category's banner.
-    for (const issue of withSpacing.summary.issues) {
-      if (issue.ruleId.startsWith('DSA-SPC')) expect(issue.category).toBe('spacing');
-      if (issue.ruleId.startsWith('DSA-COL')) expect(issue.category).toBe('colour');
-      if (issue.ruleId.startsWith('DSA-TYP')) expect(issue.category).toBe('typography');
+    // The fixture's `Section` frames hold evenly spaced, aligned cards, so the rule
+    // has something real to find — otherwise this would pass by finding nothing.
+    expect(shown.summary.issues.some((i) => i.ruleId === 'DSA-LAY-001')).toBe(true);
+  });
+
+  it('D4 · the benchmark fixture actually exercises the layout rules', async () => {
+    // The fixture carried no geometry before M7, so every geometry-dependent rule was
+    // silent on it and the benchmark looked fast and clean because nothing could be
+    // computed. This is the guard against that returning.
+    const snapshot = await scan();
+
+    expect(snapshot.nodes.every((n) => n.absoluteBoundingBox !== undefined)).toBe(true);
+
+    const shown = analyse(snapshot, {
+      project: { ...DEFAULT_PROJECT_SETTINGS, showHeuristicFindings: true },
+      performance: DEFAULT_USER_SETTINGS.performance,
+      eligibility: runExclusionPipeline(snapshot, DEFAULT_PROJECT_SETTINGS),
+    });
+    const layout = shown.summary.issues.filter((i) => i.category === 'layout');
+
+    expect(layout.length).toBeGreaterThan(0);
+  });
+
+  it('D3 · a wrapper carrying a visible effect is never called redundant', async () => {
+    // The fixture wraps every twelfth card in a frame whose only contribution is a
+    // drop shadow. It satisfies every other LAY-004 condition, so if the effects
+    // evidence were ever dropped it would immediately be reported.
+    const snapshot = await scan();
+    const shown = analyse(snapshot, {
+      project: { ...DEFAULT_PROJECT_SETTINGS, showHeuristicFindings: true },
+      performance: DEFAULT_USER_SETTINGS.performance,
+      eligibility: runExclusionPipeline(snapshot, DEFAULT_PROJECT_SETTINGS),
+    });
+
+    const wrappers = shown.summary.issues.filter((i) => i.ruleId === 'DSA-LAY-004');
+    const shadowed = snapshot.nodes.filter((n) => n.name === 'Shadow wrapper');
+
+    expect(shadowed.length).toBeGreaterThan(0);
+    for (const issue of wrappers) {
+      expect(issue.representative.name).not.toBe('Shadow wrapper');
     }
   });
 
@@ -257,7 +318,7 @@ describe('the observed real-Figma scores follow the model', () => {
     const result = report(await scan());
     const evaluated = result.summary.score.categories.filter((c) => c.status === 'evaluated');
 
-    expect(evaluated).toHaveLength(3);
+    expect(evaluated).toHaveLength(4);
     // Overall must lie within the range of the categories that actually ran.
     // Already narrowed by the filter — the discriminated union carries `score` only
     // on the evaluated arm, which is the whole point of the four-state model.

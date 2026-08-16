@@ -272,6 +272,46 @@ export function syntheticPages(options: SyntheticOptions): readonly WalkablePage
           children: rows,
         });
         inSection += inCard;
+
+        // **Wrapper frames — M7.** Real files accumulate these from copy-paste, and
+        // `DSA-LAY-004` exists for them. Every sixth card gets a redundant wrapper:
+        // one child, no fill, no stroke, no padding, matching dimensions.
+        //
+        // Every twelfth carries a visible drop shadow instead, which is the negative
+        // control the rule must respect — that wrapper is the only thing rendering the
+        // shadow, so it is load-bearing rather than redundant.
+        // Cards run 0..7 within a section, so both branches are reachable: one plain
+        // wrapper and one shadowed wrapper per full section.
+        if (c % 4 === 3) {
+          const shadowed = c === 7;
+          const card = cards.pop();
+          if (card !== undefined) {
+            cards.push({
+              id: nextId(),
+              name: shadowed ? 'Shadow wrapper' : 'Wrapper',
+              type: 'FRAME',
+              visible: true,
+              width: 360,
+              height: 600,
+              fills: [],
+              strokes: [],
+              effects: shadowed
+                ? [
+                    {
+                      type: 'DROP_SHADOW',
+                      visible: true,
+                      radius: 8,
+                      spread: 0,
+                      offset: { x: 0, y: 2 },
+                      color: { r: 0, g: 0, b: 0, a: 0.12 },
+                    },
+                  ]
+                : [],
+              children: [card],
+            });
+            inSection += 1;
+          }
+        }
       }
 
       if (cards.length === 0) break;
@@ -295,11 +335,81 @@ export function syntheticPages(options: SyntheticOptions): readonly WalkablePage
     pages.push({
       id: `page-${String(p)}`,
       name: `Page ${String(p + 1)}`,
-      children: sections,
+      // Sections stacked down the page, so their own geometry is coherent too.
+      children: sections.map((section, i) => positioned(section, 0, i * 1_000)),
     });
   }
 
   return pages;
+}
+
+/**
+ * Gap between siblings in a frame that has no Auto Layout.
+ *
+ * Deliberately uniform: a `Section` holding evenly spaced, top-aligned cards is
+ * exactly the composition `DSA-LAY-001` exists to recognise, and it is what real files
+ * look like before someone applies Auto Layout.
+ */
+const LOOSE_GAP = 24;
+
+/**
+ * Assigns every node an `absoluteBoundingBox` — M7.
+ *
+ * **The fixture had none before this**, and the collector only emits the field when the
+ * source node carries it. Every geometry-dependent Layout rule was therefore silent on
+ * the 50k benchmark: the run looked fast and clean because nothing could be computed.
+ * That is the same trap as the M5.1 fixture having no text styles, and it is why this
+ * exists before the rules do.
+ *
+ * Positions follow each node's own layout semantics rather than being sprinkled at
+ * random, so the geometry the rules read is the geometry the fixture claims to have:
+ *
+ * - Auto Layout lays children out along its axis, offset by padding, spaced by `itemSpacing`
+ * - a `GROUP` stacks children at one origin, which is what an icon's vector paths do
+ * - any other frame lays children out in an aligned row with a uniform gap
+ *
+ * Pure and O(n): it rebuilds rather than mutates, so the builders above stay readable
+ * and nothing depends on evaluation order.
+ */
+function positioned(node: CollectableNode, x: number, y: number): CollectableNode {
+  const width = node.width ?? 0;
+  const height = node.height ?? 0;
+  const box = { x, y, width, height };
+
+  const kids = node.children;
+  if (kids === undefined || kids.length === 0) {
+    return { ...node, absoluteBoundingBox: box };
+  }
+
+  const placed: CollectableNode[] = [];
+
+  if (node.layoutMode === 'HORIZONTAL' || node.layoutMode === 'VERTICAL') {
+    const gap = typeof node.itemSpacing === 'number' ? node.itemSpacing : 0;
+    const left = x + (typeof node.paddingLeft === 'number' ? node.paddingLeft : 0);
+    const top = y + (typeof node.paddingTop === 'number' ? node.paddingTop : 0);
+    let cursor = node.layoutMode === 'HORIZONTAL' ? left : top;
+
+    for (const kid of kids) {
+      placed.push(
+        node.layoutMode === 'HORIZONTAL'
+          ? positioned(kid, cursor, top)
+          : positioned(kid, left, cursor),
+      );
+      cursor += (node.layoutMode === 'HORIZONTAL' ? (kid.width ?? 0) : (kid.height ?? 0)) + gap;
+    }
+  } else if (node.type === 'GROUP') {
+    // An icon's paths overlap at one origin. No consistent gaps, so `DSA-LAY-002`
+    // correctly finds nothing here — a group of vector paths is not a mis-built stack.
+    for (const kid of kids) placed.push(positioned(kid, x, y));
+  } else {
+    let cursor = x;
+    for (const kid of kids) {
+      placed.push(positioned(kid, cursor, y));
+      cursor += (kid.width ?? 0) + LOOSE_GAP;
+    }
+  }
+
+  return { ...node, absoluteBoundingBox: box, children: placed };
 }
 
 /** Total nodes in a tree. Used to report what was actually built, not what was asked for. */

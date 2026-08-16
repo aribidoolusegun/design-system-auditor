@@ -6,6 +6,24 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ---
 
+## M7 — Layout analyser · _implemented, unfrozen_
+
+Coverage becomes **4 of 6**. Colour, Typography and Spacing all frozen and unchanged.
+
+- All four `DSA-LAY-*` rules: frame should use Auto Layout · group instead of a frame · fixed sizing where hug fits · redundant wrapper. No rules invented.
+- **`DSA-LAY-001` is not "every frame without Auto Layout".** `RULES.md` requires ≥ 3 children **and** a two-condition geometry test — shared alignment on one axis, consistent gaps on the other, both required — and says why: a loose version "would flag half of every file and destroy the tool's credibility in the first thirty seconds". Roughly half the tests exist to prove it refuses.
+- **One O(n) reverse child index**, built once and shared by all four rules. `parentIndex[i] < i` means children arrive in document order with no sort. The alternative — scanning the node array per parent — is the O(n²) the readiness review flagged as the category's main structural risk.
+- **Collector extended additively** — `hasVisibleEffects` and `layoutPositioning`. The first is `DSA-LAY-004`'s "no effects" condition, without which a wrapper whose only job is a drop shadow would be reported as redundant. The second keeps absolutely-positioned children out of `DSA-LAY-003`'s content bounds, where they would make a correctly slack frame look brittle.
+- **Overlapping children are not "separated by consistent gaps".** Found by the artwork fixture: three vector paths stacked at one origin overlap _consistently_, and the first implementation called that a distributed stack. An icon reported as a mis-built stack is precisely the credibility damage the specification warns about.
+- `DSA-LAY-001` and `-003` are `heuristic`, so `showHeuristicFindings` withholds them from both the list and the score by default — already implemented at M3, verified end to end here.
+- **The benchmark fixture had no geometry at all**, so every geometry-dependent rule was silent on it. Corrected; `BENCHMARK.md` §0 records both baselines and attributes each change to fixture or implementation.
+
+**Four product decisions locked** (see `TODO.md`): centre counts as alignment · ignored children are not evidence · unknown effects never read as "none" · fixture correctness beats benchmark continuity.
+
+72 new tests, 995 total. **M7 remains unfrozen until the real-Figma results are reviewed.**
+
+---
+
 ## M6 — Spacing · **FROZEN** 16 August 2026
 
 Real-Figma verification passed on the unchanged Community file, and the presentation fix confirmed in place.
