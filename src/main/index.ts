@@ -298,7 +298,19 @@ const handlers: Handlers = {
       performance: perf,
       eligibility: result.eligibility,
     }).detached;
-    console.log(`[DSA-CMP-001 diagnostics] ${JSON.stringify(detached)}`);
+    const { topCandidates, ...counts } = detached;
+    console.log(`[DSA-CMP-001 diagnostics] ${JSON.stringify(counts)}`);
+    // Printed as rows rather than one JSON blob: the point of the sample is to be read
+    // pair by pair, and a wrapped 2,000-character line is not readable.
+    console.log('[DSA-CMP-001 top candidates] score | shape | size | name | frame -> component');
+    for (const c of topCandidates) {
+      const n = (value: number): string => value.toFixed(3);
+      console.log(
+        `  ${n(c.score)} | ${n(c.shape)} | ${n(c.size)} | ${n(c.name)} | ` +
+          `"${c.frameName}" -> "${c.componentName}"  [${c.bucket}]  ` +
+          `tokens ${JSON.stringify(c.frameTokens)} vs ${JSON.stringify(c.componentTokens)}`,
+      );
+    }
 
     for (const failure of analysis.failures) {
       console.error(`[analyser:${failure.analyser}] ${failure.message}`);

@@ -173,18 +173,27 @@ function sizeScore(a: NodeSnapshot, b: NodeSnapshot): number {
   return (axis(a.width, b.width) + axis(a.height, b.height)) / 2;
 }
 
-/** How alike two names are, on whole lowercased tokens. */
-function nameScore(a: string, b: string): number {
-  const tokens = (value: string) =>
-    new Set(
+/**
+ * The tokens a name reduces to before comparison — exported for diagnostics.
+ *
+ * Exposed because "the name score was zero" is not an explanation on its own: a reader
+ * needs to see *what* the two names became before they failed to overlap.
+ */
+export function nameTokens(value: string): readonly string[] {
+  return [
+    ...new Set(
       withoutCopySuffix(value)
         .toLowerCase()
         .split(/[^a-z0-9]+/u)
         .filter((token) => token !== ''),
-    );
+    ),
+  ];
+}
 
-  const left = tokens(a);
-  const right = tokens(b);
+/** How alike two names are, on whole lowercased tokens. */
+function nameScore(a: string, b: string): number {
+  const left = new Set(nameTokens(a));
+  const right = new Set(nameTokens(b));
   if (left.size === 0 && right.size === 0) return 1;
 
   let shared = 0;

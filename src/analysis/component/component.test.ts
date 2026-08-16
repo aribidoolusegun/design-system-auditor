@@ -989,3 +989,129 @@ describe('the CMP-001 diagnostics distinguish every way of finding nothing', () 
     expect([...bucketBy(file, children, [0]).keys()]).toEqual([bucketKey(file, children, 0)]);
   });
 });
+
+/**
+ * What a detached frame is actually called — M8, the question the field data raised.
+ *
+ * The real file produced `bestName: 0` across **all 818** comparisons: not one frame
+ * shared a single token with any component. That makes the name term worth examining
+ * rather than assuming.
+ *
+ * Detaching an instance in Figma leaves a frame carrying the *instance's* name, which
+ * defaults to the component's. So the name survives detachment **at that moment** — but
+ * only until someone renames it, and Figma auto-names new frames `Frame 427`. These
+ * pin what the rule does in each case so the trade-off is legible rather than argued.
+ *
+ * They deliberately do **not** assert what Figma does, which this suite cannot observe.
+ * They assert what `DSA-CMP-001` does given each naming shape.
+ */
+describe('detached-instance naming, and what the name term costs', () => {
+  /** A component and a look-alike frame, identical but for the frame's name. */
+  const pairNamed = (frameName: string) => {
+    const nodes = [
+      node({ name: 'Card', type: 'COMPONENT', childCount: 2, component: component() }),
+      node({ type: 'TEXT' }),
+      node({ type: 'FRAME' }),
+      node({ name: frameName, type: 'FRAME', childCount: 2 }),
+      node({ type: 'TEXT' }),
+      node({ type: 'FRAME' }),
+    ];
+    const file = snapshot(nodes, [NO_PARENT, 0, 0, NO_PARENT, 3, 3]);
+    return { file, match: similarity(file, childIndex(file), 3, 0) };
+  };
+
+  it('name fully preserved — detected', () => {
+    // The moment after detaching, before anyone renames anything.
+    const { file, match } = pairNamed('Card');
+    expect(match.name).toBe(1);
+    expect(of(file, 'DSA-CMP-001')).toHaveLength(1);
+  });
+
+  it('name partially preserved — still detected', () => {
+    // `Card` plus a qualifier is the common half-renamed case.
+    const { file, match } = pairNamed('Card Featured');
+    expect(match.name).toBeCloseTo(0.5, 3);
+    expect(of(file, 'DSA-CMP-001')).toHaveLength(1);
+  });
+
+  it('generic auto-name — NOT detected, and this is the recall cost', () => {
+    // Figma's default for a new frame. The name term contributes nothing, and the
+    // remaining terms cannot reach 0.85 however perfect the match.
+    const { file, match } = pairNamed('Frame 427');
+    expect(match.name).toBe(0);
+    expect(match.score).toBeLessThanOrEqual(0.75);
+    expect(of(file, 'DSA-CMP-001')).toHaveLength(0);
+  });
+
+  it('user-renamed to something meaningful — NOT detected', () => {
+    // A designer detaches a `Card` and renames it `Promo panel`. Structurally
+    // identical, semantically unrelated by name, and therefore invisible.
+    const { file, match } = pairNamed('Promo panel');
+    expect(match.name).toBe(0);
+    expect(of(file, 'DSA-CMP-001')).toHaveLength(0);
+  });
+
+  it('an identical frame is missed on name alone, not on evidence', () => {
+    // The heart of the question. Shape and size are *perfect* — the only thing missing
+    // is a shared word. If the name term is dropped, this pair is indistinguishable
+    // from a true detachment; if it is kept, this pair is silently unreportable.
+    const { match } = pairNamed('Frame 427');
+
+    expect(match.shape).toBe(1);
+    expect(match.size).toBe(1);
+    expect(match.name).toBe(0);
+    // Renormalised without the name term it would clear the threshold comfortably.
+    expect((match.shape * 0.5 + match.size * 0.25) / 0.75).toBeGreaterThan(0.85);
+  });
+
+  it('a copy suffix does not defeat the name match', () => {
+    const { file } = pairNamed('Card 2');
+    expect(of(file, 'DSA-CMP-001')).toHaveLength(1);
+  });
+
+  it('reports the top candidates with the scoring taken apart', () => {
+    const { file } = pairNamed('Frame 427');
+    const stats = analyseComponent(file, {
+      project: DEFAULT_PROJECT_SETTINGS,
+      performance: DEFAULT_USER_SETTINGS.performance,
+      eligibility: runExclusionPipeline(file, DEFAULT_PROJECT_SETTINGS),
+    }).detached;
+
+    const [top] = stats.topCandidates;
+    expect(top?.frameName).toBe('Frame 427');
+    expect(top?.componentName).toBe('Card');
+    expect(top?.name).toBe(0);
+    // `['frame']`, not `['frame', '427']` — the copy-suffix stripper treats Figma's
+    // auto-numbering as a copy marker, so `Frame 427` normalises to `Frame`. Harmless
+    // here, and worth knowing: a component actually named `Frame` would partially
+    // match every auto-named frame in the file.
+    expect(top?.frameTokens).toEqual(['frame']);
+    expect(top?.componentTokens).toEqual(['card']);
+    expect(top?.bucket).toBe('2|TEXT,FRAME');
+  });
+
+  it('keeps one candidate per component so a family cannot dominate', () => {
+    // Ten frames against one component yields one row, not ten near-identical ones.
+    const nodes: NodeSnapshot[] = [
+      node({ name: 'Card', type: 'COMPONENT', childCount: 2, component: component() }),
+      node({ type: 'TEXT' }),
+      node({ type: 'FRAME' }),
+    ];
+    const parents = [NO_PARENT, 0, 0];
+    for (let i = 0; i < 10; i += 1) {
+      const at = nodes.length;
+      nodes.push(node({ name: `Frame ${String(i)}`, type: 'FRAME', childCount: 2 }));
+      nodes.push(node({ type: 'TEXT' }), node({ type: 'FRAME' }));
+      parents.push(NO_PARENT, at, at);
+    }
+    const file = snapshot(nodes, parents);
+    const stats = analyseComponent(file, {
+      project: DEFAULT_PROJECT_SETTINGS,
+      performance: DEFAULT_USER_SETTINGS.performance,
+      eligibility: runExclusionPipeline(file, DEFAULT_PROJECT_SETTINGS),
+    }).detached;
+
+    expect(stats.compared).toBe(10);
+    expect(stats.topCandidates).toHaveLength(1);
+  });
+});

@@ -31,6 +31,7 @@ import {
   bucketKey,
   looksLikeACopy,
   namePrefix,
+  nameTokens,
   similarity,
   withoutCopySuffix,
 } from './signature';
@@ -385,6 +386,28 @@ export function ruleShouldBeVariantSet(input: ComponentInput): readonly Issue[] 
  * rather than logged, because `analysis/` cannot reach a console — the same reason
  * analyser failures are returned for the sandbox to print.
  */
+/**
+ * One frame/component pair, with the scoring taken apart — M8 deeper diagnostics.
+ *
+ * The first round of counts established that candidate generation is healthy on a real
+ * file (138 bucket hits, 818 comparisons) and that every candidate is rejected at
+ * scoring, with `bestName` **zero across all 818**. A count cannot say *why* two names
+ * failed to overlap, so this carries the pair itself and each term of the blend.
+ */
+export interface DetachedCandidate {
+  readonly frameName: string;
+  readonly componentName: string;
+  /** The structural bucket both landed in — child count and child type sequence. */
+  readonly bucket: string;
+  readonly shape: number;
+  readonly size: number;
+  readonly name: number;
+  readonly score: number;
+  /** What the names reduce to before comparison. An empty overlap is visible here. */
+  readonly frameTokens: readonly string[];
+  readonly componentTokens: readonly string[];
+}
+
 export interface DetachedScanStats {
   /** Local `COMPONENT` definitions available to match against. Library ones are invisible. */
   readonly components: number;
@@ -404,7 +427,18 @@ export interface DetachedScanStats {
   readonly bestName: number;
   readonly threshold: number;
   readonly findings: number;
+  /**
+   * The strongest candidates, best-first, **one per component**.
+   *
+   * Deduplicated by component so a single popular shape cannot fill the sample with ten
+   * variations of itself — the question is what the *range* of near-misses looks like,
+   * not which frame lost by the least.
+   */
+  readonly topCandidates: readonly DetachedCandidate[];
 }
+
+/** How many pairs the diagnostics carry. Bounded, because this crosses the bridge. */
+const TOP_CANDIDATES = 10;
 
 export interface DetachedScan {
   readonly issues: readonly Issue[];
@@ -445,6 +479,8 @@ export function detachedInstanceScan(input: ComponentInput): DetachedScan {
   let bestScore = 0;
   let bestName = 0;
 
+  // Best pair per component, so the sample shows range rather than repetition.
+  const bestPerComponent = new Map<number, DetachedCandidate>();
   const issues: Issue[] = [];
 
   for (const { index, node } of input.nodes) {
@@ -470,6 +506,22 @@ export function detachedInstanceScan(input: ComponentInput): DetachedScan {
       if (match.score > bestScore) {
         bestScore = match.score;
         bestName = match.name;
+      }
+
+      const previous = bestPerComponent.get(candidate);
+      if (previous === undefined || match.score > previous.score) {
+        const componentNode = input.snapshot.nodes[candidate];
+        bestPerComponent.set(candidate, {
+          frameName: node.name,
+          componentName: componentNode?.name ?? '?',
+          bucket: bucketKey(input.snapshot, input.children, index),
+          shape: match.shape,
+          size: match.size,
+          name: match.name,
+          score: match.score,
+          frameTokens: nameTokens(node.name),
+          componentTokens: nameTokens(componentNode?.name ?? ''),
+        });
       }
       if (match.score >= input.similarityThreshold && (best === null || match.score > best.score)) {
         best = { index: candidate, score: match.score };
@@ -508,6 +560,9 @@ export function detachedInstanceScan(input: ComponentInput): DetachedScan {
       bestName,
       threshold: input.similarityThreshold,
       findings: issues.length,
+      topCandidates: [...bestPerComponent.values()]
+        .sort((a, b) => b.score - a.score || (a.componentName < b.componentName ? -1 : 1))
+        .slice(0, TOP_CANDIDATES),
     },
   };
 }

@@ -101,6 +101,7 @@ export {
   looksLikeACopy,
   namePrefix,
   similarity,
+  nameTokens,
   withoutCopySuffix,
 } from './signature';
 export type { Similarity } from './signature';
@@ -113,4 +114,4 @@ export {
   ruleProbableDetachedInstance,
   ruleShouldBeVariantSet,
 } from './rules';
-export type { ComponentInput, DetachedScan, DetachedScanStats } from './rules';
+export type { ComponentInput, DetachedCandidate, DetachedScan, DetachedScanStats } from './rules';
