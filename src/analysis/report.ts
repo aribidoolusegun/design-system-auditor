@@ -26,6 +26,7 @@ import type {
   UserSettings,
 } from '../types/index';
 import { analyseColour } from './colour/index';
+import { analyseSpacing } from './spacing/index';
 import { analyseTypography } from './typography/index';
 import { runExclusionPipeline } from './exclusions/pipeline';
 import { recommend } from './scoring/recommend';
@@ -78,6 +79,16 @@ const ANALYSERS: readonly Analyser[] = [
     categories: ['typography'],
     run: (input) =>
       analyseTypography(input.snapshot, {
+        project: input.project,
+        performance: input.performance,
+        eligibility: input.eligibility,
+      }).issues,
+  },
+  {
+    name: 'spacing',
+    categories: ['spacing'],
+    run: (input) =>
+      analyseSpacing(input.snapshot, {
         project: input.project,
         performance: input.performance,
         eligibility: input.eligibility,

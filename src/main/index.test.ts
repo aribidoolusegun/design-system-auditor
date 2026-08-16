@@ -411,11 +411,15 @@ describe('recordSnapshot through the sandbox', () => {
     // and every unevaluated category says so rather than reporting a clean 100.
     expect(complete?.summary.score.grade).toBeNull();
     expect(complete?.summary.score.coverage.configured).toBe(6);
-    // Four, not five: typography landed at M5.1 and now evaluates alongside colour.
-    expect(complete?.summary.score.coverage.notEvaluated).toBe(4);
+    // Three, not four: spacing landed at M6 and now evaluates alongside colour and
+    // typography. Layout, component and variable remain genuinely unaudited.
+    expect(complete?.summary.score.coverage.notEvaluated).toBe(3);
 
     for (const category of complete?.summary.score.categories ?? []) {
-      if (category.category === 'colour' || category.category === 'typography') continue;
+      // The evaluated set grows one analyser per milestone; everything outside it
+      // must still say so rather than reporting a clean 100.
+      const evaluated = ['colour', 'typography', 'spacing'];
+      if (evaluated.includes(category.category)) continue;
       expect(category.status).toBe('not-evaluated');
     }
     expect(complete?.summary.settingsHash).toMatch(/^[0-9a-f]{8}$/u);

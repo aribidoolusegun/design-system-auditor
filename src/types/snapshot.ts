@@ -118,6 +118,20 @@ export interface AutoLayoutSnapshot {
   readonly paddingLeft: number;
   readonly primaryAxisSizing: 'FIXED' | 'AUTO';
   readonly counterAxisSizing: 'FIXED' | 'AUTO';
+  /**
+   * Primary-axis alignment — M6, required by `DSA-SPC-001`.
+   *
+   * The rule excludes "`AUTO` / space-between" gaps, and this is the only place that
+   * state is observable. `itemSpacing` is typed `number` in the Plugin API and never
+   * reports `AUTO`; under `SPACE_BETWEEN` Figma distributes the children and the
+   * stored `itemSpacing` becomes inert. Auditing it would report a value that has no
+   * effect on the rendered frame.
+   *
+   * Optional so snapshots captured before M6 stay valid. Absent means "not known to
+   * be space-between", which audits the gap — the same behaviour those snapshots
+   * already had.
+   */
+  readonly primaryAxisAlign?: 'MIN' | 'CENTER' | 'MAX' | 'SPACE_BETWEEN';
 }
 
 /** Corner radii. `null` for a node type that has none. */

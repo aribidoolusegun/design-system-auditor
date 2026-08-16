@@ -318,6 +318,31 @@ describe('auto layout', () => {
     });
   });
 
+  it('records primary-axis alignment, which DSA-SPC-001 needs', () => {
+    // `itemSpacing` is typed `number` and keeps its last value under SPACE_BETWEEN,
+    // where Figma distributes the children and the stored gap has no effect on
+    // anything rendered. Without this field the rule cannot tell an inert value from
+    // a real one, and would report a finding the user cannot see in the frame.
+    expect(
+      collect({ layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'SPACE_BETWEEN' }).autoLayout
+        ?.primaryAxisAlign,
+    ).toBe('SPACE_BETWEEN');
+    expect(
+      collect({ layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'CENTER' }).autoLayout
+        ?.primaryAxisAlign,
+    ).toBe('CENTER');
+  });
+
+  it('omits an alignment it does not recognise rather than passing it through', () => {
+    // Narrowed against the four documented values. An unrecognised string means
+    // "unknown", and absent reads as "not known to be space-between" — which audits
+    // the gap, the conservative direction.
+    expect(
+      collect({ layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'SOMETHING_NEW' }).autoLayout,
+    ).not.toHaveProperty('primaryAxisAlign');
+    expect(collect({ layoutMode: 'HORIZONTAL' }).autoLayout).not.toHaveProperty('primaryAxisAlign');
+  });
+
   it('reports counterAxisSpacing only when wrapped', () => {
     // `null` rather than 0 when unwrapped, so an analyser cannot mistake "not
     // applicable" for "no gap" and report a spacing finding about neither.

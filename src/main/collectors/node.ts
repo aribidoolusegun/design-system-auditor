@@ -82,6 +82,7 @@ export interface CollectableNode {
   readonly paddingBottom?: unknown;
   readonly paddingLeft?: unknown;
   readonly primaryAxisSizingMode?: unknown;
+  readonly primaryAxisAlignItems?: unknown;
   readonly counterAxisSizingMode?: unknown;
 
   readonly characters?: unknown;
@@ -284,6 +285,12 @@ function collectAutoLayout(node: CollectableNode): AutoLayoutSnapshot | null {
   if (mode !== 'HORIZONTAL' && mode !== 'VERTICAL' && mode !== 'GRID') return null;
 
   const wrap = node.layoutWrap === 'WRAP';
+  // Narrowed against the four documented values rather than cast: an unrecognised
+  // string must read as "unknown alignment", not be smuggled through as one.
+  const raw = node.primaryAxisAlignItems;
+  const align =
+    raw === 'MIN' || raw === 'CENTER' || raw === 'MAX' || raw === 'SPACE_BETWEEN' ? raw : null;
+
   return {
     mode,
     wrap,
@@ -297,6 +304,7 @@ function collectAutoLayout(node: CollectableNode): AutoLayoutSnapshot | null {
     paddingLeft: numberOr(node.paddingLeft, 0),
     primaryAxisSizing: node.primaryAxisSizingMode === 'AUTO' ? 'AUTO' : 'FIXED',
     counterAxisSizing: node.counterAxisSizingMode === 'AUTO' ? 'AUTO' : 'FIXED',
+    ...(align === null ? {} : { primaryAxisAlign: align }),
   };
 }
 

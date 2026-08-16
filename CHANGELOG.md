@@ -6,6 +6,25 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ---
 
+## M6 — Spacing analyser · _complete_
+
+Coverage becomes **3 of 6**. Typography frozen at M5.1 after real-Figma verification; colour frozen since M3.
+
+- All five `DSA-SPC-*` rules: gap off scale · padding off scale · radius off scale · scale sprawl · near-symmetric padding. No rules invented, none deferred.
+- **The scale is configured, never inferred** — the sharpest difference from typography, and `RULES.md` §5 says so in its opening line. There is deliberately no outlier detection here: frequency is not correctness, and a 40px gap used once may be exactly right while a 13px gap used two hundred times is two hundred mistakes.
+- **Collector extended additively** — `AutoLayoutSnapshot.primaryAxisAlign`. `DSA-SPC-001` excludes "`AUTO` / space-between" gaps, and that state was unobservable: `itemSpacing` is typed `number` in the Plugin API and keeps its last value under `SPACE_BETWEEN`, where Figma distributes the children and the stored gap renders nothing. Checked the typings before adding the field.
+- **No scale, no findings.** `custom` mode with an empty list, or a non-positive `linear` base, makes the scale unusable and the three measuring rules silent. Grading a file against a scale nobody configured would be the analyser inventing the standard it then enforces.
+- **Zero is the absence of spacing**, not an off-scale value. Under the default `linear: 8` that already holds; the interpretation matters in `custom` mode, where a literal reading of "any of the four padding values not present in the configured scale" would put a finding on nearly every frame in every file.
+- **Variable-bound spacing is audited.** The opposite of the typography decision, and deliberately: there the scale was inferred, here the team configured it. A variable holding 10px on an 8pt system is worth knowing, so the binding changes the advice rather than the verdict.
+- A frame with four off-scale sides is **one** occurrence, not four — which is what `RULES.md`'s "one issue per frame" clause was protecting.
+- `DSA-SPC-004` counts rather than measures, so it is the one rule that still speaks to a team who have not configured anything.
+
+**One specification contradiction, unresolved and flagged** (`TODO.md`): `DSA-SPC-002`'s prose says "one issue per frame" while its Fingerprint row and the registry say `value`. Implemented as `value`; a ruling would make it a one-line change.
+
+66 new tests, 943 total. Colour unchanged at 97.8 on the 50k fixture with the same 43 findings.
+
+---
+
 ## M5.1 hardening — adversarial review against a real file · _complete_
 
 Scanned a real Figma Community design system (1,938 nodes) and went through the output finding by finding.
