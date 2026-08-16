@@ -6,6 +6,24 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ---
 
+## M5.1 hardening — adversarial review against a real file · _complete_
+
+Scanned a real Figma Community design system (1,938 nodes) and went through the output finding by finding.
+
+- **Mixed text styles read as no text style.** `stringOrNull` returns `null` for Figma's `mixed` sentinel and for `''` alike, so a node carrying a style on half its characters was indistinguishable from one carrying none — and `DSA-TYP-001` said it had none. `hasMixedStyling` could not stand in: it watches family and size, and two text styles can agree on both while differing only in letter spacing or case. Added `TextSnapshot.textStyleMixed` (optional, so earlier snapshots stay valid) and one `isUnstyled()` predicate now serves TYP-001/004/005/006, all four of which had independently written the same wrong test.
+- **`DSA-TYP-003` bucketed on the raw font size** while `isOnScale`, `signature.ts` and `scale.ts` all round to three decimals — so `15.5` and `15.5000001` split into two findings, two fingerprints and two contributions to the score. Found by a test written for the verification gate, not by inspection.
+- **Off-scale wording claimed more than its evidence.** The rule is rated `probable`; it now says what it can support — no style declares this size, which reads two ways — and states whether the affected layers are styled, as evidence of whether the size was typed or systematic.
+- **Variable-governed typography.** A bound `fontSize`, `lineHeight` or `letterSpacing` is no longer measured for consistency or against the scale. If the _variable_ is wrong that belongs to `DSA-VAR-*`. The exclusion pipeline already took this view in `participatesInSystem`.
+- **Evidence.** `DSA-TYP-001` now reads `Type@16 — Inter Regular 16px/24px` rather than `Type@16`. No schema growth: `NodeRef.path` stays lazy because locate-layer already answers _where_.
+- Fixed a doubled count shipped in M5.1 — `plural()` already emits the number, so `DSA-TYP-006` read "3 3 layers".
+- The canonical benchmark now measures the **analysis** phase too, so a later milestone inherits the comparison rather than re-deriving it from a throwaway script.
+
+**Two product decisions locked** (see `TODO.md`): TYP-001 does not suppress TYP-003, and documentation/specimen content stays auditable. Both are pinned by regression tests rather than by prose.
+
+Colour unchanged — 97.8 on the 50k fixture with the same 43 findings. 34 new tests, 877 total.
+
+---
+
 ## M5.1 — Typography analyser · _complete_
 
 - All seven `DSA-TYP-*` rules: no text style · duplicate styles · size off scale · inconsistent line height · inconsistent letter spacing · raw text matching a style · excessive font families (advisory). No rules invented.

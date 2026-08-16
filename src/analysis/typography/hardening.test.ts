@@ -9,6 +9,7 @@ import {
   type TextSnapshot,
   type TextStyleSnapshot,
 } from '../../types/index';
+import { getRule } from '../../types/index';
 import { runExclusionPipeline } from '../exclusions/pipeline';
 import { analyseTypography } from './index';
 
@@ -24,13 +25,19 @@ import { analyseTypography } from './index';
  *    "Text has no text style" about nodes that were partly styled. A falsehood, not a
  *    judgement call.
  *
- * 2. **`DSA-TYP-003` shadowed `DSA-TYP-001`.** When the scale comes from declared
- *    styles, a styled node's size *is* a scale value by construction — so the
- *    off-scale rule can only fire on nodes TYP-001 has already reported. On the real
- *    file, 15 of 15. Two rows, one action.
+ * 2. **`DSA-TYP-003`'s wording claimed more than its evidence.** It called a size
+ *    "not part of the declared scale" as though that settled the matter, when the
+ *    same fact reads two ways — a stray size, or a scale short one entry.
  *
- * The third thing the review established is what must **not** change: no suppression
- * by layer name. `Type@16` and `Style Guide` stay auditable.
+ * The review also surfaced the TYP-001/TYP-003 overlap: when the scale comes from
+ * declared styles a styled node's size *is* a scale value by construction, so the
+ * off-scale rule fires almost entirely on nodes TYP-001 also reports. **That overlap
+ * is intended and locked** (Decision A, 15 August 2026) — the two are independent
+ * evidence, and a detection rule that silenced another to tidy the list would be
+ * hiding a fact. De-duplication and ordering belong to presentation.
+ *
+ * Locked alongside it (Decision B): documentation and specimen content is auditable.
+ * The auditor audits the scope the user chose, and no default silently excludes it.
  */
 
 let counter = 0;
@@ -230,10 +237,13 @@ describe('an off-scale size says what it can support', () => {
     scaleStyles,
   );
 
-  it('names the overlap with DSA-TYP-001 instead of reading as a second problem', () => {
+  it('says whether the affected layers are styled, as evidence of intent', () => {
+    // 6px on styled layers means the system declares 6px somewhere; on unstyled
+    // layers it means someone typed it. A property of these layers — not a claim
+    // about another rule, which Decision A keeps out of detection.
     const [issue] = of(file, 'DSA-TYP-003');
     expect(issue?.title).toBe('6px sits outside the type scale');
-    expect(issue?.detail).toContain('no text style, so applying one resolves this too');
+    expect(issue?.detail).toContain('None of them carry a text style');
   });
 
   it('offers both readings rather than asserting the typography is wrong', () => {
@@ -255,7 +265,7 @@ describe('an off-scale size says what it can support', () => {
       ],
       scaleStyles,
     );
-    expect(of(mixedFile, 'DSA-TYP-003')[0]?.detail).toContain('1 of them also has no text style');
+    expect(of(mixedFile, 'DSA-TYP-003')[0]?.detail).toContain('1 of them carries no text style');
   });
 });
 
@@ -305,7 +315,19 @@ describe('no suppression by layer name', () => {
     // Name matching would be invisible, unfixable by the user, and wrong the moment a
     // team names a production layer `Example`. The exclusion mechanism that *does*
     // exist is `exclusions.ignoredNamePatterns` — user-owned, and empty by default.
-    const names = ['Type@16', 'Style Guide', 'Documentation', 'Example', 'Specimen', 'Components'];
+    const names = [
+      'Style Guide',
+      'Documentation',
+      'Example',
+      'Specimen',
+      'Type@16',
+      'Components',
+      'Foundation',
+      'Tokens',
+      'Playground',
+      'Sandbox',
+      'Demo',
+    ];
     const file = snapshot(names.map((name) => node({ name })));
 
     expect(of(file, 'DSA-TYP-001')).toHaveLength(names.length);
@@ -391,6 +413,126 @@ describe('populations the review asked about', () => {
       node({ name: 'In instance', insideInstance: true, depth: 3 }),
     ]);
     expect(of(file, 'DSA-TYP-001')).toHaveLength(2);
+  });
+});
+
+// ── Decision A, 15 August 2026 ─────────────────────────────────────────────
+
+describe('one node may carry evidence for both TYP-001 and TYP-003', () => {
+  /**
+   * The lock, pinned. Neither rule may suppress the other: "missing text style" and
+   * "outside the type scale" are independent facts about the same layer, and a
+   * detection rule that hid one to shorten the list would be hiding evidence.
+   *
+   * If a later change ever adds such a suppression — however reasonable it looks in
+   * a diff — this test is what goes red.
+   */
+  const only = node({ name: 'Caption', text: text({ fontSize: 6, lineHeight: m(9, 'PIXELS') }) });
+  const file = snapshot(
+    [
+      ...SCALE.map((size, i) =>
+        styled(`S:${String(i)}`, {
+          text: text({ fontSize: size, lineHeight: m(size * 1.5, 'PIXELS') }),
+        }),
+      ),
+      only,
+    ],
+    scaleStyles,
+  );
+
+  it('reports the same node under both rules', () => {
+    const reportedBy = (ruleId: string) =>
+      of(file, ruleId).flatMap((issue) => issue.occurrences.map((o) => o.id));
+
+    expect(reportedBy('DSA-TYP-001')).toContain(only.id);
+    expect(reportedBy('DSA-TYP-003')).toContain(only.id);
+  });
+
+  it('keeps both findings distinct, with their own severities', () => {
+    const [one] = of(file, 'DSA-TYP-001');
+    const [three] = of(file, 'DSA-TYP-003');
+
+    expect(one?.severity).toBe('high');
+    expect(three?.severity).toBe('medium');
+    expect(one?.fingerprint).not.toBe(three?.fingerprint);
+  });
+
+  it('does not tell the user which to fix first', () => {
+    // Prioritisation is presentation's job. Detection states facts.
+    const detail = of(file, 'DSA-TYP-003')[0]?.detail ?? '';
+    expect(detail).not.toMatch(/resolves this|fix .* first|instead of/i);
+  });
+});
+
+// ── remaining §6 cases ─────────────────────────────────────────────────────
+
+describe('cases the verification gate asked for by name', () => {
+  it('groups letter spacing by weight, so two weights are not an inconsistency', () => {
+    // TYP-005 is "as TYP-004, grouped by size *and weight*". Tracking a Bold display
+    // line differently from Regular body text at the same size is a real decision.
+    const file = snapshot([
+      node({ text: text({ fontStyle: 'Regular', letterSpacing: m(0, 'PIXELS') }) }),
+      node({ text: text({ fontStyle: 'Bold', letterSpacing: m(-1, 'PIXELS') }) }),
+    ]);
+    expect(of(file, 'DSA-TYP-005')).toHaveLength(0);
+  });
+
+  it('flags two spacings at the same size and weight', () => {
+    const file = snapshot([
+      node({ text: text({ letterSpacing: m(0, 'PIXELS') }) }),
+      node({ text: text({ letterSpacing: m(-1, 'PIXELS') }) }),
+    ]);
+    expect(of(file, 'DSA-TYP-005')).toHaveLength(1);
+  });
+
+  it('treats a fractional size as its own value, not a rounded neighbour', () => {
+    // 15.5px is not 16px. Keying rounds to three decimals to absorb resize noise,
+    // which is a floating-point guard and never a tolerance.
+    const file = snapshot([node({ text: text({ fontSize: 15.5 }) })], scaleStyles);
+    const [issue] = of(file, 'DSA-TYP-003');
+
+    expect(issue?.title).toBe('15.5px sits outside the type scale');
+    expect(issue?.detail).toContain('Nearest scale values: 12, 16');
+  });
+
+  it('does not split one fractional size into two by floating-point noise', () => {
+    const file = snapshot(
+      [node({ text: text({ fontSize: 15.5 }) }), node({ text: text({ fontSize: 15.5000001 }) })],
+      scaleStyles,
+    );
+    expect(of(file, 'DSA-TYP-003')).toHaveLength(1);
+  });
+
+  it('counts more than three families as a finding, and does not score it', () => {
+    const file = snapshot(
+      ['Inter', 'Roboto', 'Georgia', 'Courier'].map((fontFamily) =>
+        node({ text: text({ fontFamily }) }),
+      ),
+    );
+    const [issue] = of(file, 'DSA-TYP-007');
+
+    expect(issue?.title).toBe('4 font families in use');
+    // Advisory means **non-scoring**, which is the property that matters — not a
+    // particular severity label. `RULES.md`: "some brands legitimately run three or
+    // four families and the tool has no business ruling on that."
+    expect(issue?.severity).toBe('low');
+    expect(getRule('DSA-TYP-007').scoring.scores).toBe(false);
+  });
+
+  it('audits text in a detached instance as ordinary text', () => {
+    // A detached instance is a plain frame, so its text arrives with `insideInstance`
+    // false and no component record. There is nothing to distinguish and nothing to
+    // special-case — which is the assertion.
+    const file = snapshot([node({ name: 'Was an instance', insideInstance: false })]);
+    expect(of(file, 'DSA-TYP-001')).toHaveLength(1);
+  });
+
+  it('survives ten thousand unstyled nodes without collapsing them', () => {
+    const file = snapshot(Array.from({ length: 10_000 }, () => node()));
+    const issues = of(file, 'DSA-TYP-001');
+
+    expect(issues).toHaveLength(10_000);
+    expect(issues.every((issue) => issue.occurrenceCount === 1)).toBe(true);
   });
 });
 

@@ -166,11 +166,18 @@ export function ruleFontSizeOffScale(input: TypographyInput): readonly Issue[] {
     if (isBound(node, 'fontSize')) continue;
     if (isOnScale(text.fontSize, input.scale)) continue;
 
-    const existing = offScale.get(text.fontSize);
+    // **Bucketed on the rounded size**, matching `isOnScale`, `signature.ts` and
+    // `scale.ts`. Every other comparison in this category rounds to three decimals to
+    // absorb resize arithmetic — `15.5` and `15.5000001` are one size to any renderer
+    // and to any designer. Keying the raw value here split them into two findings with
+    // two fingerprints, two rows and two contributions to the score.
+    const size = Math.round(text.fontSize * 1000) / 1000;
+
+    const existing = offScale.get(size);
     const entry = existing ?? { indices: [], unstyled: 0 };
     entry.indices.push(index);
     if (isUnstyled(node)) entry.unstyled += 1;
-    if (existing === undefined) offScale.set(text.fontSize, entry);
+    if (existing === undefined) offScale.set(size, entry);
   }
 
   return [...offScale.entries()]
@@ -187,18 +194,26 @@ export function ruleFontSizeOffScale(input: TypographyInput): readonly Issue[] {
        * so is the difference between an auditor a user trusts and one they learn to
        * dismiss.
        *
-       * The overlap line matters more than it looks. When the scale comes from styles,
-       * a styled node's size *is* a scale value by construction, so this rule fires
-       * almost entirely on nodes `DSA-TYP-001` has already reported — on the real
-       * Community file, 15 of 15. Two rows, one action. Naming that keeps the second
-       * row from reading as independent evidence of a second problem.
+       * Whether the affected layers are styled is this rule's own evidence about
+       * *intent*: 6px on styled layers means the system declares 6px somewhere, while
+       * 6px on unstyled layers means someone typed it. It is a property of the layers
+       * being reported, not a statement about another rule.
+       *
+       * **Deliberately not a suppression, and deliberately not a cross-rule claim.**
+       * When the scale comes from styles a styled node's size *is* a scale value by
+       * construction, so this rule fires almost entirely on nodes `DSA-TYP-001` also
+       * reports — 15 of 15 on the real Community file. Both findings stand: "no text
+       * style" and "outside the type scale" are independent evidence, and a detection
+       * rule that silenced another to tidy the list would be hiding a fact. Ordering,
+       * grouping and de-duplication belong to presentation, which is why no sentence
+       * here tells the user which to fix first.
        */
       const overlap =
         unstyled === count
-          ? `All ${plural(count, 'of them has', 'of them have')} no text style, so applying one resolves this too. `
+          ? 'None of them carry a text style, so the size was set directly rather than by the system. '
           : unstyled > 0
-            ? `${plural(unstyled, 'of them also has', 'of them also have')} no text style. `
-            : '';
+            ? `${plural(unstyled, 'of them carries', 'of them carry')} no text style. `
+            : 'All of them carry a text style. ';
 
       return buildIssue(input.context, {
         ruleId: 'DSA-TYP-003',

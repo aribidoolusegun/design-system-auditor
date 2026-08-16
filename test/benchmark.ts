@@ -19,9 +19,14 @@
  * plugin did not hand control back. That is measured directly.
  */
 
-import { runExclusionPipeline } from '../src/analysis/index';
+import { analyse, runExclusionPipeline } from '../src/analysis/index';
 import { DEFAULT_LIMITS, walk, type WalkablePage } from '../src/main/engine/index';
-import { DEFAULT_PROJECT_SETTINGS, type FileSnapshot } from '../src/types/index';
+import {
+  ALL_CATEGORIES,
+  DEFAULT_PROJECT_SETTINGS,
+  DEFAULT_USER_SETTINGS,
+  type FileSnapshot,
+} from '../src/types/index';
 import { countNodes, syntheticPages } from './synthetic';
 
 interface Measurement {
@@ -234,6 +239,72 @@ function reportFields(snapshot: FileSnapshot): void {
   process.stdout.write(`  ${'(total)'.padEnd(22)}${n(total / nodes, 1).padStart(6)}\n`);
 }
 
+/**
+ * The analysis phase — added at M5.1, when there was more than one analyser to time.
+ *
+ * The collector's cost is measured above; this measures what runs *on* the result.
+ * Reported here rather than from a throwaway script so a later milestone inherits the
+ * comparison instead of re-deriving it.
+ *
+ * **Three runs, median reported.** A single reading on a cold JIT is not a
+ * measurement — an earlier 146 ms scare turned out to be exactly that against a
+ * median of 91 ms.
+ */
+function reportAnalysis(snapshot: FileSnapshot): void {
+  const eligibility = runExclusionPipeline(snapshot, DEFAULT_PROJECT_SETTINGS);
+  const options = {
+    project: DEFAULT_PROJECT_SETTINGS,
+    performance: DEFAULT_USER_SETTINGS.performance,
+    eligibility,
+  };
+
+  const timings: number[] = [];
+  let result = analyse(snapshot, options);
+
+  for (let run = 0; run < 3; run += 1) {
+    collectGarbage();
+    const before = heapUsed();
+    const start = Date.now();
+    result = analyse(snapshot, options);
+    timings.push(Date.now() - start);
+    if (run === 2) {
+      process.stdout.write(`\nAnalysis — ${n(snapshot.nodes.length)} nodes\n\n`);
+      process.stdout.write(`  runs               ${timings.map((t) => `${n(t)} ms`).join(', ')}\n`);
+      process.stdout.write(
+        `  median             ${n([...timings].sort((a, b) => a - b)[1] ?? 0)} ms\n`,
+      );
+      process.stdout.write(
+        `  heap delta         ${n((heapUsed() - before) / 1024 / 1024, 1)} MB\n`,
+      );
+    }
+  }
+
+  const byRule = new Map<string, number>();
+  for (const issue of result.issues) byRule.set(issue.ruleId, (byRule.get(issue.ruleId) ?? 0) + 1);
+
+  const score = result.summary.score;
+  process.stdout.write(`  issues             ${n(result.issues.length)}\n`);
+  process.stdout.write(`  analyser failures  ${n(result.failures.length)}\n`);
+  process.stdout.write(`  truncated          ${String(snapshot.stats.truncated)}\n`);
+  process.stdout.write(
+    `  coverage           ${n(score.coverage.evaluated)} of ${n(ALL_CATEGORIES.length)}\n`,
+  );
+  process.stdout.write(
+    `  overall / grade    ${score.overall === null ? 'null' : n(score.overall)} / ${score.grade ?? 'null'}\n\n`,
+  );
+
+  for (const category of score.categories) {
+    const value = category.status === 'evaluated' ? n(category.score, 1) : category.status;
+    process.stdout.write(`  ${category.category.padEnd(12)} ${value.padStart(14)}\n`);
+  }
+
+  process.stdout.write('\n');
+  for (const [ruleId, count] of [...byRule.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    process.stdout.write(`  ${ruleId.padEnd(12)} ${n(count).padStart(14)}\n`);
+  }
+  process.stdout.write('\n');
+}
+
 async function main(): Promise<void> {
   const rows: Measurement[] = [];
 
@@ -256,6 +327,7 @@ async function main(): Promise<void> {
     { scope: { kind: 'file' } },
   );
   reportFields(snapshot);
+  reportAnalysis(snapshot);
 
   verdict(rows);
 
