@@ -141,7 +141,7 @@ Carried out of M4:
 - [x] **Typography** — M5.1, `analysis/typography/`. All seven `DSA-TYP-*` rules
 - [x] **Spacing** — M6, `analysis/spacing/`. All five `DSA-SPC-*` rules. **Frozen 16 August 2026** after real-Figma verification
 - [x] **Auto Layout** — M7, `analysis/layout/`. All four `DSA-LAY-*` rules. **Frozen 16 August 2026** after real-Figma verification
-- [x] **Component** — M8, `analysis/component/`. All six `DSA-CMP-*` rules. **Unfrozen** pending real-Figma verification
+- [x] **Component** — M8, `analysis/component/`. All six `DSA-CMP-*` rules. **Frozen 16 August 2026** after real-Figma verification
 - [ ] Variables
 - [ ] `DSA-CMP-001/002` on signature bucketing
 - [ ] Classification validation — 500 hand-labelled nodes, ≥95% precision target

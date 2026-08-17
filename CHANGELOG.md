@@ -24,6 +24,37 @@ Worse than a miscount: the rule's advice is _"set it to hug"_, which on such a f
 
 ---
 
+## M8 — Component · **FROZEN** 16 August 2026
+
+Real-Figma verification passed after two defects found in the field and fixed.
+
+**Frozen baseline** — the unchanged Community file, default settings:
+
+|                                        |                                                                          |
+| -------------------------------------- | ------------------------------------------------------------------------ |
+| Overall · coverage                     | **86** · 5 of 6 · _Partial audit_ · **214** issues                       |
+| Colour · Typography · Spacing · Layout | 90 / 10 · 77 / 58 · 91 / 14 · 94 / 44                                    |
+| Component                              | **82 · 88 findings** — CMP-002 40 · CMP-003 32 · CMP-004 10 · CMP-005 34 |
+| Variables                              | Not checked                                                              |
+
+`DSA-CMP-001` and `-006` are `heuristic` and absent by default, which is correct.
+
+**Two field defects, both found by measurement rather than review.**
+
+`DSA-CMP-002` reported **102** findings including `Icons/Mono/Search` and `Icons/Email` as duplicates — structurally identical wrappers differing only in path data, which the snapshot did not carry. A geometry hash and an abstention rule took it to **40**, and a surviving pair (`Button/Primary` + `Button/Secondary`) was inspected on canvas and confirmed genuine.
+
+`DSA-CMP-001` scored a content-edited detach at **0.495**, _below_ a completely renamed clone at 0.750, because `contentKey` compared a concatenated string for equality: editing one word resized the frame and both children's keys changed at once, collapsing `shape` to zero. Grading each child fixed it — validated in Figma at **0.992** (`shape 0.994`, children `[0.994, 0.994]`), with the exact detach unchanged at 1.000 and both renamed cases unchanged at 0.750.
+
+**That fix had a cross-effect the benchmark caught**: grading the shared metric took CMP-002 from 3 to 13 on the fixture. CMP-001 asks "did this frame come from that component, allowing for edits"; CMP-002 asks "are these the same component". One number could not answer both, so CMP-002 now reads `shapeExact` and its validated semantics are restored precisely. **Benchmark confirmed back at 3** on the final build.
+
+Also closed: a diagnostic that printed rows without the prefix a reader was told to filter on, making four real comparisons invisible.
+
+The temporary heuristic toggle and field diagnostics are removed; shipping defaults restored and verified.
+
+Colour frozen since M3, Typography M5.1, Spacing M6, Layout M7, Component today. **Variables alone remains unevaluated.**
+
+---
+
 ## M8 blocker fix — `DSA-CMP-002` and vector geometry · 16 August 2026
 
 Real-Figma verification found a systemic false positive. **102** `DSA-CMP-002` findings on the 1,938-node Community file, including `Icons/Mono/Search` and `Icons/Email` — a magnifying glass and an envelope — as probable duplicates, plus clusters like Search/Email/Success.

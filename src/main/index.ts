@@ -17,7 +17,7 @@ import {
   type MainToUi,
 } from '../bridge/index';
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_USER_SETTINGS, FREE_ENTITLEMENTS } from '../types/index';
-import { analyse, analyseComponent } from '../analysis/index';
+import { analyse } from '../analysis/index';
 import type { Issue, NodeRef, ScanScope } from '../types/index';
 import { createScanSession, ScanInProgressError } from './engine/session';
 import { recordSnapshot } from './recorder';
@@ -252,26 +252,7 @@ const handlers: Handlers = {
     // session's job is the traversal. `analyse` is pure and takes the eligibility the
     // session already computed, so nothing walks the file twice.
     const analysis = analyse(result.snapshot, {
-      // ─────────────────────────────────────────────────────────────────────
-      // TEMPORARY — M8 CMP-001 field verification, 16 August 2026. REVERT AFTER USE.
-      //
-      // `DSA-CMP-001` is `heuristic`, so `visibleIssues()` withholds it from the list
-      // *and* the score by default. That is correct shipping behaviour and it is why
-      // the validated 86 / Component 82 baseline never saw it — leaving the registry's
-      // highest-weighted rule unproven against a real document.
-      //
-      // `DSA-LAY-001`, `DSA-LAY-003`, `DSA-COL-003` and `DSA-TYP-007` surface too, so
-      // Colour and Typography *counts* will rise while their *scores* hold: those two
-      // are non-scoring. Layout's score will move, because LAY-001 and LAY-003 score.
-      //
-      // There is no UI toggle yet (`setSettings` is still a stub, `SETTINGS.md` §8.2
-      // owns the control), so this call site is the only place to flip it. Scoped to
-      // the scan alone: `DEFAULT_PROJECT_SETTINGS` is untouched, so every test that
-      // asserts the shipping default still asserts `false`.
-      //
-      // Revert with:  git revert --no-edit <this commit>
-      // ─────────────────────────────────────────────────────────────────────
-      project: { ...DEFAULT_PROJECT_SETTINGS, showHeuristicFindings: true },
+      project: DEFAULT_PROJECT_SETTINGS,
       performance: perf,
       eligibility: result.eligibility,
     });
@@ -281,57 +262,6 @@ const handlers: Handlers = {
     // The plugin console is the diagnostic channel `analysis/` cannot reach itself.
     // A category that produced nothing because it threw must not read as a category
     // that produced nothing because the file is clean.
-    // ─────────────────────────────────────────────────────────────────────
-    // TEMPORARY — M8 `DSA-CMP-001` field diagnostics. REVERT WITH THE TOGGLE.
-    //
-    // The heuristic pass returned zero CMP-001 findings on a real design system, and
-    // a zero from an inferential rule cannot be read on its own: it looks identical
-    // whether the rule worked, never ran, or was stopped at a gate. This prints where
-    // the candidates went so the answer comes from the file rather than a guess.
-    //
-    // A second component pass, deliberately: it reuses the eligibility and snapshot
-    // already computed, and keeping it out of `report.ts` means production carries no
-    // diagnostic plumbing when this is reverted.
-    // ─────────────────────────────────────────────────────────────────────
-    const detached = analyseComponent(result.snapshot, {
-      project: { ...DEFAULT_PROJECT_SETTINGS, showHeuristicFindings: true },
-      performance: perf,
-      eligibility: result.eligibility,
-    }).detached;
-    const { topCandidates, comparisons, ...counts } = detached;
-    console.log(`[DSA-CMP-001 diagnostics] ${JSON.stringify(counts)}`);
-
-    /**
-     * **Every row carries the full prefix.** The first version indented the rows and
-     * printed the prefix only on the header, so filtering the Figma console for
-     * `DSA-CMP-001 top candidates` returned the header and nothing else — the four
-     * comparisons were printed and then hidden by the filter. A diagnostic that
-     * disappears under the filter a reader is told to use is worse than none.
-     *
-     * `comparisons`, not `topCandidates`: the positive-control fixture compares
-     * several deliberately different frames against the *same* component, and every
-     * one of those pairs is the evidence.
-     */
-    const n = (value: number): string => value.toFixed(3);
-    console.log('[DSA-CMP-001 top candidates] score | shape | size | name | frame -> component');
-    for (const c of comparisons) {
-      console.log(
-        `[DSA-CMP-001 top candidates] ${n(c.score)} | ${n(c.shape)} | ${n(c.size)} | ` +
-          `${n(c.name)} | "${c.frameName}" -> "${c.componentName}" | bucket ${c.bucket} | ` +
-          `tokens ${JSON.stringify(c.frameTokens)} vs ${JSON.stringify(c.componentTokens)} | ` +
-          `children [${c.childScores.map(n).join(', ')}]`,
-      );
-    }
-    if (comparisons.length === 0) {
-      console.log(
-        `[DSA-CMP-001 top candidates] none — ${String(counts.compared)} comparisons were made`,
-      );
-    }
-    // Kept so the two views can be compared if they ever disagree.
-    console.log(
-      `[DSA-CMP-001 top candidates] (best-per-frame rows: ${String(topCandidates.length)})`,
-    );
-
     for (const failure of analysis.failures) {
       console.error(`[analyser:${failure.analyser}] ${failure.message}`);
       figma.notify(`The ${failure.analyser} analyser failed. Other results are unaffected.`, {
