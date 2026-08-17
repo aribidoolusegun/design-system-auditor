@@ -16,6 +16,7 @@ import { runExclusionPipeline } from '../exclusions/pipeline';
 import { analyseVariable } from './index';
 import { buildCatalogue, ModeIndex, modeSignature, resolve } from './catalogue';
 import { compareCandidates } from './ranking';
+import { formatDiagnostics } from './diagnostics';
 import { allowedScopes, countBindableSlots, scopePermits, slotsOf } from './slots';
 
 /**
@@ -1316,6 +1317,204 @@ describe('edges — every one of these must produce silence, not a guess', () =>
     expect(result.issues).toEqual([]);
     expect(result.bindableSlots).toBe(0);
     expect(result.auditedNodes).toBe(0);
+  });
+});
+
+// ── field diagnostics ──────────────────────────────────────────────────────
+
+describe('field diagnostics — absence must be diagnosed, never assumed to be a pass', () => {
+  it('says outright when a rule could not have fired', () => {
+    // No COLOR variables at all. `DSA-VAR-001` reporting zero here is not evidence
+    // that the file is clean, and the diagnostics must say so in those words.
+    const file = snapshot([node({ fills: [paint(1)] })], {
+      localVariables: [
+        variable({ id: 'V:8', name: 'space/sm', scopes: ['GAP'], valuesByMode: { light: 8 } }),
+      ],
+    });
+
+    const notes = run(file).diagnostics.notes;
+    expect(notes.join(' ')).toContain('VAR-001 CANNOT FIRE');
+    expect(notes.join(' ')).toContain('no COLOR variables');
+  });
+
+  it('names every untested risk when the catalogue is trivial', () => {
+    const file = snapshot([node({ autoLayout: autoLayout() })], {
+      localVariables: [
+        variable({ id: 'V:8', name: 'space/sm', scopes: ['GAP'], valuesByMode: { light: 8 } }),
+      ],
+    });
+
+    const notes = run(file).diagnostics.notes.join(' ');
+    expect(notes).toContain('D4 UNTESTED');
+    expect(notes).toContain('ALIASES UNTESTED');
+    expect(notes).toContain('D1 UNTESTED');
+    expect(notes).toContain('REMOTE UNTESTED');
+  });
+
+  it('stays quiet when the file exercises everything', () => {
+    const file = snapshot(
+      [
+        node({ fills: [paint(1)], autoLayout: autoLayout() }),
+        node({
+          type: 'TEXT',
+          text: text({ fontWeight: 500 }),
+          corners: { uniform: 8, topLeft: 8, topRight: 8, bottomRight: 8, bottomLeft: 8 },
+        }),
+      ],
+      {
+        localVariables: [
+          variable({
+            id: 'V:p',
+            name: 'red/500',
+            resolvedType: 'COLOR',
+            scopes: ['ALL_FILLS'],
+            valuesByMode: { light: { r: 1, g: 0, b: 0, a: 1 }, dark: { r: 0.5, g: 0, b: 0, a: 1 } },
+          }),
+          variable({
+            id: 'V:s',
+            name: 'colour/danger',
+            resolvedType: 'COLOR',
+            scopes: ['ALL_FILLS'],
+            valuesByMode: { light: { alias: 'V:p' } },
+          }),
+          variable({ id: 'V:8', name: 'space/sm', scopes: ['GAP'], valuesByMode: { light: 8 } }),
+          variable({
+            id: 'V:8b',
+            name: 'space/gutter',
+            scopes: ['GAP'],
+            valuesByMode: { light: 8 },
+          }),
+          variable({
+            id: 'V:r',
+            name: 'radius/sm',
+            scopes: ['CORNER_RADIUS'],
+            valuesByMode: { light: 8 },
+          }),
+          variable({
+            id: 'V:t',
+            name: 'type/body',
+            scopes: ['FONT_SIZE'],
+            valuesByMode: { light: 16 },
+          }),
+          scopeless({ id: 'V:x', name: 'legacy/thing', valuesByMode: { light: 99 } }),
+          variable({
+            id: 'V:rem',
+            name: 'lib/tone',
+            resolvedType: 'COLOR',
+            isRemote: true,
+            scopes: ['ALL_FILLS'],
+            valuesByMode: { light: { r: 0, g: 1, b: 0, a: 1 } },
+          }),
+        ],
+      },
+    );
+
+    expect(run(file).diagnostics.notes).toEqual([]);
+  });
+
+  it('counts the audit’s risky cases rather than asserting them', () => {
+    const file = snapshot(
+      [
+        node({
+          corners: { uniform: 8, topLeft: 8, topRight: 8, bottomRight: 8, bottomLeft: 8 },
+          boundVariables: {
+            byField: { topLeftRadius: 'V:r', topRightRadius: 'V:r', bottomLeftRadius: 'V:r' },
+            cornerRadiusFullyBound: false,
+            strokeWeightFullyBound: false,
+            mixedFields: ['fontSize'],
+          },
+        }),
+      ],
+      {
+        localVariables: [
+          variable({
+            id: 'V:r',
+            name: 'radius/sm',
+            scopes: ['CORNER_RADIUS'],
+            valuesByMode: { light: 8 },
+          }),
+        ],
+      },
+    );
+
+    const { risky } = run(file).diagnostics;
+    expect(risky.partialCornerNodes).toBe(1);
+    expect(risky.partialTextNodes).toBe(1);
+  });
+
+  /**
+   * **The VAR-005 / text-style question, answered with evidence rather than policy.**
+   *
+   * Current behaviour is deliberately unchanged — a text style does not suppress the
+   * finding. The count is recorded so the decision can be made from real numbers.
+   */
+  it('counts VAR-005 occurrences on nodes that already wear a text style', () => {
+    const file = snapshot(
+      [
+        node({ type: 'TEXT', text: text() }),
+        node({
+          type: 'TEXT',
+          text: text(),
+          styles: { fill: null, stroke: null, text: 'S:1', effect: null, grid: null },
+        }),
+      ],
+      {
+        localVariables: [
+          variable({
+            id: 'V:t',
+            name: 'type/body',
+            scopes: ['FONT_SIZE'],
+            valuesByMode: { light: 16 },
+          }),
+        ],
+      },
+    );
+
+    const result = run(file);
+    // Both are reported — the rule is unchanged.
+    expect(result.issues.filter((issue) => issue.ruleId === 'DSA-VAR-005')).toHaveLength(1);
+    // And exactly one of them wears a style.
+    expect(result.diagnostics.var005WithTextStyle).toBe(1);
+  });
+
+  /**
+   * The M8 lesson, paid for once already: a continuation line carrying no prefix is
+   * invisible to a console filter, and the `DSA-CMP-001` rows appeared empty for a
+   * whole round trip because of it.
+   */
+  it('prefixes every line, so a console filter shows all of them', () => {
+    const lines = formatDiagnostics(run(snapshot([node()])).diagnostics, '[M9]');
+
+    expect(lines.length).toBeGreaterThan(10);
+    for (const line of lines) expect(line.startsWith('[M9] ')).toBe(true);
+  });
+
+  it('reports a positive and a negative case per rule', () => {
+    const file = snapshot(
+      [
+        node({ autoLayout: autoLayout() }),
+        node({
+          autoLayout: autoLayout(),
+          boundVariables: {
+            byField: { itemSpacing: 'V:8' },
+            cornerRadiusFullyBound: false,
+            strokeWeightFullyBound: false,
+          },
+        }),
+      ],
+      {
+        localVariables: [
+          variable({ id: 'V:8', name: 'space/sm', scopes: ['GAP'], valuesByMode: { light: 8 } }),
+        ],
+      },
+    );
+
+    const rule = run(file).diagnostics.rules.find((r) => r.ruleId === 'DSA-VAR-003');
+    expect(rule?.positive).toContain('space/sm');
+    expect(rule?.positive).toContain('Core');
+    expect(rule?.positive).toContain('Light');
+    expect(rule?.negative).toContain('already bound');
+    expect(rule?.alreadyBound).toBe(1);
   });
 });
 

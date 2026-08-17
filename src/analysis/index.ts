@@ -77,6 +77,8 @@ export type {
 
 export { analyseVariable } from './variable/index';
 export type { VariableAnalysis, VariableAnalyserOptions } from './variable/index';
+export { catalogueCensus, diagnose, formatDiagnostics } from './variable/index';
+export type { CatalogueCensus, RuleEvidence, VariableDiagnostics } from './variable/index';
 export {
   allowedScopes,
   buildCatalogue,

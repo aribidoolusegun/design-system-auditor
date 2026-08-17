@@ -31,6 +31,7 @@ import {
   type VariableInput,
 } from './rules';
 import { slotsOf, type Slot } from './slots';
+import { diagnose, type VariableDiagnostics } from './diagnostics';
 
 export interface VariableAnalysis {
   readonly issues: readonly Issue[];
@@ -41,6 +42,14 @@ export interface VariableAnalysis {
   readonly unknown: UnknownTally;
   /** Distinct mode assignments encountered — the index build count. */
   readonly modeAssignments: number;
+  /**
+   * Field evidence — what a real file could and could not establish.
+   *
+   * A zero from a `DSA-VAR-*` rule has five possible causes and they are
+   * indistinguishable from the count alone. This tells them apart, and in particular
+   * says when a rule **could not have fired** so absence is never recorded as a pass.
+   */
+  readonly diagnostics: VariableDiagnostics;
 }
 
 export interface VariableAnalyserOptions {
@@ -88,13 +97,17 @@ export function analyseVariable(
   };
 
   const result = matchSlots(input);
+  const issues = [...ruleMatchedSlots(input, result), ...ruleUnmatchedColour(input, result)];
 
   return {
-    issues: [...ruleMatchedSlots(input, result), ...ruleUnmatchedColour(input, result)],
+    issues,
     auditedNodes: nodes.length,
     bindableSlots: slots.filter((slot) => slot.state !== 'unknown').length,
     unknown: result.unknown,
     modeAssignments: modes.size,
+    // Built from the pass that produced the findings, so the two cannot disagree —
+    // the M8 lesson about a second pass being worse than no diagnostics at all.
+    diagnostics: diagnose(input, result, issues),
   };
 }
 
@@ -124,3 +137,5 @@ export {
   slotsOf,
 } from './slots';
 export type { Slot, SlotField, SlotState } from './slots';
+export { catalogueCensus, diagnose, formatDiagnostics } from './diagnostics';
+export type { CatalogueCensus, RuleEvidence, VariableDiagnostics } from './diagnostics';

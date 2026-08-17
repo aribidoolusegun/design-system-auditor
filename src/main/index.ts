@@ -18,6 +18,8 @@ import {
 } from '../bridge/index';
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_USER_SETTINGS, FREE_ENTITLEMENTS } from '../types/index';
 import { analyse } from '../analysis/index';
+// TEMPORARY · M9 field verification. Removed with the diagnostics block below.
+import { analyseVariable, formatDiagnostics } from '../analysis/index';
 import type { Issue, NodeRef, ScanScope } from '../types/index';
 import { createScanSession, ScanInProgressError } from './engine/session';
 import { recordSnapshot } from './recorder';
@@ -258,6 +260,50 @@ const handlers: Handlers = {
     });
 
     lastIssues = analysis.issues;
+
+    // ── TEMPORARY · M9 real-Figma verification · remove after the field pass ──
+    //
+    // Reversible and additive: no production default is changed, and the analysis
+    // above is untouched — this only prints what it already computed. `analysis/`
+    // cannot reach a console, so the sandbox is the only place the evidence can
+    // surface.
+    //
+    // Every line carries the `[M9]` prefix. A continuation line without one is
+    // invisible to a console filter, which is how the M8 `DSA-CMP-001` diagnostics
+    // appeared empty for a whole round trip.
+    {
+      const variables = analyseVariable(result.snapshot, {
+        project: DEFAULT_PROJECT_SETTINGS,
+        performance: perf,
+        eligibility: result.eligibility,
+      });
+
+      const counts = new Map<string, number>();
+      for (const issue of analysis.issues) {
+        counts.set(issue.ruleId, (counts.get(issue.ruleId) ?? 0) + 1);
+      }
+
+      const lines = [
+        `[M9] file "${result.snapshot.fileName}" · ${String(result.snapshot.nodes.length)} nodes · ${String(result.durationMs)} ms`,
+        `[M9] denominators ${JSON.stringify(result.snapshot.eligibleNodes)}`,
+        `[M9] bindableSlots ${String(variables.bindableSlots)} · modeAssignments ${String(variables.modeAssignments)}`,
+        `[M9] unknown ${JSON.stringify(variables.unknown)}`,
+        ...formatDiagnostics(variables.diagnostics),
+        '[M9] ── every rule, every category ─────────────',
+        ...[...counts]
+          .sort(([a], [b]) => (a < b ? -1 : 1))
+          .map(([id, n]) => `[M9] ${id} ${String(n)}`),
+        `[M9] overall ${String(analysis.summary.score.overall)} · grade ${String(analysis.summary.score.grade)} · coverage ${String(analysis.summary.score.coverage.evaluated)}/${String(analysis.summary.score.coverage.configured)}`,
+        ...analysis.summary.score.categories.map(
+          (category) =>
+            `[M9] category ${category.category} ${category.status}${category.status === 'evaluated' ? ` ${String(category.score)}` : ''}`,
+        ),
+        `[M9] total issues ${String(analysis.summary.issues.length)} · failures ${String(analysis.failures.length)}`,
+      ];
+
+      for (const line of lines) console.log(line);
+    }
+    // ── end TEMPORARY ────────────────────────────────────────────────────────
 
     // The plugin console is the diagnostic channel `analysis/` cannot reach itself.
     // A category that produced nothing because it threw must not read as a category
