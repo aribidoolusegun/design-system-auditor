@@ -552,9 +552,17 @@ This category owns **all** "raw value should be bound to a variable" detection, 
 | **Auto-fix**    | **`bind-variable`** ✅                                                  |
 | **SPEC origin** | Variable Scanner → "Hardcoded colours" + "Recommend matching Variables" |
 
-**Detection.** A solid fill or stroke with no bound variable whose normalised value exactly equals a `COLOR` variable in a local or linked collection.
+**Detection.** A solid fill or stroke with no bound variable whose normalised value exactly equals a `COLOR` variable **observable in this file** — local, or remote and already used here — read in the mode this node resolves in, and permitted in this slot by the variable's own `scopes`.
 
 **Recommendation.** "Bind to `<collection/variable>`."
+
+**Three qualifications added 17 August 2026,** each closing a way the rule could have been confidently wrong:
+
+- **"observable" replaces "linked"** — decision D2. The catalogue is local variables plus remote variables this file already binds or Figma already infers. An unused library token cannot be read without writing to the document. `DSA-VAR-002` carries the same limitation in its wording.
+- **the node's own mode, not any mode** — decision D4. A token holding white in Light and `#111` in Dark matches a white layer only where Light applies; offering it inside a Dark section would bind a token that renders differently from the colour it replaced.
+- **`scopes` gate the candidate** — decision D3. A variable whose `scopes` cannot be read is not offered at all, and the slot is recorded as unknown rather than clean.
+
+**A style-governed paint is not reported.** A node wearing a paint style did not choose its colour, so the binding belongs on the style; `DSA-COL-004` owns that question.
 
 **Implementation note — colour does not use `setBoundVariable`.** `VariableBindableNodeField` has no `fills` member. Paints bind via `figma.variables.setBoundVariableForPaint(paint, 'color', variable)`, which returns a **copy** that must be assigned back to `node.fills`. Omitting the assignment fails silently: the call succeeds and nothing is bound. Since this is the flagship fix, that failure mode would be the most visible bug in the product. `SESSION_A_DECISION.md` §2.2.
 
@@ -562,7 +570,7 @@ This category owns **all** "raw value should be bound to a variable" detection, 
 
 ---
 
-### DSA-VAR-002 — Hardcoded colour with no matching variable
+### DSA-VAR-002 — Hardcoded colour with no observable variable match
 
 |                 |                                        |
 | --------------- | -------------------------------------- |
@@ -573,7 +581,13 @@ This category owns **all** "raw value should be bound to a variable" detection, 
 | **Auto-fix**    | no                                     |
 | **SPEC origin** | Variable Scanner → "Hardcoded colours" |
 
-**Detection.** Unbound solid colour with no variable match, appearing on ≥ _N_ nodes. Reports the nearest existing variable by ΔE alongside, if one is within a widened threshold.
+**Detection.** Unbound solid colour matching no variable **observable in this file**, appearing on ≥ _N_ nodes. Reports the nearest observable variable by ΔE alongside, if one is within a widened threshold.
+
+**Renamed 17 August 2026, and the rename is the point.** This rule previously claimed "no matching variable", which asserts _nonexistence_ — and nonexistence is not observable. `getLocalVariablesAsync()` returns local variables only; `teamLibrary.getVariablesInLibraryCollectionAsync()` returns names, keys and types with **no values**; and reading a library variable's value requires `importVariableByKeyAsync`, which subscribes it into the user's document. A scan does not write to the document, so a library token this file has never used cannot be enumerated at any price.
+
+The old wording therefore promised certainty the API cannot supply, and would have told a team consuming a shared token library to create tokens they already own — the worst false positive available to this product, because it lands on the teams who did the work.
+
+**The claim was narrowed rather than the confidence downgraded.** What the rule measures — _this colour is unbound and nothing observable here holds it_ — is something it establishes exactly, so `certain` stays honest. The recommendation is phrased as a question ("check your library before creating a new token"), and `VariableCoverageSnapshot` carries what the catalogue could and could not see. Decision D2, 17 August 2026.
 
 **Why it exists.** Separated from VAR-001 because the recommendation is different in kind — "bind this" versus "consider creating a token". Weighted lower: the team may have deliberately decided this value isn't systematic.
 
@@ -590,7 +604,9 @@ This category owns **all** "raw value should be bound to a variable" detection, 
 | **Auto-fix**    | **`bind-variable`** ✅                 |
 | **SPEC origin** | Variable Scanner → "Hardcoded spacing" |
 
-**Detection.** Gap or padding value with no bound variable matching a `FLOAT` variable in a spacing collection.
+**Detection.** Gap or padding value with no bound variable matching a `FLOAT` variable scoped to `GAP` (or `ALL_SCOPES`), read in the mode this node resolves in.
+
+**"A spacing collection" was not implementable, and is replaced by scopes.** Deciding that a collection holds spacing tokens would have meant reading its name, which this project forbids as a detection input. Figma's `VariableScope` states the same thing as fact: `GAP` covers Auto Layout spacing including padding, and there is no separate padding scope. A `FLOAT` holding `8` is otherwise equally a gap token and a radius token, and matching on the number alone would recommend `radius/sm` for a gap. Decision D3, 17 August 2026.
 
 ---
 
@@ -605,7 +621,7 @@ This category owns **all** "raw value should be bound to a variable" detection, 
 | **Auto-fix**    | **`bind-variable`** ✅                |
 | **SPEC origin** | Variable Scanner → "Hardcoded radius" |
 
-**Detection.** A corner radius — uniform or per-corner — with no bound variable, whose value equals a `FLOAT` variable available to the file. Fully-rounded shapes are excluded, matching `DSA-SPC-003`: a pill's radius is a consequence of its height, not a token.
+**Detection.** A corner radius — uniform or per-corner — with no bound variable, whose value equals a `FLOAT` variable scoped to `CORNER_RADIUS` (or `ALL_SCOPES`) and observable in this file, read in the mode this node resolves in. Fully-rounded shapes are excluded, matching `DSA-SPC-003`: a pill's radius is a consequence of its height, not a token.
 
 **Recommendation.** "Bind to `<collection/variable>`."
 
@@ -628,7 +644,13 @@ This category owns **all** "raw value should be bound to a variable" detection, 
 | **Auto-fix**    | **`bind-variable`** ✅                    |
 | **SPEC origin** | Variable Scanner → "Hardcoded typography" |
 
-**Detection.** Text properties (size, weight, family) not bound to variables where a matching variable exists.
+**Detection.** Text properties — `fontSize`, `fontWeight`, `fontFamily`, `fontStyle`, `lineHeight`, `letterSpacing` — not bound to variables where an observable variable of the right type holds the same value and is scoped to that property.
+
+**Weight is read numerically, not from the style string.** `fontStyle` is `"Medium"`; a `FLOAT` weight variable holds `500`. Matching one against the other would compare a word to a number, so `TextNode.fontWeight` is collected in its own right — M9.
+
+**A non-pixel measure is never matched.** `24px` and `150%` are different line heights sharing no numeric relationship, and a `FLOAT` holding `24` is not the percentage. The same call M5.1 made for the type scale, for the same reason: comparison across units agrees roughly at random.
+
+**A partially bound field is unknown, not satisfied.** Figma records a text binding as one alias per character range, and the collector previously kept only the first — so a node bound on half its characters read as bound throughout and this rule called it done. Non-uniform fields are now named as such, belong to neither answer, and leave the denominator. M9.
 
 **Spike resolved — the caveat is withdrawn.** This rule previously carried a conditional auto-fix pending an M1 capability spike, on the suspicion that typography binding was narrower than colour and float. S3 measured it: **all eight fields on `VariableBindableTextField` bind** — `fontSize`, `fontWeight`, `lineHeight`, `letterSpacing`, `paragraphSpacing`, `paragraphIndent` take FLOAT variables; `fontFamily` and `fontStyle` take STRING. Nothing degrades to detection-only. `SESSION_A_DECISION.md` §2.2.
 

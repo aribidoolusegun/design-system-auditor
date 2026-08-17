@@ -27,7 +27,8 @@ import {
   DEFAULT_USER_SETTINGS,
   type FileSnapshot,
 } from '../src/types/index';
-import { countNodes, syntheticPages } from './synthetic';
+import { collectCollections, collectVariables } from '../src/main/collectors/document';
+import { countNodes, syntheticPages, syntheticVariables } from './synthetic';
 
 interface Measurement {
   readonly label: string;
@@ -322,10 +323,19 @@ async function main(): Promise<void> {
   // across every other measurement would contaminate the heap baselines that are the
   // point of the exercise.
   const pages = syntheticPages({ nodes: 50_000, pages: 3 });
-  const snapshot = await walk(
+  const walked = await walk(
     { fileName: 'Benchmark', pages: () => Promise.resolve(pages) },
     { scope: { kind: 'file' } },
   );
+  // M9: the catalogue is a document-level read, so `walk` does not produce it. Before
+  // this the benchmark analysed with zero variables — `DSA-VAR-001/003/004/005` would
+  // have measured as instant and correct while doing nothing at all.
+  const catalogue = syntheticVariables();
+  const snapshot: FileSnapshot = {
+    ...walked,
+    localVariables: collectVariables(catalogue.variables),
+    variableCollections: collectCollections(catalogue.collections),
+  };
   reportFields(snapshot);
   reportAnalysis(snapshot);
 

@@ -27,6 +27,7 @@ import type {
 } from '../types/index';
 import { analyseColour } from './colour/index';
 import { analyseComponent } from './component/index';
+import { analyseVariable } from './variable/index';
 import { analyseLayout } from './layout/index';
 import { analyseSpacing } from './spacing/index';
 import { analyseTypography } from './typography/index';
@@ -111,6 +112,16 @@ const ANALYSERS: readonly Analyser[] = [
     categories: ['component'],
     run: (input) =>
       analyseComponent(input.snapshot, {
+        project: input.project,
+        performance: input.performance,
+        eligibility: input.eligibility,
+      }).issues,
+  },
+  {
+    name: 'variable',
+    categories: ['variable'],
+    run: (input) =>
+      analyseVariable(input.snapshot, {
         project: input.project,
         performance: input.performance,
         eligibility: input.eligibility,

@@ -66,7 +66,17 @@ export function isUnstyled(node: NodeSnapshot): boolean {
  * as system participation when deciding artwork exemptions.
  */
 function isBound(node: NodeSnapshot, field: string): boolean {
-  return node.boundVariables.byField[field] !== undefined;
+  if (node.boundVariables.byField[field] !== undefined) return true;
+  // **A partially bound field still counts here — M9.** The collector now separates
+  // "bound throughout" from "bound on some character ranges", and this rule asks the
+  // looser question: is any of this value managed elsewhere? It is, so measuring it
+  // against an inferred scale is still the wrong question, and Typography's frozen
+  // behaviour is preserved exactly.
+  //
+  // `DSA-VAR-005` asks the strict question — *may I tell the user to bind this?* — and
+  // there a partial binding is unknown rather than done. Deliberately two predicates:
+  // the same split `RULES.md` draws between `DSA-VAR-004` and `DSA-SPC-003`.
+  return node.boundVariables.mixedFields?.includes(field) === true;
 }
 
 /** `Inter Regular 16px/24px` — what the layer actually is, for the issue detail. */

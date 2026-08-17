@@ -407,20 +407,14 @@ describe('recordSnapshot through the sandbox', () => {
 
     expect(complete).toBeDefined();
 
-    // Five categories have no analyser, so coverage is incomplete — no letter grade,
-    // and every unevaluated category says so rather than reporting a clean 100.
-    expect(complete?.summary.score.grade).toBeNull();
+    // Every category now has an analyser — M9 completed the set.
     expect(complete?.summary.score.coverage.configured).toBe(6);
-    // One, not two: component landed at M8. Variables alone remains genuinely
-    // unaudited, and must keep saying so rather than reporting a clean 100.
-    expect(complete?.summary.score.coverage.notEvaluated).toBe(1);
+    expect(complete?.summary.score.coverage.notEvaluated).toBe(0);
 
     for (const category of complete?.summary.score.categories ?? []) {
-      // The evaluated set grows one analyser per milestone; everything outside it
-      // must still say so rather than reporting a clean 100.
-      const evaluated = ['colour', 'typography', 'spacing', 'layout', 'component'];
-      if (evaluated.includes(category.category)) continue;
-      expect(category.status).toBe('not-evaluated');
+      // Whatever a category's verdict is, "no analyser" is no longer one of them.
+      // A regression that dropped an analyser from the registry would land here.
+      expect(category.status).not.toBe('not-evaluated');
     }
     expect(complete?.summary.settingsHash).toMatch(/^[0-9a-f]{8}$/u);
     expect(Array.isArray(complete?.summary.issues)).toBe(true);

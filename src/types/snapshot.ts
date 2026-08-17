@@ -101,6 +101,46 @@ export interface BoundVariablesSnapshot {
    */
   readonly cornerRadiusFullyBound: boolean;
   readonly strokeWeightFullyBound: boolean;
+  /**
+   * Fields whose binding is **not uniform across the node** — M9.
+   *
+   * A text field maps to an array of aliases, one per character range, and
+   * {@link byField} records only the first. Before M9 a node bound on half its
+   * characters was therefore indistinguishable from one bound throughout, and a
+   * `DSA-VAR-005` reading `byField` alone would have called it satisfied.
+   *
+   * A field listed here is **unknown, not bound and not unbound**. No rule may
+   * report it and no rule may treat it as clean; it leaves the denominator too,
+   * because a slot nobody can inspect must not count as healthy.
+   *
+   * Optional so snapshots captured before M9 stay valid. Absent means "no field
+   * was observed to be non-uniform", which is what those snapshots asserted.
+   */
+  readonly mixedFields?: readonly string[];
+}
+
+/**
+ * What Figma itself infers for an unbound field — M9, decision D1.
+ *
+ * `node.inferredVariables` answers the question `DSA-VAR-*` asks, and answers it
+ * with knowledge the plugin cannot reconstruct: the field's scope, the node's
+ * effective mode, and **variables from subscribed libraries provided they are used
+ * somewhere in the file**. That last clause is the only route to a remote candidate
+ * that our own catalogue cannot reach, and it is why this is collected.
+ *
+ * **Evidence, not authority.** Figma returns nothing when two variables share a
+ * value, so a rule depending on it exclusively would find *fewer* problems in a
+ * *more* duplicated token set. Our deterministic ranking still decides those cases.
+ *
+ * Absent means the node was not asked or could not answer — never "nothing matches".
+ */
+export interface InferredVariablesSnapshot {
+  /** Field name → the first inferred variable ID. */
+  readonly byField: Readonly<Record<string, string>>;
+  /** Positionally parallel to `node.fills`; `null` where nothing was inferred. */
+  readonly fills?: readonly (string | null)[];
+  /** Positionally parallel to `node.strokes`. */
+  readonly strokes?: readonly (string | null)[];
 }
 
 // ── Per-node payloads ───────────────────────────────────────────────────────
@@ -174,6 +214,15 @@ export interface TextSnapshot {
   readonly textDecoration: string | null;
   readonly paragraphSpacing: number;
   readonly paragraphIndent: number;
+  /**
+   * Numeric weight — M9, `DSA-VAR-005`.
+   *
+   * **Not derivable from {@link fontStyle}.** `fontWeight` is a bindable `FLOAT`
+   * field and the variable holding it stores `500`, not `"Medium"`; matching a
+   * weight variable against the style string would compare a number to a word.
+   * `null` for Figma's `mixed`, `undefined` on a snapshot taken before M9.
+   */
+  readonly fontWeight?: number | null;
   /** `true` when the node's properties vary across its characters. */
   readonly hasMixedStyling: boolean;
   /**
@@ -414,6 +463,21 @@ export interface NodeSnapshot {
   readonly corners: CornerSnapshot | null;
   readonly styles: StyleRefSnapshot;
   readonly boundVariables: BoundVariablesSnapshot;
+  /** **Optional, M9.** Absent means not asked — never "nothing matches". */
+  readonly inferredVariables?: InferredVariablesSnapshot;
+  /**
+   * Collection ID → the mode this node actually resolves in — M9, decision D4.
+   *
+   * Modes are inherited from ancestors, so this is `resolvedVariableModes` rather
+   * than the node's own explicit setting. It is what makes "does this variable hold
+   * this value **for this node**" answerable; without it the only available question
+   * is "in some mode somewhere", which can recommend a token that renders differently
+   * from the colour it replaces.
+   *
+   * Omitted when empty, which is the common case, so the cost on a file with no
+   * mode overrides is zero.
+   */
+  readonly resolvedVariableModes?: Readonly<Record<string, string>>;
 
   readonly autoLayout: AutoLayoutSnapshot | null;
   readonly text: TextSnapshot | null;
@@ -466,6 +530,15 @@ export interface StyleSnapshot {
   /** Resolved paints, for a paint style. Lets the colour rules match without a second lookup. */
   readonly paints?: readonly PaintSnapshot[];
   /**
+   * Whether the style's own paints are variable-bound — M9.
+   *
+   * Positionally parallel to {@link paints}. A node wearing a paint style did not
+   * choose that colour, so `DSA-VAR-001` must not tell the node's owner to bind it;
+   * the binding belongs on the style. This is what lets the rule tell "the style is
+   * already bound" from "the style hardcodes a colour" instead of guessing.
+   */
+  readonly paintBoundVariableIds?: readonly (string | null)[];
+  /**
    * Resolved typography, for a text style. Absent on any other style type.
    *
    * Optional so every snapshot written before M5.1 stays a valid `FileSnapshot`; a rule
@@ -473,6 +546,24 @@ export interface StyleSnapshot {
    */
   readonly text?: TextStyleSnapshot;
 }
+
+/**
+ * An alias, tagged so it cannot be confused with a value — M9.
+ *
+ * Before M9 an alias was stored as the bare target ID, which is a `string`. A
+ * `STRING` variable holding the literal text `VariableID:1:2` was then byte-identical
+ * to one aliasing that variable, and resolution would have followed a font name into
+ * the graph. Tagging costs one key and removes the ambiguity entirely.
+ */
+export interface VariableAliasSnapshot {
+  readonly alias: string;
+}
+
+export type VariableValueSnapshot =
+  RgbaSnapshot | number | string | boolean | VariableAliasSnapshot;
+
+export const isVariableAlias = (value: VariableValueSnapshot): value is VariableAliasSnapshot =>
+  typeof value === 'object' && 'alias' in value;
 
 export interface VariableSnapshot {
   readonly id: string;
@@ -482,9 +573,23 @@ export interface VariableSnapshot {
   readonly isRemote: boolean;
   /**
    * Value per mode ID. Colours are {@link RgbaSnapshot}; floats and strings are
-   * primitives; aliases are recorded as the target variable's ID.
+   * primitives; aliases are {@link VariableAliasSnapshot} and are **not resolved
+   * here**. A chain can be arbitrarily long and can cycle, and graph-walking
+   * belongs in the analyser, where cycle detection lives.
    */
-  readonly valuesByMode: Readonly<Record<string, RgbaSnapshot | number | string | boolean>>;
+  readonly valuesByMode: Readonly<Record<string, VariableValueSnapshot>>;
+  /**
+   * Where Figma permits this variable to be used — M9, decision D3.
+   *
+   * The only non-name-based statement of a token's semantic purpose. Without it a
+   * `FLOAT` holding `8` is equally a gap token and a radius token, and `DSA-VAR-003`
+   * would recommend `radius/sm` for an Auto Layout gap on numeric equality alone.
+   *
+   * **Absent is unknown, and unknown disqualifies.** A scope-gated rule may not
+   * name a candidate whose purpose it cannot establish; the slot is recorded as
+   * unknown rather than clean. `undefined` on any snapshot taken before M9.
+   */
+  readonly scopes?: readonly string[];
 }
 
 export interface VariableCollectionSnapshot {
@@ -493,6 +598,46 @@ export interface VariableCollectionSnapshot {
   readonly isRemote: boolean;
   readonly modeIds: readonly string[];
   readonly defaultModeId: string;
+  /**
+   * Mode ID → human name — M9.
+   *
+   * `COLOUR_SIMILARITY.md` §8.3 requires the recommendation to read *"matches its
+   * Light value"*, and a mode ID is `1:2`. Detection never depends on this; the
+   * sentence a user reads does.
+   */
+  readonly modeNames?: Readonly<Record<string, string>>;
+}
+
+/**
+ * How complete the variable catalogue is — M9, decision D2.
+ *
+ * **The point of this record is to stop a rule overclaiming.** "No variable matches"
+ * is only ever true of what was observable, and a team whose tokens live in a library
+ * this file has not yet used would otherwise be told to create tokens they already
+ * have. `DSA-VAR-002` reads this and words itself accordingly.
+ */
+export interface VariableCoverageSnapshot {
+  /** Distinct variable IDs referenced by a binding or an inference. */
+  readonly referencedIds: number;
+  /** Of those, how many were absent from the local catalogue. */
+  readonly referencedRemoteIds: number;
+  /** How many of those resolved by ID. */
+  readonly resolvedRemote: number;
+  /**
+   * References that resolved to nothing, or were dropped at the ceiling.
+   *
+   * Non-zero means some binding in this file points at a variable we could not read,
+   * so an alias chain through it is unknown rather than broken.
+   */
+  readonly unresolvedRemote: number;
+  /**
+   * `true` when this file is known to consume variables it does not own.
+   *
+   * Never `false` as a claim that no library exists — only that none was **observed**.
+   * The distinction is the whole reason this field is named for evidence rather than
+   * for absence.
+   */
+  readonly usesRemoteVariables: boolean;
 }
 
 // ── Statistics and the snapshot itself ──────────────────────────────────────
@@ -553,6 +698,25 @@ export interface FileSnapshot {
   readonly localStyles: readonly StyleSnapshot[];
   readonly localVariables: readonly VariableSnapshot[];
   readonly variableCollections: readonly VariableCollectionSnapshot[];
+
+  /**
+   * Remote variables **reachable because this file already uses them** — M9, D2.
+   *
+   * `getLocalVariablesAsync()` returns local variables only, and the library catalogue
+   * (`teamLibrary.getVariablesInLibraryCollectionAsync`) carries no values at all —
+   * only name, key and type. Values would require `importVariableByKeyAsync`, which
+   * subscribes the variable **into the user's file**. Auditing must not write to the
+   * document, so that route is closed.
+   *
+   * What remains is every remote variable already bound or inferred somewhere here,
+   * resolved by ID. That is a real and useful catalogue, and it is strictly smaller
+   * than "every token the team has". {@link variableCoverage} records the difference.
+   */
+  readonly remoteVariables?: readonly VariableSnapshot[];
+  /** Collections owning {@link remoteVariables}, fetched the same way. */
+  readonly remoteVariableCollections?: readonly VariableCollectionSnapshot[];
+  /** What the catalogue could and could not see. Absent on pre-M9 snapshots. */
+  readonly variableCoverage?: VariableCoverageSnapshot;
 
   /**
    * The node designated as the file's thumbnail, or `null` for the default.

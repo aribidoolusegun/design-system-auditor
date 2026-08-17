@@ -102,6 +102,9 @@ export interface FigmaLike {
   variables: {
     getLocalVariablesAsync(): Promise<readonly unknown[]>;
     getLocalVariableCollectionsAsync(): Promise<readonly unknown[]>;
+    /** M9 — the remote-variable pass resolves referenced IDs through these. */
+    getVariableByIdAsync(id: string): Promise<unknown>;
+    getVariableCollectionByIdAsync(id: string): Promise<unknown>;
   };
 }
 
@@ -187,6 +190,11 @@ export function createFigmaDouble(options: FigmaDoubleOptions = {}): FigmaDouble
     variables: {
       getLocalVariablesAsync: () => Promise.resolve([]),
       getLocalVariableCollectionsAsync: () => Promise.resolve([]),
+      // `null`, not a fabricated variable. An ID that resolves to nothing is exactly
+      // the unresolved-remote case `VariableCoverageSnapshot` records, and inventing
+      // one here would make the double disagree with every real file.
+      getVariableByIdAsync: () => Promise.resolve(null),
+      getVariableCollectionByIdAsync: () => Promise.resolve(null),
     },
   };
 

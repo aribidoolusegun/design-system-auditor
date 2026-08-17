@@ -16,11 +16,11 @@
 
 import type {
   PaintSnapshot,
-  RgbaSnapshot,
   StyleSnapshot,
   TextStyleSnapshot,
   VariableCollectionSnapshot,
   VariableSnapshot,
+  VariableValueSnapshot,
 } from '../../types/index';
 
 /**
@@ -100,6 +100,23 @@ function stylePaints(value: unknown): readonly PaintSnapshot[] {
 }
 
 /**
+ * Whether each of a style's paints is itself variable-bound — M9.
+ *
+ * Parallel to {@link stylePaints}, so index `i` describes paint `i`. A node wearing
+ * this style did not pick its colour, and `DSA-VAR-001` needs to know whether the
+ * style has already done the binding before it recommends anything to the node.
+ */
+function stylePaintBindings(value: unknown): readonly (string | null)[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.map((raw) => {
+    const bound = asRecord(asRecord(raw)?.boundVariables);
+    const colour = asRecord(bound?.color);
+    return typeof colour?.id === 'string' ? colour.id : null;
+  });
+}
+
+/**
  * A text style's resolved typography — M5.1, `DSA-TYP-002` and `DSA-TYP-006`.
  *
  * **Units survive.** Figma reports `lineHeight` as `{ value, unit }` where the unit may
@@ -151,6 +168,7 @@ function collectStyles(
     if (style === null) continue;
 
     const paints = type === 'paint' ? stylePaints(style.paints) : undefined;
+    const bindings = type === 'paint' ? stylePaintBindings(style.paints) : undefined;
     const text = type === 'text' ? textStyleProperties(style) : undefined;
 
     styles.push({
@@ -159,6 +177,7 @@ function collectStyles(
       type,
       isRemote: style.remote === true,
       ...(paints === undefined ? {} : { paints }),
+      ...(bindings === undefined ? {} : { paintBoundVariableIds: bindings }),
       ...(text === undefined ? {} : { text }),
     });
   }
@@ -173,11 +192,14 @@ function collectStyles(
  * would put graph-walking in a collector — the analyser has the whole catalogue
  * and can resolve with cycle detection where that logic belongs.
  */
-function variableValue(value: unknown): RgbaSnapshot | number | string | boolean {
+function variableValue(value: unknown): VariableValueSnapshot {
   const record = asRecord(value);
 
   if (record !== null && record.type === 'VARIABLE_ALIAS') {
-    return str(record.id);
+    // **Tagged, not bare** — M9. A `STRING` variable may legitimately hold text that
+    // looks exactly like a variable ID, and before the tag the analyser could not tell
+    // a font name from an edge in the alias graph.
+    return { alias: str(record.id) };
   }
   if (record !== null && typeof record.r === 'number') {
     return {
@@ -197,7 +219,7 @@ function variableValue(value: unknown): RgbaSnapshot | number | string | boolean
 
 const RESOLVED_TYPES = new Set(['BOOLEAN', 'COLOR', 'FLOAT', 'STRING']);
 
-function collectVariables(raw: readonly unknown[]): readonly VariableSnapshot[] {
+export function collectVariables(raw: readonly unknown[]): readonly VariableSnapshot[] {
   const variables: VariableSnapshot[] = [];
 
   for (const item of raw) {
@@ -208,10 +230,18 @@ function collectVariables(raw: readonly unknown[]): readonly VariableSnapshot[] 
     if (!RESOLVED_TYPES.has(resolvedType)) continue;
 
     const modes = asRecord(variable.valuesByMode) ?? {};
-    const valuesByMode: Record<string, RgbaSnapshot | number | string | boolean> = {};
+    const valuesByMode: Record<string, VariableValueSnapshot> = {};
     for (const [modeId, value] of Object.entries(modes)) {
       valuesByMode[modeId] = variableValue(value);
     }
+
+    // **Only a readable array counts.** A missing or malformed `scopes` leaves the
+    // key absent, and an absent scope disqualifies the variable from every
+    // scope-gated rule — decision D3. Defaulting to `ALL_SCOPES` here would invent
+    // permission the API never granted.
+    const scopes = Array.isArray(variable.scopes)
+      ? variable.scopes.filter((scope): scope is string => typeof scope === 'string')
+      : undefined;
 
     variables.push({
       id: str(variable.id),
@@ -220,13 +250,14 @@ function collectVariables(raw: readonly unknown[]): readonly VariableSnapshot[] 
       resolvedType: resolvedType as VariableSnapshot['resolvedType'],
       isRemote: variable.remote === true,
       valuesByMode,
+      ...(scopes === undefined ? {} : { scopes }),
     });
   }
 
   return variables;
 }
 
-function collectCollections(raw: readonly unknown[]): readonly VariableCollectionSnapshot[] {
+export function collectCollections(raw: readonly unknown[]): readonly VariableCollectionSnapshot[] {
   const collections: VariableCollectionSnapshot[] = [];
 
   for (const item of raw) {
@@ -236,12 +267,24 @@ function collectCollections(raw: readonly unknown[]): readonly VariableCollectio
     const modes = Array.isArray(collection.modes) ? collection.modes : [];
     const modeIds = modes.map((mode) => str(asRecord(mode)?.modeId)).filter((id) => id !== '');
 
+    // Mode IDs read `1:2`; a recommendation has to say "Light". Names are carried
+    // only when at least one is readable, so an absent map means "unnamed" rather
+    // than "a map full of empty strings".
+    const modeNames: Record<string, string> = {};
+    for (const mode of modes) {
+      const record = asRecord(mode);
+      const id = str(record?.modeId);
+      const name = str(record?.name);
+      if (id !== '' && name !== '') modeNames[id] = name;
+    }
+
     collections.push({
       id: str(collection.id),
       name: str(collection.name),
       isRemote: collection.remote === true,
       modeIds,
       defaultModeId: str(collection.defaultModeId, modeIds[0] ?? ''),
+      ...(Object.keys(modeNames).length === 0 ? {} : { modeNames }),
     });
   }
 

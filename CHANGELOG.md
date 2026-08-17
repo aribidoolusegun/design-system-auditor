@@ -6,6 +6,53 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ---
 
+## M9 — Variables · 17 August 2026
+
+The sixth and last v1 analyser. **Coverage reaches 6 of 6, and the plugin issues a letter grade for the first time** — every scan before this was a partial audit with the grade deliberately withheld.
+
+Five decisions were locked before any code was written, and each closed a way the category could have been confidently wrong.
+
+**D1 · Figma's own inference is evidence, not authority.** `node.inferredVariables` is scope-aware, mode-aware, and — uniquely — can see subscribed-library variables the file already uses. It is collected and it raises confidence. It does not decide, because Figma returns _nothing_ when two variables tie, which would make the rule quieter on a more duplicated token set. `COLOUR_SIMILARITY.md` §8.3's ranking resolves ties instead.
+
+**D2 · "No matching variable" was a claim we cannot support.** `getLocalVariablesAsync()` returns local variables only; the library catalogue carries names, keys and types with **no values**; reading a value requires `importVariableByKeyAsync`, which subscribes the variable into the user's document. A scan does not write to the document, so an unused library token is outside observable coverage — permanently.
+
+`DSA-VAR-002` was therefore **renamed**, not downgraded: _"Hardcoded colour with no **observable** variable match"_. What it measures it establishes exactly, so `certain` stays honest; what it cannot establish it no longer asserts. The recommendation now ends _"check your library before creating a new token"_. `SETTINGS.md` §4.4 promised something the API cannot deliver and has been corrected in place.
+
+Remote variables the file _does_ use are resolved by ID after the walk, values and all — a real catalogue, strictly smaller than the team's. `FileSnapshot.variableCoverage` records the difference rather than hiding it.
+
+**D3 · Scope decides eligibility, and "a spacing collection" was not implementable.** Deciding a collection holds spacing tokens meant reading its name, which this project forbids as a detection input. `Variable.scopes` states the same thing as fact. A `FLOAT` holding `8` is otherwise equally a gap token and a radius token, and equality alone would have recommended `radius/sm` for an Auto Layout gap. **An unreadable scope disqualifies the candidate** — the opposite of the usual default, and deliberately so: a rule that cannot establish a token's purpose does not get to name it.
+
+**D4 · The node's effective mode, not "any mode".** `COLOUR_SIMILARITY.md` §8.3 said a colour matches a variable holding it _in any mode_. Under that reading a white layer inside a Dark section matches `colour/bg` and is told to bind it — and binding it would turn the layer `#111111`. The rule is `certain` and auto-fixable, so the fix would apply. §8.3 is amended; matching reads `resolvedVariableModes`, which already accounts for inheritance. A match in another mode is ranking evidence and nothing more.
+
+**D5 · The denominator is slots.** `HEALTH_SCORE.md` §4 has said so since M0; the pipeline had been counting nodes for all six categories regardless. Measured: **87,729 inspectable slots against 41,424 eligible nodes**, a factor of 2.1 — not the "dozen" §4 assumed. A slot nobody can inspect leaves the denominator in both directions, because including it would raise the denominator without ever being able to raise the numerator.
+
+### Collector work the audit found first
+
+- **Aliases are tagged.** Stored as a bare ID, a `STRING` variable holding the text `VariableID:1:2` was byte-identical to one aliasing that variable, and resolution would have followed a font name into the graph.
+- **Partial text bindings are no longer invisible.** Figma records a text binding as one alias per character range and the collector kept only the first, so a node bound on half its characters read as bound throughout. Non-uniform fields are now named in `mixedFields` and belong to neither answer. Typography's frozen behaviour is preserved by a second, looser predicate — `DSA-TYP-003` asks _"is any of this managed elsewhere"_, `DSA-VAR-005` asks _"may I tell the user to bind this"_, and only the second treats partial as unknown.
+- **`TextNode.fontWeight`** is collected numerically. `fontStyle` is `"Medium"`; a weight variable holds `500`.
+- **Mode names, `Variable.scopes`, `resolvedVariableModes`, `inferredVariables`,** and paint styles' own bindings, so a style-governed paint is deferred to `DSA-COL-004` rather than reported against the node.
+
+### Two fixture defects, both found by measurement
+
+**The benchmark had no variables at all.** `figma-double` returned `[]` for both catalogues, so four of five rules would have reported zero and `DSA-VAR-002` would have fired on all 33,000 paints — a green run proving nothing, exactly as M7 found with the missing geometry.
+
+**1,184 rows bound four corner keys while having no radius**, so `cornerRadiusFullyBound` was true where it meant nothing and not one node in the tree had a real radius that was bound. `DSA-VAR-004`'s most important path — _already bound, say nothing_ — was untestable at scale. Found by the M9 slot census, not by review.
+
+### Presentation
+
+Two `DSA-VAR-003` rows differed only by field list — "gap, left padding" against "gap, top padding" — and `IssueList` leads with the title, so they read as duplicates. The target token now appears in the title. The same defect `DSA-SPC-002` hit at M6, caught this time by reading benchmark output before it reached a real file.
+
+### Numbers
+
+Benchmark, 49,994 nodes: **6,034 issues** (5,990 + exactly 44 `DSA-VAR-*`), coverage **6 of 6**, **overall 79 · grade B**, 0 analyser failures, one mode-index build for the whole file. Analysis best-of-nine **67 ms → 147 ms**, measured against a `git worktree` at `ccb88f5` in the same session rather than quoted across sessions. The variable analyser is 57.4 ms of that, with no single hotspot — it audits 2.5× as many things as any other, which is D5 working as specified. `BENCHMARK.md` §0.1 carries the attribution.
+
+**No frozen category moved.** `DSA-CMP-002` 3, `-004` 2, `-005` 1, and every Colour, Typography, Spacing and Layout count unchanged.
+
++90 tests, 1,182 total.
+
+---
+
 ## M7 defect fix — `DSA-LAY-003` and filling children · 16 August 2026
 
 Found by the optional heuristic field-verification pass, which is the reason it was worth running.

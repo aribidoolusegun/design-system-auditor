@@ -131,6 +131,16 @@ All denominators are computed over the **same scope** as the scan and after igno
 
 The Variable denominator counts _slots_ rather than nodes because a single frame may expose a dozen bindable properties, and counting it once would make variable density wildly overstated on layout-heavy files.
 
+> **Implemented 17 August 2026 — decision D5, with two clarifications the original text left open.**
+>
+> Until M9 the exclusion pipeline counted **nodes** for all six categories, this section notwithstanding. Measured on the 50,000-node benchmark the two differ by a factor of **2.25** — 93,143 slots against 41,424 eligible nodes, or **1.86 slots per node**, rather than the "dozen" this paragraph assumes. Reusing the node count would have roughly doubled every reported violation density.
+>
+> **Which slots count.** Only slots a `DSA-VAR-*` rule can actually fault: each visible solid fill and stroke, `itemSpacing`, `counterAxisSpacing` where the frame wraps, the four padding sides, the four corner radii, and the six text properties `DSA-VAR-005` audits. `VariableBindableNodeField` also covers `width`, `height`, `opacity`, `visible`, `characters`, the min/max sizes, the grid gaps and the four stroke weights; none is faulted by any rule, so counting them would inflate every file's score and would move it again whenever Figma adds a bindable field.
+>
+> **A slot nobody can inspect is excluded in both directions.** A mixed font size, a text field bound on only some character ranges, a `lineHeight` in `AUTO` or `PERCENT`, a paint governed by a style — each leaves the denominator entirely rather than counting as healthy. Including them would raise the denominator without ever being able to raise the numerator, which is arithmetic that turns an unreadable file into a good one. `VariableAnalysis.unknown` reports how many, and why.
+>
+> **`D = 1.00` was calibrated against an unstated denominator and has not been retuned.** Changing it now would be fitting the constant to the first measurement rather than to the corpus, which is M6 (roadmap) work with fifteen real files. The constant stands; the measurement is recorded.
+
 ### 4.1 Categories that don't apply
 
 > **Amended 12 August 2026 — four category states, not two.**

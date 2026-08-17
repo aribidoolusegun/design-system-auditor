@@ -387,7 +387,7 @@ export const RULE_REGISTRY = [
     name: 'Hardcoded colour with a matching variable',
     category: 'variable',
     description:
-      'A solid fill or stroke with no bound variable whose normalised value exactly equals a COLOR variable in a local or linked collection.',
+      "A solid fill or stroke with no bound variable whose normalised value exactly equals a COLOR variable observable in this file — local, or remote and already used here — read in the mode this node resolves in, and permitted in this slot by the variable's own scopes.",
     rationale: 'The flagship rule of the product.',
     defaultSeverity: 'high',
     confidence: 'certain',
@@ -399,9 +399,10 @@ export const RULE_REGISTRY = [
   },
   {
     id: 'DSA-VAR-002',
-    name: 'Hardcoded colour with no matching variable',
+    name: 'Hardcoded colour with no observable variable match',
     category: 'variable',
-    description: 'Unbound solid colour with no variable match, appearing on ≥ N nodes.',
+    description:
+      'Unbound solid colour matching no variable observable in this file, appearing on ≥ N nodes.',
     rationale:
       'Separated from VAR-001 because the recommendation is different in kind — "bind this" versus "consider creating a token".',
     defaultSeverity: 'medium',
@@ -416,7 +417,7 @@ export const RULE_REGISTRY = [
     name: 'Hardcoded spacing with a matching variable',
     category: 'variable',
     description:
-      'Gap or padding value with no bound variable matching a FLOAT variable in a spacing collection.',
+      'Gap or padding value with no bound variable matching a FLOAT variable scoped to GAP (or ALLSCOPES), read in the mode this node resolves in.',
     rationale: '',
     defaultSeverity: 'high',
     confidence: 'certain',
@@ -431,7 +432,7 @@ export const RULE_REGISTRY = [
     name: 'Hardcoded radius with a matching variable',
     category: 'variable',
     description:
-      'A corner radius — uniform or per-corner — with no bound variable, whose value equals a FLOAT variable available to the file.',
+      'A corner radius — uniform or per-corner — with no bound variable, whose value equals a FLOAT variable scoped to CORNERRADIUS (or ALLSCOPES) and observable in this file, read in the mode this node resolves in.',
     rationale:
       'Radius is the third token axis after colour and spacing, and the one most often left unbound because it changes least.',
     defaultSeverity: 'medium',
@@ -447,7 +448,7 @@ export const RULE_REGISTRY = [
     name: 'Hardcoded typography value with a matching variable',
     category: 'variable',
     description:
-      'Text properties (size, weight, family) not bound to variables where a matching variable exists.',
+      'Text properties — fontSize, fontWeight, fontFamily, fontStyle, lineHeight, letterSpacing — not bound to variables where an observable variable of the right type holds the same value and is scoped to that property.',
     rationale: '',
     defaultSeverity: 'medium',
     confidence: 'certain',

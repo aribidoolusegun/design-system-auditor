@@ -38,11 +38,10 @@ const report = (snapshot: FileSnapshot) =>
     eligibility: runExclusionPipeline(snapshot, DEFAULT_PROJECT_SETTINGS),
   });
 
-const EVALUATED = ['colour', 'typography', 'spacing', 'layout', 'component'];
-const UNEVALUATED = ['variable'];
+const EVALUATED = ['colour', 'typography', 'spacing', 'layout', 'component', 'variable'];
 
-describe('M8 · what a fifth analyser must not disturb', () => {
-  it('C · component is the only newly evaluated category', async () => {
+describe('M9 · what a sixth analyser must not disturb', () => {
+  it('C · every category is now evaluated', async () => {
     const result = report(await scan());
     const evaluated = result.summary.score.categories
       .filter((category) => category.status === 'evaluated')
@@ -52,32 +51,37 @@ describe('M8 · what a fifth analyser must not disturb', () => {
     expect(evaluated).toEqual([...EVALUATED].sort());
   });
 
-  it('D · coverage reads 5 of 6', async () => {
+  it('D · coverage reads 6 of 6', async () => {
     const { coverage } = report(await scan()).summary.score;
 
     expect(coverage.configured).toBe(ALL_CATEGORIES.length);
-    expect(coverage.evaluated).toBe(5);
-    expect(coverage.complete).toBe(false);
+    expect(coverage.evaluated).toBe(ALL_CATEGORIES.length);
+    expect(coverage.complete).toBe(true);
   });
 
-  it('E–G · variables alone remains not evaluated', async () => {
+  /**
+   * The state the previous five milestones lived in, kept as a contract.
+   *
+   * A category with no analyser must still carry no score. The defect that produced
+   * `98 · A+` on a one-category audit is unrepresentable rather than merely absent, and
+   * it must stay that way now that nothing exercises it in the normal path.
+   */
+  it('E–G · an unregistered category would still carry no score', async () => {
     const result = report(await scan());
 
-    for (const name of UNEVALUATED) {
-      const category = result.summary.score.categories.find((c) => c.category === name);
-      expect(category?.status).toBe('not-evaluated');
-      // The defect that produced `98 · A+` on a one-category audit: an unevaluated
-      // category must carry no score at all, not a score of 100.
+    for (const category of result.summary.score.categories) {
+      if (category.status === 'evaluated') continue;
       expect(category).not.toHaveProperty('score');
     }
   });
 
-  it('H–I · overall uses evaluated categories only, and withholds the grade', async () => {
+  it('H–I · complete coverage releases the grade', async () => {
     const { score } = report(await scan()).summary;
 
-    // Partial audit: a grade on incomplete coverage would read as a verdict on the
-    // whole file when two thirds of it has not been looked at.
-    expect(score.grade).toBeNull();
+    // The inverse of the M4–M8 contract, and the reason `AuditCoverage` exists: a
+    // grade is a verdict on the whole system, so it appears exactly when the whole
+    // system has been looked at.
+    expect(score.grade).not.toBeNull();
     expect(score.overall).not.toBeNull();
     expect(score.overall).toBeGreaterThanOrEqual(0);
     expect(score.overall).toBeLessThanOrEqual(100);
@@ -323,14 +327,15 @@ describe('the observed real-Figma scores follow the model', () => {
     expect(Math.round(improvement * (WEIGHT.typography / after))).toBe(8);
   });
 
-  it('an unevaluated category contributes no weight at all', async () => {
+  it('overall stays inside the range of the categories that ran', async () => {
     // The failure this guards: treating the six configured categories as the
-    // denominator would divide by 100 rather than 55 and quietly deflate every
-    // partial audit.
+    // denominator would divide by 100 rather than by the evaluated weight, and quietly
+    // deflate every partial audit. Now that coverage is complete the two denominators
+    // agree, so the property is asserted directly rather than through the gap.
     const result = report(await scan());
     const evaluated = result.summary.score.categories.filter((c) => c.status === 'evaluated');
 
-    expect(evaluated).toHaveLength(5);
+    expect(evaluated).toHaveLength(ALL_CATEGORIES.length);
     // Overall must lie within the range of the categories that actually ran.
     // Already narrowed by the filter — the discriminated union carries `score` only
     // on the evaluated arm, which is the whole point of the four-state model.

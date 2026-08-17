@@ -57,6 +57,7 @@ export type {
   CornerSnapshot,
   EligibleNodeCounts,
   FileSnapshot,
+  InferredVariablesSnapshot,
   NodeIndex,
   NodeSnapshot,
   PageIndex,
@@ -70,10 +71,13 @@ export type {
   StyleSnapshot,
   TextStyleSnapshot,
   TextSnapshot,
+  VariableAliasSnapshot,
   VariableCollectionSnapshot,
+  VariableCoverageSnapshot,
   VariableSnapshot,
+  VariableValueSnapshot,
 } from './snapshot';
-export { NO_PARENT, SNAPSHOT_SCHEMA_VERSION } from './snapshot';
+export { isVariableAlias, NO_PARENT, SNAPSHOT_SCHEMA_VERSION } from './snapshot';
 
 export type {
   AccessibilitySettings,

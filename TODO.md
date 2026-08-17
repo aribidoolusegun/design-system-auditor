@@ -142,7 +142,7 @@ Carried out of M4:
 - [x] **Spacing** — M6, `analysis/spacing/`. All five `DSA-SPC-*` rules. **Frozen 16 August 2026** after real-Figma verification
 - [x] **Auto Layout** — M7, `analysis/layout/`. All four `DSA-LAY-*` rules. **Frozen 16 August 2026** after real-Figma verification
 - [x] **Component** — M8, `analysis/component/`. All six `DSA-CMP-*` rules. **Frozen 16 August 2026** after real-Figma verification
-- [ ] Variables
+- [x] **Variables** — M9, `analysis/variable/`. All five `DSA-VAR-*` rules. Coverage 6 of 6; awaiting real-Figma verification
 - [ ] `DSA-CMP-001/002` on signature bucketing
 - [ ] Classification validation — 500 hand-labelled nodes, ≥95% precision target
 - [ ] False-positive review across three real files
@@ -155,6 +155,16 @@ Carried out of M5.1:
 - [ ] **The synthetic benchmark file has no text styles**, so `DSA-TYP-001` fires on every text node and typography scores 0 there. Correct per specification — the fixture models raw typography — but it makes the benchmark unrepresentative of a real design system. Worth adding styles to `test/synthetic.ts` before the M5 false-positive review, noting it would move `BENCHMARK.md`'s recorded numbers.
 - [ ] **`DSA-TYP-001` still flags variable-governed text.** `TYP-003`/`004`/`005` now skip bound fields, but the missing-style rule does not: variables and text styles are separate Figma primitives and `RULES.md` asks only whether a style is applied. Revisit when the Variables analyser lands — deciding it inside typography would be the analyser inventing product policy.
 - [ ] **Partial text-style coverage has no rule.** A node with a style on some character ranges is now reported by nothing: `DSA-TYP-001` is scoped to nodes with _no_ `textStyleId`, and the consistency rules to text with no distinguishing style. A partly styled node is neither. This is a real defect class with no rule in `RULES.md`, so adding one is a specification change, not an implementation one.
+
+### Variables — carried out of M9
+
+- [ ] **`maxNodes: 250000` is now the most overdue measurement in the project.** 913 bytes/node projects to ~218 MB, and none of M9's new per-node fields — `inferredVariables`, `resolvedVariableModes`, `mixedFields` — is populated by the synthetic fixture. A real file with themed sections will retain **more** than the projection, not less. Third milestone running that this has moved the wrong way.
+- [ ] **`D = 1.00` for the Variable category was calibrated against an unstated denominator.** The denominator is now slots (87,729 on the benchmark) rather than nodes (41,424), a factor of 2.1. The constant was deliberately **not** retuned — fitting it to one synthetic measurement would be worse than leaving it, and roadmap M6's fifteen-file corpus is where it belongs.
+- [ ] **An unused-variable rule has no ID.** `DSA-VAR-006` would be the natural home, and it is only honest for a **local, unpublished** variable under **whole-file** scope, counting alias targets and style bindings as consumers. Published-library usage is unobservable. Needs a product decision before it can be specified; by the `DSA-CMP-005` precedent it should be advisory and non-scoring.
+- [ ] **`DSA-VAR-005` and text styles.** A text node wearing a text style takes its size from the style, so binding a variable on top is unusual — but the rule currently reports it, because `RULES.md` never said otherwise and the M5.1 Decision A precedent forbids one rule silently suppressing another. Deliberately left as-is pending a decision, not overlooked.
+- [ ] **`mixedOrUnreadable` conflates two facts.** It counted 17,625 slots on the benchmark, dominated not by genuinely mixed values but by synthetic text nodes that never set `lineHeight`, `letterSpacing` or `fontWeight`. Real Figma files always carry those, so the figure is a fixture artefact — but the tally would read better split into "mixed across ranges" and "property absent".
+- [ ] **Effect bindings remain lossy.** `boundVariables.effects` is an array and the collector keeps the first alias under the key `effects`, losing which effect and which field. No `DSA-VAR-*` rule reads it, so M9 deliberately left it alone — but nobody should assume it is usable without fixing it first.
+- [ ] **Real-Figma verification of all five `DSA-VAR-*` rules**, then freeze. Everything above is measured on a synthetic fixture.
 
 ### Spacing — carried out of M6
 

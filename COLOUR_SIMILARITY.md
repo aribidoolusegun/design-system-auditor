@@ -346,9 +346,19 @@ Style paint is normalised identically (§2), including opacity and blend mode.
 
 Variables carry **a value per mode**, which is the complication.
 
-**A colour matches a variable if it equals that variable's resolved value in any mode of its collection.** Consider `colour/bg` = white in Light, `#111111` in Dark. A white layer _should_ bind to it — that is the whole purpose of the variable. Restricting to the default mode would miss the majority of real bindings in any themed file.
+> **Amended 17 August 2026 — decision D4. "Any mode" is replaced by the node's effective mode.**
+>
+> This section previously read: _"A colour matches a variable if it equals that variable's resolved value in **any mode** of its collection."_ The worked example is `colour/bg` = white in Light, `#111111` in Dark.
+>
+> Under "any mode", a white layer sitting **inside a Dark section** matches `colour/bg` and is told to bind it. Binding it would turn that layer `#111111`. The rule is `certain` and auto-fixable, so the fix would apply — and silently change the design. That is the one failure a `bind-variable` fix must never have.
+>
+> **The rule now reads the mode the node actually resolves in**, via `SceneNode.resolvedVariableModes`, which already accounts for inheritance from ancestors. For the overwhelmingly common file — one that has never overridden a mode — this is the collection default and nothing observable changes. For a themed file it is the difference between a correct recommendation and a wrong one.
+>
+> A match in another mode is **supporting evidence and ranking information** — the original concern, that restricting to the default mode misses real bindings, is answered by resolving each node's own mode rather than by widening the claim. It may never on its own cause a token to be recommended.
+>
+> Ranking rule 1 below is unchanged and still meaningful: a candidate matching in the collection's default mode outranks one matching only in the node's overridden mode.
 
-The recommendation names the matching mode: _"Bind to `colour/bg` — matches its Light value."_
+**A colour matches a variable if it equals that variable's value in the mode that node resolves in.** The recommendation names the mode: _"Bind to `colour/bg` — matches its Light value."_ Mode names are collected for exactly this sentence; detection never depends on them.
 
 **Alias resolution.** Variables may alias other variables. Resolve to the concrete value for comparison, but **prefer recommending the alias** when both an alias and its target match. Design systems want layers bound to `colour/danger`, not to `red/500`; binding to the primitive defeats the semantic layer the team built.
 
@@ -360,13 +370,17 @@ The recommendation names the matching mode: _"Bind to `colour/bg` — matches it
 4. **Shorter variable path** — fewer slash segments suggests a more general token
 5. **Lexicographic on full name** — final tie-break, guaranteeing determinism
 
-Remote variables are valid targets. Per `SETTINGS.md` §4.4, `ignoreRemoteStyles` defaults to `false` precisely so a team consuming a shared token library gets useful recommendations.
+Remote variables are valid targets **when the file already uses them**. Per `SETTINGS.md` §4.4, `ignoreRemoteStyles` defaults to `false` precisely so a team consuming a shared token library gets useful recommendations — but the plugin API cannot read the value of a library variable this file has never touched without importing it into the document, which a scan must not do. See the correction in `SETTINGS.md` §4.4.
+
+**Scope gates every candidate** — decision D3. A `COLOR` variable is offered for a fill only if its `scopes` include `ALL_SCOPES`, `ALL_FILLS`, or the specific fill scope matching the node type (`FRAME_FILL`, `SHAPE_FILL`, `TEXT_FILL`); for a stroke only with `STROKE_COLOR`. A variable whose scopes cannot be read is not a candidate, and the slot is recorded as unknown rather than as clean.
 
 Where more than one variable matches after ranking, the issue reports the winner and carries the alternatives in `evidence` so the detail panel can offer them.
 
 ### 8.4 Nearest variable — `DSA-VAR-002`
 
-When no exact match exists, search for the nearest `COLOR` variable by ΔE₀₀ and report it when within `T_nearest = max(2 × T, 5.0)` — 5.0 at default settings.
+When no exact match exists **in the observable catalogue**, search for the nearest `COLOR` variable by ΔE₀₀ and report it when within `T_nearest = max(2 × T, 5.0)` — 5.0 at default settings.
+
+**The search is pruned on L\*, and the pruning is load-bearing rather than an optimisation.** §9.2 derives the sound bound `ΔE₀₀ ≥ |ΔL*| / S_L` with `S_L ≤ 1.7472`. The variable palette is sorted by L\* once; candidates outside `±1.75 × T_nearest` are skipped without evaluating ΔE₀₀ at all. Without it, the 20,000-distinct-colour cap from §9.1 against a 500-token palette is ten million CIEDE2000 evaluations — around a second, on the main thread.
 
 The threshold is deliberately looser than clustering because the claim is weaker. `DSA-COL-002` asserts _"these are indistinguishable"_; `DSA-VAR-002` only offers _"this looks close to an existing token — did you mean it?"_ Beyond about ΔE 5 the suggestion stops being helpful and starts being noise, which is why the floor is absolute rather than proportional.
 

@@ -43,6 +43,7 @@ import {
 import { compilePatterns, matchesAny } from '../../utils/pattern';
 import { classify, type ClassifierSettings } from './classify';
 import { computeSubtreeAggregates, type SubtreeAggregates } from './subtree';
+import { countBindableSlots } from '../variable/slots';
 
 /** §9.1 — a node with no area renders nothing. Certain, cheap, uncontroversial. */
 function isZeroArea(node: NodeSnapshot): boolean {
@@ -73,6 +74,10 @@ function isTransparent(node: NodeSnapshot): boolean {
  */
 function participatesInSystem(node: NodeSnapshot): boolean {
   if (Object.keys(node.boundVariables.byField).length > 0) return true;
+  // A field bound on some ranges is still the file participating in its own system —
+  // M9. Without this line the collector's new precision would quietly withdraw an
+  // exemption that had been granted since M2.2.
+  if ((node.boundVariables.mixedFields ?? []).length > 0) return true;
   if (node.fills.some((paint) => paint.boundVariableId !== undefined)) return true;
   if (node.strokes.some((paint) => paint.boundVariableId !== undefined)) return true;
 
@@ -347,7 +352,18 @@ export function runExclusionPipeline(
     }
 
     for (const category of ALL_CATEGORIES) {
-      if (mask[category]) counts[category] += 1;
+      if (!mask[category]) continue;
+      // **Variable counts slots, every other category counts nodes** —
+      // `HEALTH_SCORE.md` §4, decision D5. "A single frame may expose a dozen bindable
+      // properties, and counting it once would make variable density wildly
+      // overstated." Measured at 1.86 slots per node on the 50,000-node benchmark, so
+      // reusing the node count would have halved the denominator and roughly doubled
+      // every reported violation density.
+      //
+      // Slots nobody could inspect are excluded by `countBindableSlots`. Including
+      // them would raise the denominator without ever being able to raise the
+      // numerator — arithmetic that turns an unreadable file into a healthy one.
+      counts[category] += category === 'variable' ? countBindableSlots(node, index) : 1;
     }
 
     nodes.push({ included: true, mask, reasons });

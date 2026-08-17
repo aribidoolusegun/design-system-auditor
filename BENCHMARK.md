@@ -32,6 +32,52 @@ The fixture changed, so the numbers changed. **This is not a performance regress
 
 ---
 
+## 0.1 M9 rebaseline — 17 August 2026
+
+Two causes again, separated the same way. **The fixture changed and so did the cost**, and this time part of the cost is real.
+
+**Why the fixture changed.** The benchmark ran with an **empty variable catalogue**: `figma-double` returned `[]` for both `getLocalVariablesAsync` and `getLocalVariableCollectionsAsync`, so `DSA-VAR-001/003/004/005` would have reported zero and `DSA-VAR-002` would have fired on all 33,000 paints — a green run proving nothing. The same defect M7 found in the missing geometry. `syntheticVariables()` now supplies a twelve-token library with two modes, scopes, a semantic alias, a cycle, a dangling alias and two tokens deliberately sharing a value.
+
+A second fixture defect surfaced from the M9 slot census: **1,184 rows bound the four corner keys while having no radius at all**, so `collectCorners` returned `null` and `cornerRadiusFullyBound` was true where it meant nothing. Not one node in the tree had a real radius that was bound, leaving `DSA-VAR-004`'s "already bound, say nothing" path untestable at scale. Rows now carry a radius of 8 — on the configured scale, so `DSA-SPC-003` stays silent and Spacing's counts are unaffected.
+
+| 50,000 nodes        | M8              | M9         | Cause                                     |
+| ------------------- | --------------- | ---------- | ----------------------------------------- |
+| analysis, best of 9 | **67 ms**       | **147 ms** | **implementation** — a sixth analyser     |
+| analysis median     | 87 ms           | 174 ms     | same, with sandbox noise                  |
+| retained bytes/node | 885             | 913        | **fixture** — real radii on 41% of rows   |
+| projected at 250k   | 211 MB          | 218 MB     | **fixture**                               |
+| issues              | 5,990           | 6,034      | **implementation** — +44, all `DSA-VAR-*` |
+| coverage            | 4 of 6 → 5 of 6 | **6 of 6** | **implementation**                        |
+| overall / grade     | null (partial)  | **79 · B** | first complete audit — a grade at last    |
+| analyser failures   | 0               | 0          | —                                         |
+
+**The M8 column was re-measured in this session**, from a `git worktree` at `ccb88f5`, rather than quoted from the earlier run. Sandbox timing variance is ±25 ms on the median, which is wider than several of the differences being attributed, so **best-of-nine is the headline** — minima are the stable estimator for CPU-bound work.
+
+**No frozen category moved.** 6,034 − 5,990 = 44, and the six `DSA-VAR-*` rows carry exactly 44 issues. `DSA-CMP-002` 3, `-004` 2, `-005` 1 are unchanged, as are every Colour, Typography, Spacing and Layout count.
+
+### The cost is real, and it is the denominator
+
+Per-analyser, best of five:
+
+| Analyser     | Best        |
+| ------------ | ----------- |
+| colour       | 15.3 ms     |
+| component    | 9.8 ms      |
+| spacing      | 9.2 ms      |
+| layout       | 6.2 ms      |
+| typography   | 5.7 ms      |
+| **variable** | **57.4 ms** |
+
+Inside the variable analyser: `matchSlots` 25.4 ms, `ruleMatchedSlots` 8.6 ms, `ruleUnmatchedColour` 7.8 ms, slot enumeration 4.9 ms, catalogue and index 1.9 ms. **No single hotspot** — the cost is volume.
+
+That volume is decision D5 working as intended. Every other analyser walks 41,424 eligible nodes; this one walks **105,354 slots**, of which 87,729 are inspectable. It does roughly 2.5× the work because it audits 2.5× as many things, and `HEALTH_SCORE.md` §4 requires exactly that. Three things were ruled out by measurement rather than assumed: the pipeline's slot counting (removing it made the run _slower_, i.e. noise), the fixture's new radii (~10 ms), and colour canonicalisation (6.1 ms per pass).
+
+**Mode-index caching works.** `modeAssignments` is **1** on this file — the value index is built once, not per slot.
+
+**Memory.** 913 bytes/node projects to roughly **218 MB at 250,000 nodes**. `performance.maxNodes: 250000` remains **uncertified** and has moved further from comfortable for the third milestone running. None of M9's new per-node fields — `inferredVariables`, `resolvedVariableModes`, `mixedFields` — is populated by this fixture, so a real file with themed sections and Figma inference will retain **more** than this figure, not less. That is now the single most overdue measurement in the project.
+
+---
+
 ## 1. What this measures, and what it cannot
 
 The benchmark drives the **real** `walk`, the **real** collectors and the **real** exclusion pipeline over a synthetic 50,000-node tree. Nothing is stubbed.

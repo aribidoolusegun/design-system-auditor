@@ -26,6 +26,7 @@ import type {
   BoundVariablesSnapshot,
   ComponentSnapshot,
   CornerSnapshot,
+  InferredVariablesSnapshot,
   NodeSnapshot,
   PaintKind,
   PaintSnapshot,
@@ -78,6 +79,10 @@ export interface CollectableNode {
   readonly gridStyleId?: unknown;
 
   readonly boundVariables?: unknown;
+  /** M9 — Figma's own inference for unbound fields. Absent on nodes that cannot infer. */
+  readonly inferredVariables?: unknown;
+  /** M9 — collection → mode, inherited from ancestors. */
+  readonly resolvedVariableModes?: unknown;
 
   readonly layoutMode?: unknown;
   readonly layoutWrap?: unknown;
@@ -94,6 +99,7 @@ export interface CollectableNode {
   readonly characters?: unknown;
   readonly fontName?: unknown;
   readonly fontSize?: unknown;
+  readonly fontWeight?: unknown;
   readonly lineHeight?: unknown;
   readonly letterSpacing?: unknown;
   readonly textAlignHorizontal?: unknown;
@@ -311,24 +317,50 @@ const STROKE_KEYS = [
 ] as const;
 
 /**
+ * The variable ID of one alias entry, or `null` when it is not readable.
+ *
+ * Deliberately not a throw and not a skip: a hole in an alias array is what makes a
+ * field non-uniform, and the caller has to be able to see the hole.
+ */
+function aliasId(value: unknown): string | null {
+  const id = (value as { id?: unknown } | undefined)?.id;
+  return typeof id === 'string' ? id : null;
+}
+
+/**
  * Bound variables, plus the two aggregate verdicts — `DATA_MODEL.md` §9.1.
  *
  * The runtime never populates `cornerRadius` or `strokeWeight`; it writes the four
  * constituents. A collector reading the aggregate key would report every fully
  * bound node as unbound, and the variable rules would then fire on exactly the
  * files that have already done the work.
+ *
+ * **Non-uniform fields are named, not flattened — M9.** A text field maps to an
+ * array of aliases, one per character range. Recording only the first made a node
+ * bound on half its characters read as bound throughout, so `DSA-VAR-005` would have
+ * called it satisfied. Any array that is empty, or that disagrees with itself, now
+ * lands in `mixedFields`, where it means **unknown** rather than either answer.
  */
 function collectBoundVariables(value: unknown): BoundVariablesSnapshot {
   const byField: Record<string, string> = {};
+  const mixedFields: string[] = [];
 
   if (typeof value === 'object' && value !== null) {
     for (const [field, alias] of Object.entries(value as Record<string, unknown>)) {
-      // A text field maps to an array of aliases, one per character range; a node
-      // field maps to a single alias. Only the first is recorded — no rule reads
-      // per-range bindings, and recording them all would be unbounded.
-      const first = Array.isArray(alias) ? (alias as unknown[])[0] : alias;
-      const id = (first as { id?: unknown } | undefined)?.id;
-      if (typeof id === 'string') byField[field] = id;
+      if (!Array.isArray(alias)) {
+        const id = aliasId(alias);
+        if (id !== null) byField[field] = id;
+        continue;
+      }
+
+      const entries = (alias as readonly unknown[]).map(aliasId);
+      const first = entries[0] ?? null;
+      // A present key with nothing under it, a hole, or two ranges disagreeing:
+      // all three mean the field is not one thing, and none of them is "bound".
+      const uniform = first !== null && entries.every((entry) => entry === first);
+
+      if (uniform) byField[field] = first;
+      else mixedFields.push(field);
     }
   }
 
@@ -336,7 +368,76 @@ function collectBoundVariables(value: unknown): BoundVariablesSnapshot {
     byField,
     cornerRadiusFullyBound: CORNER_KEYS.every((key) => key in byField),
     strokeWeightFullyBound: STROKE_KEYS.every((key) => key in byField),
+    ...(mixedFields.length === 0 ? {} : { mixedFields: mixedFields.sort() }),
   };
+}
+
+/**
+ * `node.inferredVariables`, compacted — M9, decision D1.
+ *
+ * **Compacted rather than mirrored.** The raw structure is an array of aliases per
+ * field and an array of arrays for paints; on a 250,000-node file that is a lot of
+ * objects to retain for a hint. `BENCHMARK.md` already records the snapshot at
+ * ~861 B/node with `maxNodes: 250000` uncertified, so this keeps one ID per slot.
+ *
+ * Only the **first** inferred variable is kept, which loses nothing in practice:
+ * Figma returns no inference at all when candidates tie, so a populated entry is
+ * already unambiguous by its own rules.
+ *
+ * `undefined` when the node has no such property — never an empty object, because
+ * "not asked" and "asked, nothing inferred" are different facts and only the second
+ * is evidence.
+ */
+function collectInferredVariables(value: unknown): InferredVariablesSnapshot | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const record = value as Record<string, unknown>;
+
+  const byField: Record<string, string> = {};
+  let fills: (string | null)[] | undefined;
+  let strokes: (string | null)[] | undefined;
+
+  const paintList = (raw: unknown): (string | null)[] | undefined =>
+    Array.isArray(raw)
+      ? raw.map((entry) => (Array.isArray(entry) ? aliasId((entry as unknown[])[0]) : null))
+      : undefined;
+
+  for (const [field, entry] of Object.entries(record)) {
+    if (field === 'fills') {
+      fills = paintList(entry);
+      continue;
+    }
+    if (field === 'strokes') {
+      strokes = paintList(entry);
+      continue;
+    }
+    const id = Array.isArray(entry) ? aliasId((entry as unknown[])[0]) : aliasId(entry);
+    if (id !== null) byField[field] = id;
+  }
+
+  return {
+    byField,
+    ...(fills === undefined ? {} : { fills }),
+    ...(strokes === undefined ? {} : { strokes }),
+  };
+}
+
+/**
+ * `node.resolvedVariableModes` — M9, decision D4.
+ *
+ * Resolved rather than explicit: modes are inherited, so a node that sets nothing
+ * still resolves in whatever its ancestors chose, and that is the mode its values
+ * are actually read in. Omitted when empty so a file with no mode overrides — the
+ * common case — pays nothing.
+ */
+function collectResolvedModes(value: unknown): Readonly<Record<string, string>> | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+
+  const modes: Record<string, string> = {};
+  for (const [collectionId, modeId] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof modeId === 'string' && modeId !== '') modes[collectionId] = modeId;
+  }
+
+  return Object.keys(modes).length === 0 ? undefined : modes;
 }
 
 function collectCorners(node: CollectableNode): CornerSnapshot | null {
@@ -434,6 +535,9 @@ function collectText(node: CollectableNode): TextSnapshot | null {
     fontFamily: typeof font?.family === 'string' ? font.family : null,
     fontStyle: typeof font?.style === 'string' ? font.style : null,
     fontSize: numberOrNull(node.fontSize),
+    // Key present only when the node has the property at all, so a pre-M9 double
+    // stays valid and `undefined` keeps meaning "not read" rather than "mixed".
+    ...('fontWeight' in node ? { fontWeight: numberOrNull(node.fontWeight) } : {}),
     lineHeight: unitValue(node.lineHeight),
     letterSpacing: unitValue(node.letterSpacing),
     textAlignHorizontal:
@@ -549,6 +653,8 @@ function collectStyles(node: CollectableNode): StyleRefSnapshot {
 export function collectNode(node: CollectableNode, context: NodeContext): NodeSnapshot {
   const effects = collectHasVisibleEffects(node.effects);
   const geometry = collectGeometryHash(node);
+  const inferred = collectInferredVariables(node.inferredVariables);
+  const modes = collectResolvedModes(node.resolvedVariableModes);
 
   return {
     id: node.id,
@@ -582,6 +688,8 @@ export function collectNode(node: CollectableNode, context: NodeContext): NodeSn
     corners: collectCorners(node),
     styles: collectStyles(node),
     boundVariables: collectBoundVariables(node.boundVariables),
+    ...(inferred === undefined ? {} : { inferredVariables: inferred }),
+    ...(modes === undefined ? {} : { resolvedVariableModes: modes }),
     ...(effects === undefined ? {} : { hasVisibleEffects: effects }),
     ...(geometry === undefined ? {} : { geometryHash: geometry }),
     ...sizing('layoutSizingHorizontal', node.layoutSizingHorizontal),

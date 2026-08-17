@@ -161,7 +161,7 @@ describe('variables', () => {
    * graph-walking with cycle detection inside a collector; the analyser has the
    * whole catalogue and is where that logic belongs.
    */
-  it('records an alias as the target variable’s ID', async () => {
+  it('records an alias tagged, not as a bare ID', async () => {
     const catalogues = await collectDocument(
       source({
         getLocalVariablesAsync: [
@@ -175,7 +175,107 @@ describe('variables', () => {
         ],
       }),
     );
-    expect(catalogues.localVariables[0]?.valuesByMode.m).toBe('V:1');
+    expect(catalogues.localVariables[0]?.valuesByMode.m).toEqual({ alias: 'V:1' });
+  });
+
+  /**
+   * The reason the tag exists — M9.
+   *
+   * A `STRING` variable may hold any text, including text shaped exactly like a
+   * variable ID. Stored bare, the two were byte-identical, and alias resolution
+   * would have followed a font name into the variable graph.
+   */
+  it('does not mistake a STRING value for an alias', async () => {
+    const catalogues = await collectDocument(
+      source({
+        getLocalVariablesAsync: [
+          {
+            id: 'V:9',
+            name: 'font/family',
+            variableCollectionId: 'C:1',
+            resolvedType: 'STRING',
+            valuesByMode: { m: 'VariableID:1:2' },
+          },
+        ],
+      }),
+    );
+    expect(catalogues.localVariables[0]?.valuesByMode.m).toBe('VariableID:1:2');
+  });
+
+  it('carries mode names and variable scopes', async () => {
+    const catalogues = await collectDocument(
+      source({
+        getLocalVariablesAsync: [
+          {
+            id: 'V:1',
+            name: 'space/sm',
+            variableCollectionId: 'C:1',
+            resolvedType: 'FLOAT',
+            valuesByMode: { light: 8 },
+            scopes: ['GAP'],
+          },
+        ],
+        getLocalVariableCollectionsAsync: [
+          {
+            id: 'C:1',
+            name: 'Core',
+            defaultModeId: 'light',
+            modes: [
+              { modeId: 'light', name: 'Light' },
+              { modeId: 'dark', name: 'Dark' },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(catalogues.localVariables[0]?.scopes).toEqual(['GAP']);
+    expect(catalogues.variableCollections[0]?.modeNames).toEqual({
+      light: 'Light',
+      dark: 'Dark',
+    });
+  });
+
+  /**
+   * **Absent scopes stay absent.** Defaulting to `ALL_SCOPES` would invent permission
+   * the API never granted, and decision D3 makes an unknown scope a disqualification
+   * rather than a licence.
+   */
+  it('leaves scopes absent when unreadable', async () => {
+    const catalogues = await collectDocument(
+      source({
+        getLocalVariablesAsync: [
+          { id: 'V:1', name: 'v', resolvedType: 'FLOAT', valuesByMode: {} },
+          { id: 'V:2', name: 'w', resolvedType: 'FLOAT', valuesByMode: {}, scopes: 'GAP' },
+        ],
+      }),
+    );
+
+    expect(catalogues.localVariables[0]?.scopes).toBeUndefined();
+    expect(catalogues.localVariables[1]?.scopes).toBeUndefined();
+  });
+
+  it('records whether a paint style binds its own colour', async () => {
+    const catalogues = await collectDocument(
+      source({
+        getLocalPaintStylesAsync: [
+          {
+            id: 'S:1',
+            name: 'Brand',
+            paints: [
+              {
+                type: 'SOLID',
+                color: { r: 1, g: 0, b: 0 },
+                boundVariables: { color: { id: 'V:1' } },
+              },
+              { type: 'SOLID', color: { r: 0, g: 0, b: 1 } },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(catalogues.localStyles[0]?.paintBoundVariableIds).toEqual(['V:1', null]);
   });
 
   it('skips a variable whose resolvedType is unrecognised', async () => {

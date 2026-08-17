@@ -428,11 +428,16 @@ describe('assembling a scan result', () => {
     expect(result.score.coverage).toMatchObject({
       configured: 6,
       evaluated: 0,
-      // All five registered analysers ran and found nothing applicable in an empty
-      // file — which is a different fact from not having run at all.
-      notApplicable: 5,
-      notEvaluated: 1,
-      complete: false,
+      // All six analysers ran and found nothing applicable in an empty file — which is
+      // a different fact from not having run at all, and the distinction the
+      // four-state model exists to keep.
+      notApplicable: 6,
+      notEvaluated: 0,
+      // `complete` means nothing was left unlooked-at, and §4.1 is explicit that
+      // "not-applicable does not count against completeness". Six honest answers of
+      // "nothing here" is complete coverage — and `overall` is still `null`, because
+      // complete coverage of an empty file is not a score.
+      complete: true,
     });
     expect(result.severityTotals).toEqual({ critical: 0, high: 0, medium: 0, low: 0 });
     expect(result.ruleCounts).toEqual([]);

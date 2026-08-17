@@ -75,6 +75,38 @@ export type {
   Similarity,
 } from './component/index';
 
+export { analyseVariable } from './variable/index';
+export type { VariableAnalysis, VariableAnalyserOptions } from './variable/index';
+export {
+  allowedScopes,
+  buildCatalogue,
+  compareCandidates,
+  countBindableSlots,
+  effectiveMode,
+  matchSlots,
+  MAX_ALIAS_DEPTH,
+  ModeIndex,
+  modeSignature,
+  rank,
+  resolve,
+  ruleMatchedSlots,
+  ruleUnmatchedColour,
+  scopePermits,
+  slotsOf,
+  SLOT_TYPE,
+} from './variable/index';
+export type {
+  Candidate,
+  Catalogue,
+  MatchResult,
+  Resolved,
+  Slot,
+  SlotField,
+  SlotState,
+  UnknownTally,
+  VariableInput,
+} from './variable/index';
+
 export { analyse } from './report';
 export type { AnalyseOptions, AnalyserInput, ScanResult, ScanSummary } from './report';
 

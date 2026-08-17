@@ -501,13 +501,23 @@ describe('eligibleNodes', () => {
     const report = runExclusionPipeline(snapshot(nodes, parents), settings());
 
     // The group is the icon; its three paths are 8×8 vectors that also classify.
-    // Colour and variable keep every node; layout, spacing and typography lose them.
+    // Colour and variable both keep every node; layout, spacing and typography lose them.
     expect(report.eligibleNodes.colour).toBeGreaterThan(report.eligibleNodes.layout);
-    expect(report.eligibleNodes.colour).toBe(report.eligibleNodes.variable);
     expect(report.eligibleNodes.layout).toBe(report.eligibleNodes.spacing);
+    // Variable counts *slots*, so it tracks the three painted vectors rather than the
+    // four eligible nodes — the group carries no bindable position at all.
+    expect(report.eligibleNodes.variable).toBe(3);
   });
 
-  it('counts every category equally when nothing is excluded', () => {
+  /**
+   * **Variable is the one category counted in slots** — `HEALTH_SCORE.md` §4,
+   * decision D5.
+   *
+   * "A single frame may expose a dozen bindable properties, and counting it once would
+   * make variable density wildly overstated." Two bare text nodes expose none, so the
+   * honest count is zero — not two.
+   */
+  it('counts nodes for five categories and bindable slots for the sixth', () => {
     const report = runExclusionPipeline(
       snapshot([node({ type: 'TEXT' }), node({ type: 'TEXT', id: 'b' })]),
       settings({
@@ -520,8 +530,75 @@ describe('eligibleNodes', () => {
       layout: 2,
       spacing: 2,
       component: 2,
-      variable: 2,
+      variable: 0,
     });
+  });
+
+  it('counts every bindable position on a frame, not the frame', () => {
+    const frame = node({
+      type: 'FRAME',
+      fills: [{ kind: 'solid', visible: true, opacity: 1, colour: { r: 1, g: 0, b: 0, a: 1 } }],
+      autoLayout: {
+        mode: 'HORIZONTAL',
+        wrap: false,
+        itemSpacing: 8,
+        counterAxisSpacing: null,
+        paddingTop: 8,
+        paddingRight: 8,
+        paddingBottom: 8,
+        paddingLeft: 8,
+        primaryAxisSizing: 'AUTO',
+        counterAxisSizing: 'FIXED',
+      },
+      corners: { uniform: 4, topLeft: 4, topRight: 4, bottomRight: 4, bottomLeft: 4 },
+    });
+
+    const report = runExclusionPipeline(
+      snapshot([frame]),
+      settings({
+        heuristics: { ...DEFAULT_PROJECT_SETTINGS.exclusions.heuristics, enabled: false },
+      }),
+    );
+
+    // 1 fill + gap + 4 padding + 4 corners.
+    expect(report.eligibleNodes.variable).toBe(10);
+    expect(report.eligibleNodes.colour).toBe(1);
+  });
+
+  /**
+   * **A slot nobody can inspect must not count as healthy.**
+   *
+   * Including it would raise the denominator without ever being able to raise the
+   * numerator, which is arithmetic that turns an unreadable file into a good one.
+   */
+  it('leaves uninspectable slots out of the denominator', () => {
+    const mixed = node({
+      type: 'TEXT',
+      text: {
+        length: 5,
+        fontFamily: null,
+        fontStyle: null,
+        fontSize: null,
+        lineHeight: null,
+        letterSpacing: null,
+        textAlignHorizontal: 'LEFT',
+        textCase: null,
+        textDecoration: null,
+        paragraphSpacing: 0,
+        paragraphIndent: 0,
+        hasMixedStyling: true,
+      },
+    });
+
+    const report = runExclusionPipeline(
+      snapshot([mixed]),
+      settings({
+        heuristics: { ...DEFAULT_PROJECT_SETTINGS.exclusions.heuristics, enabled: false },
+      }),
+    );
+
+    expect(report.eligibleNodes.variable).toBe(0);
+    expect(report.eligibleNodes.typography).toBe(1);
   });
 
   it('reports counts per reason for the UI’s disclosure', () => {

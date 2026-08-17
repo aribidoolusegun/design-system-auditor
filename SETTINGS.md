@@ -217,6 +217,18 @@ Excluded pages are named in the report header and their nodes leave both numerat
 
 **`ignoreRemoteStyles: false`** — remote styles and variables are exactly what you _want_ matched against. A team consuming a shared token library needs `DSA-VAR-001` to say "bind this to `core/colour/danger`" even though that variable lives elsewhere. Setting this to `true` would disable the flagship rule for every team that does the right thing.
 
+> **Corrected 17 August 2026 — the reach of this setting was overstated.**
+>
+> The paragraph above implied `DSA-VAR-001` can match against any variable in a subscribed library. It cannot, and the limit is the API rather than the setting.
+>
+> `figma.variables.getLocalVariablesAsync()` returns **local variables only**. The library route, `figma.teamLibrary.getVariablesInLibraryCollectionAsync()`, returns `LibraryVariable` — a name, a key and a resolved type, and **no value**. Reading a value requires `figma.variables.importVariableByKeyAsync()`, which subscribes the variable **into the user's file**. A scan does not write to the document, so that route is closed.
+>
+> **What actually works.** Remote variables the file already _uses_ — bound to a node, bound inside a paint style, or returned by `node.inferredVariables` — are reachable by ID through `getVariableByIdAsync`, values and all. That is a real catalogue and it covers the common case: a team consuming a library is normally already using much of it. What it cannot cover is a published token this file has never touched.
+>
+> `ignoreRemoteStyles: false` still matters, and still defaults to `false`, because it governs whether those observable remote variables are matched against at all. It simply cannot conjure the ones the file has never seen.
+>
+> `DSA-VAR-002` carries the limitation in the sentence a user reads rather than hiding it, and `FileSnapshot.variableCoverage` records how much of the catalogue was observable. Decision D2.
+
 **`treatFileAsLibrary`** is auto-detected and disables `DSA-COL-003` outright, per that rule's guard. Overridable, because detection can be wrong for files that are libraries in practice but not formally published.
 
 ### 4.5 Node name patterns

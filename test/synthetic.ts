@@ -181,18 +181,45 @@ function row(
     primaryAxisSizingMode: 'AUTO',
     counterAxisSizingMode: 'FIXED',
     fills: index % 3 === 0 ? solid(index, palette) : [],
-    // Every fourth row binds its radius, so the collector's bound-variable path and
-    // DATA_MODEL.md §9.1's decomposed corner keys are both exercised.
+    // **A radius that exists** — corrected at M9. Every fourth row bound the four
+    // corner keys while having no `cornerRadius` at all, so `collectCorners` returned
+    // `null` and `cornerRadiusFullyBound` was true on 1,184 nodes where it meant
+    // nothing. Not one node in the fixture had a real radius that was bound, which
+    // left `DSA-VAR-004`'s most important path — *already bound, say nothing* —
+    // untestable at scale. Found by the M9 slot census, not by review.
+    //
+    // 8 rather than 6: on the configured radius scale, so `DSA-SPC-003` stays silent
+    // and Spacing's frozen counts are unaffected.
     ...(index % 4 === 0
       ? {
+          cornerRadius: 8,
+          topLeftRadius: 8,
+          topRightRadius: 8,
+          bottomRightRadius: 8,
+          bottomLeftRadius: 8,
           boundVariables: {
-            topLeftRadius: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:1' },
-            topRightRadius: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:1' },
-            bottomLeftRadius: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:1' },
-            bottomRightRadius: { type: 'VARIABLE_ALIAS', id: 'VariableID:1:1' },
+            topLeftRadius: { type: 'VARIABLE_ALIAS', id: 'V:radius-sm' },
+            topRightRadius: { type: 'VARIABLE_ALIAS', id: 'V:radius-sm' },
+            bottomLeftRadius: { type: 'VARIABLE_ALIAS', id: 'V:radius-sm' },
+            bottomRightRadius: { type: 'VARIABLE_ALIAS', id: 'V:radius-sm' },
           },
         }
-      : {}),
+      : // Every sixth row leaves one corner unbound: the partial-binding state
+        // `RULES.md` calls "precisely the half-migrated state worth reporting".
+        index % 6 === 0
+        ? {
+            cornerRadius: 8,
+            topLeftRadius: 8,
+            topRightRadius: 8,
+            bottomRightRadius: 8,
+            bottomLeftRadius: 8,
+            boundVariables: {
+              topLeftRadius: { type: 'VARIABLE_ALIAS', id: 'V:radius-sm' },
+              topRightRadius: { type: 'VARIABLE_ALIAS', id: 'V:radius-sm' },
+              bottomLeftRadius: { type: 'VARIABLE_ALIAS', id: 'V:radius-sm' },
+            },
+          }
+        : {}),
     children,
   };
 }
@@ -594,6 +621,135 @@ function countSubtree(node: CollectableNode): number {
   for (const child of node.children ?? []) total += countSubtree(child);
   return total;
 }
+
+/**
+ * A token library for the benchmark — M9.
+ *
+ * **Why this exists.** Before M9 the benchmark ran with an empty variable catalogue,
+ * so `DSA-VAR-001/003/004/005` reported zero and `DSA-VAR-002` fired on all 33,000
+ * paints, and both results would have looked like a passing run. That is the same
+ * defect M7 found in the missing geometry, and it is caught here before it can certify
+ * anything.
+ *
+ * Deliberately shaped to exercise every branch the analyser has:
+ *
+ * - **two modes**, so effective-mode matching is not vacuously the default (D4)
+ * - **scopes on most tokens and absent on one**, so the disqualification path runs (D3)
+ * - **a semantic alias** over a primitive, so ranking rule 2 is reachable
+ * - **a two-variable cycle**, which must terminate as unknown rather than hang
+ * - **a dangling alias** to a variable outside the catalogue — the remote-token case
+ * - **two tokens holding the same value**, so the deterministic tie-break is exercised
+ *   rather than assumed
+ * - **values matching real fixture geometry** — gap 8, padding 8 and 12, radius 8 —
+ *   so matches are genuine rather than arranged
+ */
+export function syntheticVariables(): {
+  readonly variables: readonly unknown[];
+  readonly collections: readonly unknown[];
+} {
+  const core = 'VariableCollectionId:core';
+  const alias = (id: string) => ({ type: 'VARIABLE_ALIAS', id });
+
+  return {
+    collections: [
+      {
+        id: core,
+        name: 'Core',
+        defaultModeId: 'light',
+        modes: [
+          { modeId: 'light', name: 'Light' },
+          { modeId: 'dark', name: 'Dark' },
+        ],
+      },
+    ],
+    variables: [
+      // Spacing and radius, matched to the values `row()` actually writes.
+      float('space/sm', 'V:space-sm', core, { light: 8, dark: 8 }, ['GAP']),
+      float('space/md', 'V:space-md', core, { light: 12, dark: 12 }, ['GAP']),
+      float('radius/sm', 'V:radius-sm', core, { light: 8, dark: 8 }, ['CORNER_RADIUS']),
+      // Same number as `space/sm`, different purpose. A rule matching on equality
+      // alone would offer this for a gap; scopes are what stop it.
+      float('size/icon', 'V:size-icon', core, { light: 8, dark: 8 }, ['WIDTH_HEIGHT']),
+      // A second gap token holding the same value — the ambiguity D1 says we must
+      // resolve rather than refuse. Ranking decides; both travel in the evidence.
+      float('space/gutter', 'V:space-gutter', core, { light: 8, dark: 8 }, ['GAP']),
+      // Type. `fontSize` on the fixture's rows is 14.
+      float('type/body', 'V:type-body', core, { light: 14, dark: 14 }, ['FONT_SIZE']),
+      // Scopes deliberately absent: this token must never be recommended, and the
+      // slot it would have matched is counted as unknown rather than clean.
+      float('type/legacy', 'V:type-legacy', core, { light: 14, dark: 14 }, undefined),
+
+      // Colour, matched to the first two palette entries.
+      colour('primitive/red-500', 'V:red-500', core, { r: 0, g: 1, b: 0 }),
+      // The semantic layer. Design systems want layers bound to this, not to the
+      // primitive it resolves to — §8.3 ranking rule 2.
+      {
+        id: 'V:danger',
+        name: 'colour/danger',
+        variableCollectionId: core,
+        resolvedType: 'COLOR',
+        scopes: ['ALL_FILLS'],
+        valuesByMode: { light: alias('V:red-500'), dark: alias('V:red-500') },
+      },
+      // A two-variable cycle. Must terminate as unknown; must not hang.
+      {
+        id: 'V:loop-a',
+        name: 'broken/loop-a',
+        variableCollectionId: core,
+        resolvedType: 'COLOR',
+        scopes: ['ALL_FILLS'],
+        valuesByMode: { light: alias('V:loop-b'), dark: alias('V:loop-b') },
+      },
+      {
+        id: 'V:loop-b',
+        name: 'broken/loop-b',
+        variableCollectionId: core,
+        resolvedType: 'COLOR',
+        scopes: ['ALL_FILLS'],
+        valuesByMode: { light: alias('V:loop-a'), dark: alias('V:loop-a') },
+      },
+      // Points outside the catalogue — a remote token this file cannot read. Unknown,
+      // never a mismatch: decision D2.
+      {
+        id: 'V:dangling',
+        name: 'broken/dangling',
+        variableCollectionId: core,
+        resolvedType: 'COLOR',
+        scopes: ['ALL_FILLS'],
+        valuesByMode: { light: alias('V:not-in-this-file'), dark: alias('V:not-in-this-file') },
+      },
+    ],
+  };
+}
+
+const float = (
+  name: string,
+  id: string,
+  collection: string,
+  valuesByMode: Record<string, number>,
+  scopes: readonly string[] | undefined,
+): unknown => ({
+  id,
+  name,
+  variableCollectionId: collection,
+  resolvedType: 'FLOAT',
+  valuesByMode,
+  ...(scopes === undefined ? {} : { scopes }),
+});
+
+const colour = (
+  name: string,
+  id: string,
+  collection: string,
+  rgb: { r: number; g: number; b: number },
+): unknown => ({
+  id,
+  name,
+  variableCollectionId: collection,
+  resolvedType: 'COLOR',
+  scopes: ['ALL_FILLS'],
+  valuesByMode: { light: { ...rgb, a: 1 }, dark: { ...rgb, a: 1 } },
+});
 
 /** Total nodes in a tree. Used to report what was actually built, not what was asked for. */
 export function countNodes(pages: readonly WalkablePage[]): number {

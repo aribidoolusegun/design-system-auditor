@@ -233,6 +233,7 @@ describe('one analyser failing does not lose the others', () => {
       'spacing',
       'layout',
       'component',
+      'variable',
     ]);
     expect(result.failures[0]?.message).toContain('malformed eligibility');
 
@@ -246,7 +247,7 @@ describe('one analyser failing does not lose the others', () => {
     );
     // One per registered analyser — five at M8. A crashed analyser must never
     // improve the score by disappearing into a perfect category.
-    expect(result.summary.score.coverage.failed).toBe(5);
+    expect(result.summary.score.coverage.failed).toBe(6);
     expect(result.summary.issues).toEqual([]);
   });
 });

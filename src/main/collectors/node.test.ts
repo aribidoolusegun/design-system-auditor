@@ -209,13 +209,79 @@ describe('bound variables — DATA_MODEL.md §9.1', () => {
     expect(snapshot.boundVariables.strokeWeightFullyBound).toBe(true);
   });
 
-  it('takes the first alias when a text field binds an array', () => {
-    // A text field maps to one alias per character range. No rule reads per-range
-    // bindings, and recording them all would be unbounded.
+  /**
+   * Partial text binding is unknown, not bound — M9.
+   *
+   * A text field maps to one alias per character range. Recording only the first made
+   * a node bound on half its characters read as bound throughout, and `DSA-VAR-005`
+   * would have called it satisfied. The field is now named as non-uniform and belongs
+   * to neither answer.
+   */
+  it('treats a text field whose ranges disagree as mixed, not bound', () => {
     const snapshot = collect({
       boundVariables: { fontSize: [{ id: 'V:1' }, { id: 'V:2' }] },
     });
+
+    expect(snapshot.boundVariables.byField.fontSize).toBeUndefined();
+    expect(snapshot.boundVariables.mixedFields).toEqual(['fontSize']);
+  });
+
+  it('accepts a text field whose ranges agree', () => {
+    const snapshot = collect({
+      boundVariables: { fontSize: [{ id: 'V:1' }, { id: 'V:1' }] },
+    });
+
     expect(snapshot.boundVariables.byField.fontSize).toBe('V:1');
+    expect(snapshot.boundVariables.mixedFields).toBeUndefined();
+  });
+
+  it.each([
+    ['an empty array', []],
+    ['a hole', [{ id: 'V:1' }, {}]],
+  ])('treats %s as mixed rather than bound', (_label, alias) => {
+    const snapshot = collect({ boundVariables: { fontSize: alias } });
+
+    expect(snapshot.boundVariables.byField.fontSize).toBeUndefined();
+    expect(snapshot.boundVariables.mixedFields).toEqual(['fontSize']);
+  });
+
+  it('collects a numeric font weight, and null for mixed', () => {
+    // `fontStyle` is "Medium"; a FLOAT weight variable holds 500. Comparing the two
+    // would compare a word to a number, so the weight is read in its own right.
+    expect(collect({ type: 'TEXT', fontWeight: 500 }).text?.fontWeight).toBe(500);
+    expect(collect({ type: 'TEXT', fontWeight: Symbol('mixed') }).text?.fontWeight).toBeNull();
+    expect(collect({ type: 'TEXT' }).text?.fontWeight).toBeUndefined();
+  });
+
+  describe('M9 variable context', () => {
+    it('compacts inferred variables to one ID per slot', () => {
+      const snapshot = collect({
+        inferredVariables: {
+          itemSpacing: [{ id: 'V:1' }],
+          fills: [[{ id: 'V:2' }], []],
+        },
+      });
+
+      expect(snapshot.inferredVariables?.byField.itemSpacing).toBe('V:1');
+      expect(snapshot.inferredVariables?.fills).toEqual(['V:2', null]);
+    });
+
+    /**
+     * **Absent is not "nothing matches".** A node Figma never inferred for looks
+     * identical to one it inferred nothing for unless the two are kept apart.
+     */
+    it('leaves inferredVariables undefined when the node has none', () => {
+      expect(collect({}).inferredVariables).toBeUndefined();
+      expect(collect({ inferredVariables: {} }).inferredVariables).toEqual({ byField: {} });
+    });
+
+    it('collects resolved modes, and omits an empty map', () => {
+      expect(collect({ resolvedVariableModes: { 'C:1': 'm2' } }).resolvedVariableModes).toEqual({
+        'C:1': 'm2',
+      });
+      expect(collect({ resolvedVariableModes: {} }).resolvedVariableModes).toBeUndefined();
+      expect(collect({}).resolvedVariableModes).toBeUndefined();
+    });
   });
 
   it('survives a missing or malformed boundVariables', () => {
