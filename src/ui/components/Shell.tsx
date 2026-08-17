@@ -187,7 +187,16 @@ export function StatusBar({ message, warning }: StatusBarProps): React.JSX.Eleme
  * `loadAllPagesAsync()` on a large file is slow enough that an unwarned user assumes
  * the plugin has hung.
  */
-export function FirstRun({ onScan }: { readonly onScan: () => void }): React.JSX.Element {
+export function FirstRun({
+  onScan,
+  scope,
+}: {
+  readonly onScan: () => void;
+  /** Kept in step with the scope bar above it — see the note on the button. */
+  readonly scope: ScanScopeKind;
+}): React.JSX.Element {
+  const selection = scope === 'selection';
+
   return (
     <div style={{ padding: 'var(--space-8) var(--space-6)', textAlign: 'center' }}>
       <h2
@@ -209,6 +218,9 @@ export function FirstRun({ onScan }: { readonly onScan: () => void }): React.JSX
         Finds duplicate colours, hardcoded values and near-identical greys — then scores the result.
       </p>
 
+      {/* The warning that applies. A selection scan loads no pages, so telling a user
+          it might be slow is noise; a file scan genuinely can be, and an unwarned user
+          assumes the plugin has hung. */}
       <p
         style={{
           color: 'var(--text-tertiary)',
@@ -216,7 +228,9 @@ export function FirstRun({ onScan }: { readonly onScan: () => void }): React.JSX
           margin: '0 0 var(--space-4)',
         }}
       >
-        Full-file scans load every page and may take a moment on large files.
+        {selection
+          ? 'Scans the layers you have selected on this page.'
+          : 'Full-file scans load every page and may take a moment on large files.'}
       </p>
 
       <button
@@ -232,7 +246,10 @@ export function FirstRun({ onScan }: { readonly onScan: () => void }): React.JSX
           cursor: 'pointer',
         }}
       >
-        Scan this file
+        {/* **Followed the scope, which it previously did not.** The button read "Scan
+            this file" while the selector above it said Selection — two controls
+            disagreeing about what the primary action does. */}
+        {selection ? 'Scan selection' : 'Scan this file'}
       </button>
     </div>
   );
@@ -243,6 +260,14 @@ export interface ScanningProps {
   readonly percent: number | null;
   readonly phase: string;
   readonly onCancel: () => void;
+  /**
+   * `true` once the user has asked to stop and the sandbox has not yet resolved.
+   *
+   * The request is sent immediately but the sandbox finishes its current chunk first, so
+   * without this the panel kept a live Cancel button under a "Scanning" heading and gave
+   * no evidence the click had registered.
+   */
+  readonly stopping?: boolean | undefined;
 }
 
 /** §12.2 — determinate where a denominator exists, and cancel always live. */
@@ -251,10 +276,13 @@ export function Scanning({
   percent,
   phase,
   onCancel,
+  stopping = false,
 }: ScanningProps): React.JSX.Element {
   return (
     <div style={{ padding: 'var(--space-8) var(--space-6)', textAlign: 'center' }}>
-      <p style={{ color: 'var(--text-primary)', margin: '0 0 var(--space-4)' }}>Scanning</p>
+      <p style={{ color: 'var(--text-primary)', margin: '0 0 var(--space-4)' }}>
+        {stopping ? 'Stopping…' : 'Scanning'}
+      </p>
 
       <div
         role="progressbar"
@@ -290,20 +318,23 @@ export function Scanning({
         {nodesVisited.toLocaleString('en-GB')} nodes · {phase}
       </p>
 
+      {/* Disabled rather than hidden once pressed: a control that vanishes reads as a
+          crash, and a live one invites a second click that does nothing. */}
       <button
         type="button"
         onClick={onCancel}
+        disabled={stopping}
         style={{
           font: "500 12px/1 'Inter', system-ui, sans-serif",
           padding: '7px 13px',
           borderRadius: 6,
           border: '1px solid var(--border-strong)',
           background: 'var(--bg-raised)',
-          color: 'var(--text-primary)',
-          cursor: 'pointer',
+          color: stopping ? 'var(--text-tertiary)' : 'var(--text-primary)',
+          cursor: stopping ? 'default' : 'pointer',
         }}
       >
-        Cancel
+        {stopping ? 'Stopping…' : 'Cancel'}
       </button>
     </div>
   );

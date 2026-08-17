@@ -1,14 +1,14 @@
 # Design System Auditor
 
-A commercial Figma plugin that scans design files for design-system inconsistencies, scores the result, and fixes a defined subset automatically.
+A commercial Figma plugin that scans design files for design-system inconsistencies, scores the result, and tells you what to fix first.
 
-**Status:** M1 — foundation, bridge and shared types built. No traversal and no analysers yet; those are M2 onwards.
+**Status:** v1.0.0 — release candidate. All six audit categories, the health score and the full Issues workflow ship. Automatic fixing and persistent suppressions do not; see `TODO.md`.
 
 ---
 
 ## What it does
 
-Scans a selection, a page or an entire Figma file and reports:
+Scans a selection or an entire Figma file and reports:
 
 - **Colour** — duplicate and near-duplicate values, raw colours that should use an existing style
 - **Typography** — unstyled text, duplicate styles, off-scale sizes, inconsistent line height and tracking
@@ -17,9 +17,9 @@ Scans a selection, a page or an entire Figma file and reports:
 - **Components** — probable detached instances, duplicates, override sprawl, missing variant sets
 - **Variables** — hardcoded colours, spacing, radii and type that match an existing variable
 
-Then scores the file 0–100 with a letter grade, ranks what to fix first by score gain per unit of effort, and can bind variables and apply text styles automatically.
+Then scores the file 0–100 with a letter grade and ranks what to fix first by score gain per unit of effort. Every finding names the layers it came from, and clicking one selects and zooms to it on the canvas.
 
-Accessibility scanning ships in v1.1.
+Accessibility scanning and automatic fixing are planned for a later release. v1 reports and prioritises; it never modifies the document.
 
 ---
 
@@ -33,11 +33,13 @@ The score is **density-normalised**: a 500-layer file and a 50,000-layer file wi
 
 ## Free and paid
 
-**Free** — unlimited scans at any scope, all 31 rules, the full health score, session dismissal, single-issue auto-fix, all settings.
+Planned packaging, not v1 behaviour. **v1 ships with no entitlement checks and nothing gated** — every scan, all 31 rules and the whole health score are available to everyone.
 
-**Paid** — bulk fixes, persistent and team-shared suppressions, export, and later AI recommendations and team features.
+**Free** — unlimited scans at any supported scope, all 31 rules, the full health score.
 
-Entitlement never changes the score.
+**Paid** — fixes, persistent and team-shared suppressions, export, and later AI recommendations and team features.
+
+Entitlement will never change the score.
 
 ---
 
@@ -81,7 +83,7 @@ The panel opens at 480 × 640 and reports the bridge status and the sandbox's ru
 
 ### A plugin ID is needed for one thing only
 
-Figma issues plugin IDs and they cannot be generated. Everything works without one **except private plugin data**, which persistent suppressions will use at M6. `PLUGIN_ID.md` has the one-minute procedure; the short version:
+Figma issues plugin IDs and they cannot be generated. Everything in v1 works without one **except private plugin data**, which persistent suppressions will use when they ship. Publishing to the Community does require the production ID. `PLUGIN_ID.md` has the one-minute procedure; the short version:
 
 ```bash
 # In Figma: Plugins → Development → New plugin… (throwaway)

@@ -9,7 +9,7 @@ import {
   type RuleCategory,
   type RuleId,
 } from '../../types/index';
-import { analyse } from '../report';
+import { analyse, toHeader } from '../report';
 import { gradeAfter, recommend as rawRecommend } from './recommend';
 
 /** Every category evaluated — see the note in `scoring.test.ts`. */
@@ -473,5 +473,40 @@ describe('assembling a scan result', () => {
   it('reports dismissals as zero rather than inventing a number', () => {
     // Session dismissal is M6. Nothing tracks it, so nothing may claim to.
     expect(analyse(snapshot(), options).summary.stats.dismissedCount).toBe(0);
+  });
+});
+
+// ── the header deliberately does not carry the finding's sentence ────────────
+
+/**
+ * `IssueHeader` and `Issue.detail` — the payload boundary, asserted.
+ *
+ * `detail` rode on the header briefly on 17 August and cost the 50,000-node benchmark
+ * 1,983 KB → 2,995 KB: a 51% rise in the one payload whose exclusion of `occurrences`
+ * exists to keep it bounded. It now travels on `requestOccurrences`, per issue and on
+ * demand, so this pins the header against it coming back.
+ */
+describe('IssueHeader excludes the finding detail', () => {
+  const one = issue({ ruleId: 'DSA-COL-001', detail: 'Consolidate on #1A1A1A.' });
+
+  it('does not transport detail', () => {
+    const header = toHeader(one);
+
+    expect('detail' in header).toBe(false);
+    expect(JSON.stringify(header)).not.toContain('Consolidate');
+  });
+
+  it('leaves the analyser’s own issue untouched', () => {
+    // The sandbox keeps the full `Issue`, which is what `requestOccurrences` reads.
+    expect(one.detail).toBe('Consolidate on #1A1A1A.');
+  });
+
+  it('still carries everything a collapsed row renders', () => {
+    const header = toHeader(one);
+
+    expect(header.title).toBe(one.title);
+    expect(header.ruleId).toBe(one.ruleId);
+    expect(header.occurrenceCount).toBe(one.occurrenceCount);
+    expect(header.hasFix).toBe(false);
   });
 });

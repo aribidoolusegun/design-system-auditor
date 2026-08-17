@@ -16,6 +16,7 @@
 
 import type { Severity } from '../../types/index';
 import type { Row } from '../lib/rows';
+import { CATEGORY_LABEL } from './PriorityCard';
 
 const SEVERITY_COLOUR: Readonly<Record<Severity, string>> = {
   critical: 'var(--sev-critical)',
@@ -161,8 +162,14 @@ export function IssueRow({
         <span
           style={{
             display: 'block',
-            font: "500 13px/18px 'Inter', system-ui, sans-serif",
-            color: 'var(--text-primary)',
+            // A group is the unit of action, an issue is one instance of it. Weight and
+            // size carry that difference so the eye can skim group headers without
+            // reading them — the flat list's core failure was that every line looked
+            // equally important.
+            font: isGroup
+              ? "600 13px/18px 'Inter', system-ui, sans-serif"
+              : "400 12px/18px 'Inter', system-ui, sans-serif",
+            color: isGroup ? 'var(--text-primary)' : 'var(--text-secondary)',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
@@ -197,9 +204,43 @@ export function IssueRow({
 
         {/* §6.3 — hover reveals actions, never information. Everything needed to
             decide is visible at rest. */}
-        <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+        <span
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 'var(--space-2)',
+            minWidth: 0,
+            overflow: 'hidden',
+          }}
+        >
           <SeverityTag severity={isGroup ? row.group.severity : row.issue.severity} />
-          <span className="mono" style={{ color: 'var(--text-tertiary)', fontSize: 11 }}>
+          {/* The category, on the group only. It answers "which part of the system is
+              this" without the user reading the rule ID, and it is the third thing the
+              hierarchy owes them after *what matters* and *how many*. */}
+          {isGroup ? (
+            <span
+              style={{
+                font: "400 11px/1 'Inter', system-ui, sans-serif",
+                padding: '3px 6px',
+                borderRadius: 4,
+                background: 'var(--bg-hover)',
+                color: 'var(--text-secondary)',
+                flex: '0 0 auto',
+              }}
+            >
+              {CATEGORY_LABEL[row.group.category]}
+            </span>
+          ) : null}
+          <span
+            className="mono"
+            style={{
+              color: 'var(--text-tertiary)',
+              fontSize: 11,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
             {isGroup
               ? row.group.ruleId
               : [row.issue.representative.name, row.issue.representative.pageName]
@@ -212,15 +253,43 @@ export function IssueRow({
       {/* §6.3 — right-aligned in a fixed column, so the eye can run down it. In a tool
           about consistency, 31 / 18 / 7 should form a column rather than scatter. */}
       <span
-        className="mono"
         style={{
-          minWidth: 36,
-          textAlign: 'right',
-          color: 'var(--text-secondary)',
-          fontVariantNumeric: 'tabular-nums',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+          gap: 'var(--space-2)',
+          flex: '0 0 auto',
         }}
       >
-        {isGroup ? row.group.occurrences : row.issue.occurrenceCount}
+        <span
+          className="mono"
+          style={{
+            minWidth: 36,
+            textAlign: 'right',
+            color: isGroup ? 'var(--text-primary)' : 'var(--text-secondary)',
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          {(isGroup ? row.group.occurrences : row.issue.occurrenceCount).toLocaleString('en-GB')}
+        </span>
+
+        {/* An affordance, not a control. Adding a nested `<button>` would put a second
+            tab stop inside a composite widget that `UI_SPEC.md` §14.3 requires to have
+            exactly one — so this is `aria-hidden` decoration and the row's own
+            activation does the work, which is also what Enter and Space already do. */}
+        {isGroup ? (
+          <span
+            aria-hidden="true"
+            style={{
+              font: "500 11px/1 'Inter', system-ui, sans-serif",
+              color: focused || selected ? 'var(--accent)' : 'var(--text-tertiary)',
+              minWidth: 46,
+              textAlign: 'right',
+            }}
+          >
+            {row.expanded ? 'Hide' : 'Review'}
+          </span>
+        ) : null}
       </span>
     </div>
   );

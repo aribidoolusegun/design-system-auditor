@@ -17,6 +17,7 @@ import { FilterBar } from './components/FilterBar';
 import { IssueDetail } from './components/IssueDetail';
 import { IssueList } from './components/IssueList';
 import { Overview } from './components/Overview';
+import { PriorityCard } from './components/PriorityCard';
 import { ScanPanel } from './components/ScanPanel';
 import {
   Chrome,
@@ -39,6 +40,7 @@ import {
   flattenRows,
   groupByRule,
   hasActiveFilters,
+  topPriority,
 } from './lib/rows';
 
 export function App(): React.JSX.Element {
@@ -65,6 +67,18 @@ export function App(): React.JSX.Element {
   const rows = useMemo(
     () => flattenRows(groups, expanded, shownPerGroup),
     [groups, expanded, shownPerGroup],
+  );
+
+  /**
+   * What to fix first — selected, not computed.
+   *
+   * Reads `summary.recommendations`, which already exists and already carries an
+   * unrounded `estimatedScoreGain`. Recomputed against the *visible* groups so the card
+   * never points at a rule the current filters have hidden.
+   */
+  const priority = useMemo(
+    () => topPriority(groups, audit.summary?.recommendations ?? []),
+    [groups, audit.summary],
   );
 
   const counts = useMemo(() => {
@@ -123,7 +137,22 @@ export function App(): React.JSX.Element {
 
   const nav = useListNavigation({ rows, onToggleGroup: toggleGroup, onActivate: activate });
 
+  /**
+   * Every piece of per-scan UI state, reset together.
+   *
+   * **The list is the specification.** A second scan inheriting the first one's open
+   * issue, category filter, expanded groups or page windows would show new data through
+   * an old lens, and the failure is silent — the numbers change but the view does not
+   * explain why it is narrow. `useAudit` resets its own caches (occurrences, guidance,
+   * reveal note, cancelled flag) on the same call.
+   *
+   * The tab returns to Overview because the score is the headline of a new result, and
+   * the filters that made the Issues tab meaningful have just been cleared.
+   *
+   * Scope deliberately persists: it is the user's stated intent, not a per-run artefact.
+   */
   const runScan = useCallback(() => {
+    setTab('overview');
     setOpenIssueId(null);
     setExpanded(new Set());
     setShownPerGroup(new Map());
@@ -136,6 +165,20 @@ export function App(): React.JSX.Element {
     setExpanded(new Set([ruleId]));
   }, []);
 
+  /**
+   * Overview → Issues, filtered to one category.
+   *
+   * **Reuses the filter state this component already owns**, so there is exactly one
+   * answer to "what is being shown" and the FilterBar's chip lights up to say so. A
+   * separate Overview-scoped filter would be a second source of truth for the same
+   * question — the state duplication that makes cross-tab behaviour fragile.
+   */
+  const reviewCategory = useCallback((category: RuleCategory) => {
+    setTab('issues');
+    setExpanded(new Set());
+    setFilters({ ...NO_FILTERS, categories: [category] });
+  }, []);
+
   const summary = audit.summary;
   const truncated = summary?.stats.truncated === true;
 
@@ -146,7 +189,7 @@ export function App(): React.JSX.Element {
         scope={scope}
         onScopeChange={setScope}
         onScan={runScan}
-        running={audit.phase === 'scanning'}
+        running={audit.phase === 'scanning' || audit.phase === 'cancelling'}
         // `ready` is the signal, not the pong. `status` only reaches 'ok' after a full
         // ping round trip, and gating Scan on that means a sandbox that has announced
         // itself and is perfectly able to work still shows a dead button.
@@ -155,14 +198,15 @@ export function App(): React.JSX.Element {
       {summary !== null ? <Tabs active={tab} onChange={setTab} issueCount={issues.length} /> : null}
 
       <main style={{ flex: '1 1 auto', minHeight: 0 }}>
-        {audit.phase === 'idle' ? <FirstRun onScan={runScan} /> : null}
+        {audit.phase === 'idle' ? <FirstRun onScan={runScan} scope={scope} /> : null}
 
-        {audit.phase === 'scanning' ? (
+        {audit.phase === 'scanning' || audit.phase === 'cancelling' ? (
           <Scanning
             nodesVisited={bridge.scan.progress?.nodesVisited ?? 0}
             percent={bridge.scan.progress?.percent ?? null}
             phase={bridge.scan.progress?.phase ?? 'starting'}
             onCancel={audit.cancel}
+            stopping={audit.phase === 'cancelling'}
           />
         ) : null}
 
@@ -176,11 +220,58 @@ export function App(): React.JSX.Element {
           />
         ) : null}
 
+        {/* **A stopped scan, labelled as one.** The sandbox resolves a cancellation as an
+            ordinary partial result, so without this the panel shows a score computed over
+            a fragment with nothing but the generic truncation note to explain it. The
+            result is kept rather than discarded — `DATA_MODEL.md` §9, stopping is data —
+            but the user is told what they are looking at and offered the whole scan. */}
+        {audit.phase === 'ready' && audit.cancelled ? (
+          <p
+            role="status"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 'var(--space-2)',
+              flexWrap: 'wrap',
+              margin: 0,
+              padding: 'var(--space-2) var(--space-4)',
+              borderBottom: '1px solid var(--border-subtle)',
+              background: 'var(--bg-raised)',
+              color: 'var(--text-secondary)',
+              font: "400 11px/16px 'Inter', system-ui, sans-serif",
+            }}
+          >
+            <span>You stopped this scan — it covers part of the file.</span>
+            <button
+              type="button"
+              onClick={runScan}
+              style={{
+                font: "500 11px/1 'Inter', system-ui, sans-serif",
+                background: 'none',
+                border: 'none',
+                color: 'var(--accent)',
+                cursor: 'pointer',
+                padding: 0,
+              }}
+            >
+              Scan again
+            </button>
+          </p>
+        ) : null}
+
         {audit.phase === 'ready' && summary !== null ? (
           tab === 'overview' ? (
-            <Overview summary={summary} onReview={reviewRule} />
+            <Overview summary={summary} onReview={reviewRule} onCategory={reviewCategory} />
           ) : (
             <>
+              {/* Above the filters on purpose. The answer to "what first" must not be
+                  something the user has to scroll to, and it must not sit below a control
+                  that can hide it. */}
+              {priority !== null ? (
+                <PriorityCard priority={priority} onReview={reviewRule} />
+              ) : null}
+
               <FilterBar
                 filters={filters}
                 onChange={setFilters}
@@ -192,9 +283,21 @@ export function App(): React.JSX.Element {
               {/* §12.3 — the two empty states must be unmistakably different. "You're
                   clean" and "you're not looking" are opposite conclusions. */}
               {issues.length === 0 ? (
+                /* **A clean result, stated as a result.** Not "31 rules" — that number
+                   belongs to the registry and hardcoding it here made the UI a second,
+                   silently-drifting source for it. And not "perfect": the claim is
+                   bounded to what the rules actually check, which is what
+                   `summary.ruleCounts` being empty means. */
                 <EmptyState
-                  title="Nothing to fix."
-                  detail={`31 rules ran across ${summary.stats.nodesVisited.toLocaleString('en-GB')} nodes.`}
+                  title="No issues found by the current audit rules."
+                  detail={
+                    summary.stats.nodesVisited === 0
+                      ? scope === 'selection'
+                        ? 'Nothing was selected on this page. Select some layers and scan again.'
+                        : 'No layers were in scope.'
+                      : `Checked ${summary.stats.nodesVisited.toLocaleString('en-GB')} ${summary.stats.nodesVisited === 1 ? 'layer' : 'layers'}.`
+                  }
+                  action={{ label: 'Scan again', onClick: runScan }}
                 />
               ) : visible.length === 0 ? (
                 <EmptyState
@@ -208,25 +311,61 @@ export function App(): React.JSX.Element {
                   }}
                 />
               ) : (
-                <IssueList
-                  rows={rows}
-                  focused={nav.focused}
-                  selectedKey={nav.selectedKey}
-                  tabIndexFor={nav.tabIndexFor}
-                  onKeyDown={nav.onKeyDown}
-                  onActivate={activate}
-                  onFocus={nav.setFocused}
-                />
+                <>
+                  <IssueList
+                    rows={rows}
+                    focused={nav.focused}
+                    selectedKey={nav.selectedKey}
+                    tabIndexFor={nav.tabIndexFor}
+                    onKeyDown={nav.onKeyDown}
+                    onActivate={activate}
+                    onFocus={nav.setFocused}
+                  />
+
+                  {/* The very-large-result state. Collapsed groups bound the list to one
+                      row per rule, so the screen never floods — but that means the
+                      relationship between "31 rows" and "4,409 findings" needs saying,
+                      or a user reasonably concludes the scan under-reported. Stating the
+                      ratio is the same honesty rule §12.4 applies to truncation. */}
+                  {groups.length > 0 ? (
+                    <p
+                      style={{
+                        margin: 0,
+                        padding: 'var(--space-3) var(--space-4)',
+                        color: 'var(--text-tertiary)',
+                        font: "400 11px/16px 'Inter', system-ui, sans-serif",
+                      }}
+                    >
+                      {groups.length.toLocaleString('en-GB')}{' '}
+                      {groups.length === 1 ? 'rule' : 'rules'} ·{' '}
+                      {visible.length.toLocaleString('en-GB')}{' '}
+                      {visible.length === 1 ? 'finding' : 'findings'}
+                      {expanded.size === 0 ? ' · open a rule to see its layers' : ''}
+                    </p>
+                  ) : null}
+                </>
               )}
 
               {openIssue !== null ? (
                 <IssueDetail
                   issue={openIssue}
                   occurrences={audit.occurrences[openIssue.id] ?? null}
+                  // Keyed by issue, so switching findings reads a different key and the
+                  // previous issue's guidance cannot appear under the new one.
+                  detail={audit.details[openIssue.id]}
                   onClose={() => {
                     setOpenIssueId(null);
                   }}
                   onReveal={reveal}
+                  // Offered only when another window exists to fetch, so the panel never
+                  // renders a control that would do nothing.
+                  onLoadMore={
+                    (audit.occurrences[openIssue.id]?.length ?? 0) < openIssue.occurrenceCount
+                      ? () => {
+                          audit.loadMoreOccurrences(openIssue.id);
+                        }
+                      : undefined
+                  }
                 />
               ) : null}
             </>
@@ -268,6 +407,7 @@ export function App(): React.JSX.Element {
         // looks like a clean bill of health is this product's worst failure.
         warning={
           audit.revealNote ??
+          (audit.cancelled ? 'Cancelled — partial results' : undefined) ??
           (truncated ? 'Stopped early — results are incomplete' : undefined) ??
           (hasActiveFilters(filters) && tab === 'issues' ? 'Filtered' : undefined)
         }

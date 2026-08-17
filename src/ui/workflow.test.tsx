@@ -324,6 +324,90 @@ describe('the M4 workflow', () => {
     view.unmount();
   });
 
+  /**
+   * **Guidance travels on the occurrence response, not in the summary.**
+   *
+   * `Issue.detail` rode on every `IssueHeader` briefly and cost the 50,000-node benchmark
+   * 1,983 KB → 2,995 KB — a 51% rise in the one payload whose exclusion of `occurrences`
+   * exists to keep it bounded. This drives the whole round trip to prove the sentence
+   * still reaches the panel, arriving with the layers it describes.
+   */
+  it('renders guidance from the occurrence response, verbatim', async () => {
+    const { view, sandbox } = await scanned();
+    const detail = 'A raw colour repeated across layers. Create a colour style for #1A1A1A.';
+
+    await view.flush(() => {
+      byText(view.container, 'Issues')?.click();
+    });
+    await view.flush(() => {
+      view.container.querySelector<HTMLElement>('[role="treeitem"]')?.click();
+    });
+    const rows = [...view.container.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+    await view.flush(() => {
+      rows[1]?.click();
+    });
+
+    // Nothing yet: the window is in flight, so no heading over blank space.
+    expect(view.text()).not.toContain('Guidance');
+
+    const request = sandbox.sent.find((m) => m.type === 'requestOccurrences');
+    expect(request).toBeDefined();
+    if (request === undefined) return;
+
+    await view.flush(() => {
+      sandbox.reply({
+        type: 'occurrences',
+        requestId: request.requestId,
+        issues: [
+          {
+            issueId: request.issueIds[0] ?? '',
+            occurrences: [
+              { id: '10:20', name: 'Button', type: 'FRAME', pageId: '0:1', pageName: 'Page 1' },
+            ],
+            detail,
+          },
+        ],
+        hasMore: false,
+      });
+    });
+
+    expect(view.text()).toContain('Guidance');
+    expect(view.text()).toContain(detail);
+    view.unmount();
+  });
+
+  it('renders no Guidance when the response carries none', async () => {
+    const { view, sandbox } = await scanned();
+
+    await view.flush(() => {
+      byText(view.container, 'Issues')?.click();
+    });
+    await view.flush(() => {
+      view.container.querySelector<HTMLElement>('[role="treeitem"]')?.click();
+    });
+    const rows = [...view.container.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+    await view.flush(() => {
+      rows[1]?.click();
+    });
+
+    const request = sandbox.sent.find((m) => m.type === 'requestOccurrences');
+    if (request === undefined) throw new Error('no occurrence request was sent');
+
+    await view.flush(() => {
+      sandbox.reply({
+        type: 'occurrences',
+        requestId: request.requestId,
+        issues: [{ issueId: request.issueIds[0] ?? '', occurrences: [] }],
+        hasMore: false,
+      });
+    });
+
+    // The layers could not be listed, and there is no guidance — but neither absence
+    // produces a heading with nothing under it.
+    expect(view.text()).not.toContain('Guidance');
+    view.unmount();
+  });
+
   it('says when the canvas could not find the layers', async () => {
     const { view, sandbox } = await scanned();
 
@@ -383,5 +467,276 @@ describe('the M4 workflow', () => {
     // §12.4's connecting principle: a partial result is always labelled as partial.
     expect(view.text()).toContain('results are incomplete');
     view.unmount();
+  });
+});
+
+// ── the v1 lifecycle integration pass ──────────────────────────────────────
+
+/**
+ * The whole journey, state by state — the pass that asks "what is the plugin doing
+ * right now, and what can I do next?" at every point.
+ *
+ * The assertions that matter are the transitions nobody had exercised: a cancel that
+ * resolves as an ordinary result, a second scan inheriting the first one's lens, and a
+ * clean result that must not read as a failure.
+ */
+describe('scan lifecycle', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** Boots to the handshake without scanning, so the pre-scan state can be read. */
+  async function booted() {
+    const sandbox = stubSandbox();
+    const view = await render(<App />);
+    await view.flush(() => {
+      sandbox.reply({ type: 'ready', protocolVersion: PROTOCOL_VERSION, runtime: {} });
+    });
+    return { view, sandbox };
+  }
+
+  const start = async (view: Awaited<ReturnType<typeof booted>>['view']) => {
+    await view.flush(() => {
+      buttons(view.container)
+        .find((b) => b.textContent === 'Scan')
+        ?.click();
+    });
+  };
+
+  describe('pre-scan', () => {
+    it('says what will be scanned and how to start', async () => {
+      const { view } = await booted();
+
+      expect(view.text()).toContain('Audit this file');
+      expect(byText(view.container, 'Scan this file')).toBeDefined();
+      view.unmount();
+    });
+
+    /**
+     * **The two controls disagreed.** The scope selector said Selection while the
+     * primary button said "Scan this file" — one of them was wrong about what would
+     * happen next.
+     */
+    it('follows the chosen scope', async () => {
+      const { view } = await booted();
+
+      const select = view.container.querySelector('select');
+      await view.flush(() => {
+        if (select !== null) {
+          select.value = 'selection';
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      });
+
+      expect(byText(view.container, 'Scan selection')).toBeDefined();
+      expect(view.text()).toContain('layers you have selected');
+      view.unmount();
+    });
+  });
+
+  describe('scanning', () => {
+    it('shows progress and a live cancel', async () => {
+      const { view, sandbox } = await booted();
+      await start(view);
+
+      await view.flush(() => {
+        sandbox.reply({
+          type: 'scanProgress',
+          phase: 'collecting',
+          nodesVisited: 12_000,
+          percent: 40,
+        });
+      });
+
+      expect(view.text()).toContain('Scanning');
+      expect(view.text()).toContain('12,000 nodes');
+      expect(byText(view.container, 'Cancel')?.disabled).toBe(false);
+      view.unmount();
+    });
+
+    it('sends one scan for a double click', async () => {
+      const { view, sandbox } = await booted();
+      await start(view);
+      await start(view);
+
+      expect(sandbox.sent.filter((m) => m.type === 'scan')).toHaveLength(1);
+      view.unmount();
+    });
+  });
+
+  describe('cancellation', () => {
+    /**
+     * The request is a fact the moment it is sent, but the sandbox finishes its current
+     * chunk first. Without an acknowledgement the panel kept a live Cancel under a
+     * "Scanning" heading and gave no evidence the click had landed.
+     */
+    it('acknowledges the stop immediately and disables the control', async () => {
+      const { view, sandbox } = await booted();
+      await start(view);
+
+      await view.flush(() => {
+        byText(view.container, 'Cancel')?.click();
+      });
+
+      expect(sandbox.sent.some((m) => m.type === 'cancelScan')).toBe(true);
+      expect(view.text()).toContain('Stopping…');
+      expect(byText(view.container, 'Stopping…')?.disabled).toBe(true);
+      view.unmount();
+    });
+
+    /**
+     * **The race this pass exists for.** A cancelled traversal resolves as an ordinary
+     * partial result, so the panel used to present a score computed over a fragment with
+     * nothing but the generic truncation note. The result is kept — stopping is data —
+     * and labelled for what it is.
+     */
+    it('labels the late result as cancelled rather than complete', async () => {
+      const { view, sandbox } = await booted();
+      await start(view);
+
+      await view.flush(() => {
+        byText(view.container, 'Cancel')?.click();
+      });
+
+      const request = sandbox.sent.find((m) => m.type === 'scan');
+      if (request === undefined || !('requestId' in request)) throw new Error('no scan');
+
+      await view.flush(() => {
+        sandbox.reply({ type: 'scanComplete', requestId: request.requestId, summary: summary() });
+      });
+
+      expect(view.text()).toContain('You stopped this scan');
+      expect(view.text()).toContain('Cancelled — partial results');
+      // The results themselves survive.
+      expect(view.text()).toContain('Grade');
+      view.unmount();
+    });
+
+    /** A cancel clicked after completion must not relabel a whole result. */
+    it('cannot relabel a scan that already finished', async () => {
+      const { view } = await scanned();
+
+      await view.flush(() => {
+        byText(view.container, 'Cancel')?.click();
+      });
+
+      expect(view.text()).not.toContain('You stopped this scan');
+      view.unmount();
+    });
+
+    it('recovers so a second scan can start', async () => {
+      const { view, sandbox } = await booted();
+      await start(view);
+      await view.flush(() => {
+        byText(view.container, 'Cancel')?.click();
+      });
+
+      const first = sandbox.sent.find((m) => m.type === 'scan');
+      if (first === undefined || !('requestId' in first)) throw new Error('no scan');
+      await view.flush(() => {
+        sandbox.reply({ type: 'scanComplete', requestId: first.requestId, summary: summary() });
+      });
+
+      await start(view);
+      expect(sandbox.sent.filter((m) => m.type === 'scan')).toHaveLength(2);
+      view.unmount();
+    });
+  });
+
+  describe('clean result', () => {
+    /** A clean scan must not read as loading, failure or a broken screen. */
+    it('states the result and bounds the claim to the rules that ran', async () => {
+      const { view, sandbox } = await booted();
+      await start(view);
+
+      const request = sandbox.sent.find((m) => m.type === 'scan');
+      if (request === undefined || !('requestId' in request)) throw new Error('no scan');
+
+      await view.flush(() => {
+        sandbox.reply({
+          type: 'scanComplete',
+          requestId: request.requestId,
+          summary: { ...summary(), issues: [], recommendations: [] },
+        });
+      });
+
+      await view.flush(() => {
+        byText(view.container, 'Issues')?.click();
+      });
+
+      expect(view.text()).toContain('No issues found by the current audit rules');
+      // Not a hardcoded rule count — that number belongs to the registry.
+      expect(view.text()).not.toContain('31 rules ran');
+      expect(byText(view.container, 'Scan again')).toBeDefined();
+      view.unmount();
+    });
+  });
+
+  describe('rescan resets the lens', () => {
+    /**
+     * **The silent failure this guards.** A second scan inheriting the first one's
+     * category filter, open issue or expanded groups shows new data through an old lens:
+     * the numbers change and nothing explains why the view is narrow.
+     */
+    it('clears filters, selection and tab before the next result', async () => {
+      const { view, sandbox } = await scanned();
+
+      // Narrow the lens and open a finding.
+      await view.flush(() => {
+        byText(view.container, 'Issues')?.click();
+      });
+      await view.flush(() => {
+        view.container.querySelector<HTMLElement>('[role="treeitem"]')?.click();
+      });
+      const rows = [...view.container.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+      await view.flush(() => {
+        rows[1]?.click();
+      });
+      expect(view.container.querySelector('[role="dialog"]')).not.toBeNull();
+
+      await start(view);
+
+      // Mid-scan: the detail panel is gone and so is the old result.
+      expect(view.container.querySelector('[role="dialog"]')).toBeNull();
+
+      const second = sandbox.sent.filter((m) => m.type === 'scan')[1];
+      if (second === undefined || !('requestId' in second)) throw new Error('no second scan');
+      await view.flush(() => {
+        sandbox.reply({ type: 'scanComplete', requestId: second.requestId, summary: summary() });
+      });
+
+      // Back on Overview, with no filter banner and no open detail.
+      expect(view.container.querySelector('[role="dialog"]')).toBeNull();
+      expect(view.text()).not.toContain('of 2 shown');
+      expect(view.text()).toContain('Grade');
+      view.unmount();
+    });
+  });
+
+  describe('failure', () => {
+    it('says what failed and offers a retry', async () => {
+      const { view, sandbox } = await booted();
+      await start(view);
+
+      const request = sandbox.sent.find((m) => m.type === 'scan');
+      if (request === undefined || !('requestId' in request)) throw new Error('no scan');
+
+      await view.flush(() => {
+        sandbox.reply({
+          type: 'error',
+          requestId: request.requestId,
+          error: {
+            code: 'handler-failed',
+            message: 'Cannot call with documentAccess: dynamic-page',
+          },
+        });
+      });
+
+      expect(view.text()).toContain('The scan did not finish');
+      expect(byText(view.container, 'Try again')).toBeDefined();
+      // No raw exception as the headline.
+      expect(view.text()).not.toContain('documentAccess: dynamic-page');
+      view.unmount();
+    });
   });
 });

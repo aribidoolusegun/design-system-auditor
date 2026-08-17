@@ -28,7 +28,15 @@ const SCAN_TIMEOUT_MS = DEFAULT_USER_SETTINGS.performance.scanTimeoutMs + 15_000
 /** §8's affected list. One window is enough for a 480px panel; §8 shows three rows. */
 export const OCCURRENCE_WINDOW = 50;
 
-export type AuditPhase = 'idle' | 'scanning' | 'ready' | 'error';
+/**
+ * **`cancelling` is a real state, added at the v1 integration pass.**
+ *
+ * `cancel()` only *emits*; the sandbox then finishes its current chunk and resolves
+ * normally with a partial snapshot. Between those two moments the panel showed a live
+ * Cancel button on a "Scanning" screen with no acknowledgement, so a user who pressed it
+ * had no evidence anything had happened and pressed again.
+ */
+export type AuditPhase = 'idle' | 'scanning' | 'cancelling' | 'ready' | 'error';
 
 export interface AuditState {
   readonly phase: AuditPhase;
@@ -36,14 +44,38 @@ export interface AuditState {
   readonly error: string | null;
   /** Issue ID → the window of layers fetched for it. */
   readonly occurrences: Readonly<Record<string, readonly NodeRef[]>>;
+  /**
+   * Issue ID → the rule's own sentence, arriving with that issue's layers.
+   *
+   * **Keyed by issue, which is what makes stale guidance structurally impossible.**
+   * Opening a different finding reads a different key, so the panel sees `undefined`
+   * until the new response lands rather than the previous issue's text.
+   */
+  readonly details: Readonly<Record<string, string>>;
   /** §6.4 — reported honestly when the canvas could not select everything asked for. */
   readonly revealNote: string | null;
+  /**
+   * `true` when the result on screen came from a scan the user stopped.
+   *
+   * **The UI knows this and the payload does not.** A cancelled traversal returns a
+   * genuine partial snapshot — `DATA_MODEL.md` §9, "stopping is data" — and `scan`
+   * resolves normally, so `phase` reaches `ready` with a score computed over a fragment.
+   * `stats.truncated` says the result is partial but not *why*: the protocol's
+   * `ScanStats` carries no `truncatedReason`, so a cancellation and a max-nodes ceiling
+   * are indistinguishable downstream.
+   *
+   * Tracked here rather than added to the payload, because the client is the only place
+   * that already knows: it is the thing that asked to stop.
+   */
+  readonly cancelled: boolean;
 }
 
 export interface AuditActions {
   readonly scan: (scope: ScanScopeKind) => void;
   readonly cancel: () => void;
   readonly loadOccurrences: (issueId: string) => void;
+  /** Appends the next window. Uses the `offset` the protocol has always accepted. */
+  readonly loadMoreOccurrences: (issueId: string) => void;
   readonly reveal: (nodeIds: readonly string[], pageId: string) => void;
   readonly dismissRevealNote: () => void;
 }
@@ -53,7 +85,9 @@ const IDLE: AuditState = {
   summary: null,
   error: null,
   occurrences: {},
+  details: {},
   revealNote: null,
+  cancelled: false,
 };
 
 /**
@@ -74,7 +108,19 @@ function userFacingError(error: unknown): string {
   // than any generic wording.
   if (raw.includes('already running')) return raw;
 
-  return `The scan could not be completed. ${raw}`;
+  /**
+   * **The raw message is no longer appended, and the comment above used to lie.**
+   *
+   * It said a user reading "Cannot call with documentAccess: dynamic-page" learns
+   * nothing they can act on — and then the return statement concatenated exactly that
+   * onto the headline. Caught by a lifecycle test asserting the panel shows no raw
+   * exception text.
+   *
+   * The text is still preserved: `main/` logs every handler failure, and this echoes it
+   * to the iframe console so the diagnostic survives without reaching the screen.
+   */
+  console.warn(`[scan] ${raw}`);
+  return 'The scan could not be completed. Try again, or scan a smaller scope.';
 }
 
 export function useAudit(client: BridgeClient | null): AuditState & AuditActions {
@@ -90,6 +136,9 @@ export function useAudit(client: BridgeClient | null): AuditState & AuditActions
       if (client === null || running.current) return;
       running.current = true;
 
+      // Full reset. Every per-scan cache — occurrences, guidance, reveal notes, the
+      // cancelled flag — belongs to the run that produced it, and carrying any of it
+      // into the next scan is how a second scan shows the first one's layers.
       setState({ ...IDLE, phase: 'scanning' });
 
       const scope =
@@ -101,6 +150,8 @@ export function useAudit(client: BridgeClient | null): AuditState & AuditActions
             { type: 'scan', scope },
             { timeoutMs: SCAN_TIMEOUT_MS },
           );
+          // `cancelled` is preserved from whatever `cancel()` latched. A scan that
+          // finished before the cancel landed keeps `false` and is a complete result.
           setState((prev) => ({ ...prev, phase: 'ready', summary: response.summary }));
         } catch (error) {
           setState((prev) => ({
@@ -121,8 +172,22 @@ export function useAudit(client: BridgeClient | null): AuditState & AuditActions
     [client],
   );
 
+  /**
+   * Asks the sandbox to stop, and says so immediately.
+   *
+   * The phase moves to `cancelling` on the spot rather than waiting for the sandbox:
+   * the request is a fact as soon as it is sent, and the round trip can span a whole
+   * chunk of traversal. `cancelled` is latched here so the result — which arrives as an
+   * ordinary resolution — can be labelled for what it is.
+   */
   const cancel = useCallback(() => {
-    client?.emit({ type: 'cancelScan' });
+    if (client === null) return;
+    client.emit({ type: 'cancelScan' });
+    setState((prev) =>
+      // Only from a running scan. A cancel arriving after completion is the user's own
+      // late click and must not relabel a complete result as cancelled.
+      prev.phase === 'scanning' ? { ...prev, phase: 'cancelling', cancelled: true } : prev,
+    );
   }, [client]);
 
   /**
@@ -148,9 +213,15 @@ export function useAudit(client: BridgeClient | null): AuditState & AuditActions
               limit: OCCURRENCE_WINDOW,
             });
             const found = response.issues.find((entry) => entry.issueId === issueId);
+            const detail = found?.detail;
             setState((next) => ({
               ...next,
               occurrences: { ...next.occurrences, [issueId]: found?.occurrences ?? [] },
+              // Only when the rule wrote something. An absent key is what lets the panel
+              // render no section rather than an empty heading.
+              ...(detail === undefined || detail === ''
+                ? {}
+                : { details: { ...next.details, [issueId]: detail } }),
             }));
           } catch {
             // An empty window renders as "no layers" rather than a spinner that never
@@ -159,6 +230,74 @@ export function useAudit(client: BridgeClient | null): AuditState & AuditActions
               ...next,
               occurrences: { ...next.occurrences, [issueId]: [] },
             }));
+          }
+        })();
+
+        return prev;
+      });
+    },
+    [client],
+  );
+
+  /**
+   * The next window of the same issue's layers.
+   *
+   * **Uses a protocol capability that already existed.** `requestOccurrences` has taken
+   * `offset` since M1; `loadOccurrences` hard-coded it to `0`, which is why §8's
+   * "… 28 more" line had nothing behind it. A rule with four hundred findings could
+   * state the number and show fifty, with no route to the rest.
+   *
+   * Appends rather than replaces, so the rows already on screen do not move under the
+   * cursor — and re-entrant calls are dropped by the in-flight set, because a
+   * double-clicked "Show more" would otherwise request the same window twice and
+   * append it twice.
+   */
+  const loadingMore = useRef<ReadonlySet<string>>(new Set());
+
+  const loadMoreOccurrences = useCallback(
+    (issueId: string) => {
+      if (client === null) return;
+      if (loadingMore.current.has(issueId)) return;
+
+      setState((prev) => {
+        const already = prev.occurrences[issueId];
+        // Nothing to extend: the first window has not landed yet, and asking for
+        // offset 0 twice would duplicate it.
+        if (already === undefined) return prev;
+
+        loadingMore.current = new Set([...loadingMore.current, issueId]);
+
+        void (async () => {
+          try {
+            const response = await client.request({
+              type: 'requestOccurrences',
+              issueIds: [issueId],
+              offset: already.length,
+              limit: OCCURRENCE_WINDOW,
+            });
+            const found = response.issues.find((entry) => entry.issueId === issueId);
+            const more = found?.occurrences ?? [];
+
+            const detail = found?.detail;
+            setState((next) => {
+              const current = next.occurrences[issueId] ?? [];
+              return {
+                ...next,
+                occurrences: { ...next.occurrences, [issueId]: [...current, ...more] },
+                // Re-asserted rather than assumed: every window carries the same
+                // sentence, and a later window must never blank the one on screen.
+                ...(detail === undefined || detail === ''
+                  ? {}
+                  : { details: { ...next.details, [issueId]: detail } }),
+              };
+            });
+          } catch {
+            // The rows already fetched stay on screen and stay true. A failed *extra*
+            // window is not a reason to discard a good one.
+          } finally {
+            const next = new Set(loadingMore.current);
+            next.delete(issueId);
+            loadingMore.current = next;
           }
         })();
 
@@ -206,5 +345,13 @@ export function useAudit(client: BridgeClient | null): AuditState & AuditActions
     setState((prev) => ({ ...prev, revealNote: null }));
   }, []);
 
-  return { ...state, scan, cancel, loadOccurrences, reveal, dismissRevealNote };
+  return {
+    ...state,
+    scan,
+    cancel,
+    loadOccurrences,
+    loadMoreOccurrences,
+    reveal,
+    dismissRevealNote,
+  };
 }

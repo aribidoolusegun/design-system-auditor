@@ -163,6 +163,53 @@ export function groupByRule(issues: readonly IssueHeader[]): readonly IssueGroup
 }
 
 /**
+ * What to fix first — presentation only.
+ *
+ * **No new analysis.** `ScanSummary.recommendations` already answers this question and
+ * already carries `estimatedScoreGain`, computed unrounded in `scoring/recommend.ts`
+ * because "the question users actually ask is *what should I fix first*, and the answer
+ * is best value per unit of effort — not highest severity". Until now that answer only
+ * appeared on the Overview tab, which is the one place a user is *not* looking when they
+ * are working through findings.
+ *
+ * This selects, it does not rank: the ordering is the recommender's, and the fallback is
+ * `groupByRule`'s existing severity → occurrences → ruleId sort. Both are unchanged.
+ *
+ * `null` when nothing is visible, so the caller renders no card rather than an empty one.
+ */
+export interface Priority {
+  readonly group: IssueGroup;
+  /** `null` when no recommendation covers this rule — the card then omits the estimate. */
+  readonly estimatedScoreGain: number | null;
+}
+
+export interface PriorityInput {
+  readonly ruleIds: readonly string[];
+  readonly estimatedScoreGain: number;
+}
+
+export function topPriority(
+  groups: readonly IssueGroup[],
+  recommendations: readonly PriorityInput[],
+): Priority | null {
+  // The recommender's own order. Walking it rather than re-sorting means the card and the
+  // Overview's headline recommendation can never disagree.
+  for (const recommendation of recommendations) {
+    for (const ruleId of recommendation.ruleIds) {
+      const group = groups.find((one) => one.ruleId === ruleId);
+      if (group !== undefined) {
+        return { group, estimatedScoreGain: recommendation.estimatedScoreGain };
+      }
+    }
+  }
+
+  // No recommendation survived the filters. The most severe, highest-volume visible
+  // group is still the honest answer to "what first" — it just carries no estimate.
+  const first = groups[0];
+  return first === undefined ? null : { group: first, estimatedScoreGain: null };
+}
+
+/**
  * One rendered line. A discriminated union, so a row component cannot read a field the
  * other kind does not have.
  */

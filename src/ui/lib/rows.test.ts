@@ -8,6 +8,7 @@ import {
   groupByRule,
   hasActiveFilters,
   matches,
+  topPriority,
   visibleRange,
   type Filters,
 } from './rows';
@@ -294,5 +295,59 @@ describe('visibleRange — the virtualisation seam', () => {
   it('handles an empty list without dividing by zero', () => {
     expect(visibleRange(0, 440, 44, 0)).toEqual({ start: 0, end: 0, padTop: 0, padBottom: 0 });
     expect(visibleRange(0, 440, 0, 10)).toEqual({ start: 0, end: 0, padTop: 0, padBottom: 0 });
+  });
+});
+
+// ── topPriority ────────────────────────────────────────────────────────────
+
+describe('topPriority — what to fix first', () => {
+  const groups = () =>
+    groupByRule([
+      header({ ruleId: 'DSA-TYP-001', severity: 'high', occurrenceCount: 900 }),
+      header({ ruleId: 'DSA-COL-001', severity: 'medium', occurrenceCount: 40 }),
+    ]);
+
+  /**
+   * **The recommender decides, not this function.** Walking `recommendations` in their
+   * own order is what keeps the card and the Overview's headline recommendation from
+   * ever disagreeing — re-sorting here would be a second ranking policy.
+   */
+  it('follows the recommender’s order, not the list’s', () => {
+    const priority = topPriority(groups(), [
+      { ruleIds: ['DSA-COL-001'], estimatedScoreGain: 11.4 },
+      { ruleIds: ['DSA-TYP-001'], estimatedScoreGain: 3.2 },
+    ]);
+
+    // `DSA-TYP-001` heads the list — higher severity, 900 occurrences — but the
+    // recommender says the colour rule is worth more, and it wins.
+    expect(priority?.group.ruleId).toBe('DSA-COL-001');
+    expect(priority?.estimatedScoreGain).toBe(11.4);
+  });
+
+  it('skips a recommendation whose rule the filters have hidden', () => {
+    const priority = topPriority(groupByRule([header({ ruleId: 'DSA-COL-001' })]), [
+      { ruleIds: ['DSA-SPC-001'], estimatedScoreGain: 20 },
+      { ruleIds: ['DSA-COL-001'], estimatedScoreGain: 2 },
+    ]);
+
+    expect(priority?.group.ruleId).toBe('DSA-COL-001');
+  });
+
+  /** No estimate is honest; a fabricated one is not. */
+  it('falls back to the first group with no estimate', () => {
+    const priority = topPriority(groups(), []);
+
+    expect(priority?.group.ruleId).toBe('DSA-TYP-001');
+    expect(priority?.estimatedScoreGain).toBeNull();
+  });
+
+  it('returns null when nothing is visible, so no card renders', () => {
+    expect(topPriority([], [{ ruleIds: ['DSA-COL-001'], estimatedScoreGain: 5 }])).toBeNull();
+  });
+
+  it('is stable across calls', () => {
+    const list = groups();
+    const recommendations = [{ ruleIds: ['DSA-TYP-001'], estimatedScoreGain: 1 }];
+    expect(topPriority(list, recommendations)).toEqual(topPriority(list, recommendations));
   });
 });

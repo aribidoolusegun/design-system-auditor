@@ -142,7 +142,7 @@ Carried out of M4:
 - [x] **Spacing** — M6, `analysis/spacing/`. All five `DSA-SPC-*` rules. **Frozen 16 August 2026** after real-Figma verification
 - [x] **Auto Layout** — M7, `analysis/layout/`. All four `DSA-LAY-*` rules. **Frozen 16 August 2026** after real-Figma verification
 - [x] **Component** — M8, `analysis/component/`. All six `DSA-CMP-*` rules. **Frozen 16 August 2026** after real-Figma verification
-- [x] **Variables** — M9, `analysis/variable/`. All five `DSA-VAR-*` rules. Coverage 6 of 6; awaiting real-Figma verification
+- [x] **Variables** — M9, `analysis/variable/`. All five `DSA-VAR-*` rules. Coverage 6 of 6. **Catalogue verified against a real Figma file 17 August 2026** — 7 local variables in collection `core`, `COLOR=3 FLOAT=3 STRING=1`, 1 alias, 2 equal-valued groups, `scopeBlockedSlots` 123, which corrected the D3 sufficiency condition. **Not** frozen like M6–M8: the `M9_CONTROL_FIXTURE.md` control file was never built, so D4 (multi-mode) and the reachable-remote path remain unverified in Figma. Those two are the outstanding items below.
 - [ ] `DSA-CMP-001/002` on signature bucketing
 - [ ] Classification validation — 500 hand-labelled nodes, ≥95% precision target
 - [ ] False-positive review across three real files

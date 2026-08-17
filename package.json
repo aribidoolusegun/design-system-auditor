@@ -1,6 +1,6 @@
 {
   "name": "design-system-auditor",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "A Figma plugin that audits design files for design-system inconsistencies, scores the result, and fixes a defined subset automatically.",
   "license": "UNLICENSED",

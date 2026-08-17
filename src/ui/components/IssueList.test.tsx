@@ -293,3 +293,98 @@ describe('two findings under one rule are distinguishable', () => {
     expect(text).toContain('1');
   });
 });
+
+// ── the M9 hierarchy pass ──────────────────────────────────────────────────
+
+describe('group rows scan without being read', () => {
+  const groupRows = (over: Partial<IssueHeader> = {}): readonly Row[] =>
+    flattenRows(groupByRule([header(over)]), new Set());
+
+  it('shows the category on the group, so the rule ID is not the only clue', async () => {
+    const view = await render(
+      <IssueList
+        rows={groupRows({ category: 'typography', ruleId: 'DSA-TYP-001' })}
+        focused={0}
+        selectedKey={null}
+        tabIndexFor={() => 0}
+        onKeyDown={() => false}
+        onActivate={vi.fn()}
+        onFocus={vi.fn()}
+      />,
+    );
+
+    expect(view.text()).toContain('Typography');
+    expect(view.text()).toContain('DSA-TYP-001');
+    view.unmount();
+  });
+
+  it('offers Review on a collapsed group and Hide on an expanded one', async () => {
+    const collapsed = await render(
+      <IssueList
+        rows={groupRows()}
+        focused={0}
+        selectedKey={null}
+        tabIndexFor={() => 0}
+        onKeyDown={() => false}
+        onActivate={vi.fn()}
+        onFocus={vi.fn()}
+      />,
+    );
+    expect(collapsed.text()).toContain('Review');
+    collapsed.unmount();
+
+    const expanded = await render(
+      <IssueList
+        rows={flattenRows(groupByRule([header()]), new Set(['DSA-COL-001']))}
+        focused={0}
+        selectedKey={null}
+        tabIndexFor={() => 0}
+        onKeyDown={() => false}
+        onActivate={vi.fn()}
+        onFocus={vi.fn()}
+      />,
+    );
+    expect(expanded.text()).toContain('Hide');
+    expanded.unmount();
+  });
+
+  /**
+   * **The affordance must not become a second tab stop.** §14.3 requires exactly one
+   * per composite widget, and a nested `<button>` inside a `treeitem` would break the
+   * roving tabindex while looking perfectly fine on screen.
+   */
+  it('adds no focusable control inside a row', async () => {
+    const view = await render(
+      <IssueList
+        rows={groupRows()}
+        focused={0}
+        selectedKey={null}
+        tabIndexFor={(index) => (index === 0 ? 0 : -1)}
+        onKeyDown={() => false}
+        onActivate={vi.fn()}
+        onFocus={vi.fn()}
+      />,
+    );
+
+    expect(view.container.querySelectorAll('button')).toHaveLength(0);
+    expect(view.container.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+    view.unmount();
+  });
+
+  it('thousand-separates large counts', async () => {
+    const view = await render(
+      <IssueList
+        rows={groupRows({ occurrenceCount: 4409 })}
+        focused={0}
+        selectedKey={null}
+        tabIndexFor={() => 0}
+        onKeyDown={() => false}
+        onActivate={vi.fn()}
+        onFocus={vi.fn()}
+      />,
+    );
+
+    expect(view.text()).toContain('4,409');
+    view.unmount();
+  });
+});

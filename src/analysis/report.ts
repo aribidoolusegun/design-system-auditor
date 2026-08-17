@@ -197,8 +197,14 @@ export interface AnalyseOptions {
  * `occurrenceCount` is carried and `occurrences` is not, which is the whole point:
  * the count is a single integer and is always exact, while the array is what makes the
  * payload unbounded. `DATA_MODEL.md` §3.3.
+ *
+ * **`detail` is not carried either, for the same reason.** It rode here briefly on 17
+ * August and cost the 50,000-node benchmark 1,983 KB → 2,995 KB — a 51% rise for a
+ * sentence the panel reads one issue at a time. It now travels on
+ * `requestOccurrences`, which is per-issue, on demand, and already awaited when the
+ * panel opens.
  */
-function toHeader(issue: Issue): IssueHeader {
+export function toHeader(issue: Issue): IssueHeader {
   return {
     id: issue.id,
     fingerprint: issue.fingerprint,

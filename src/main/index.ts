@@ -18,8 +18,6 @@ import {
 } from '../bridge/index';
 import { DEFAULT_PROJECT_SETTINGS, DEFAULT_USER_SETTINGS, FREE_ENTITLEMENTS } from '../types/index';
 import { analyse } from '../analysis/index';
-// TEMPORARY · M9 field verification. Removed with the diagnostics block below.
-import { analyseVariable, formatDiagnostics } from '../analysis/index';
 import type { Issue, NodeRef, ScanScope } from '../types/index';
 import { createScanSession, ScanInProgressError } from './engine/session';
 import { recordSnapshot } from './recorder';
@@ -193,13 +191,24 @@ const handlers: Handlers = {
     const limit = Math.max(0, Math.trunc(request.limit));
 
     let hasMore = false;
-    const issues: { readonly issueId: string; readonly occurrences: readonly NodeRef[] }[] = [];
+    const issues: {
+      readonly issueId: string;
+      readonly occurrences: readonly NodeRef[];
+      readonly detail?: string;
+    }[] = [];
 
     for (const issue of lastIssues) {
       if (!wanted.has(issue.id)) continue;
       const window = issue.occurrences.slice(offset, offset + limit);
       if (issue.occurrences.length > offset + limit) hasMore = true;
-      issues.push({ issueId: issue.id, occurrences: window });
+      // The finding's own sentence travels with the layers it describes. `lastIssues`
+      // already holds the full `Issue`, so this is a read rather than a lookup, and it
+      // is the same issue by ID — no representative choice to make.
+      issues.push({
+        issueId: issue.id,
+        occurrences: window,
+        ...(issue.detail === '' ? {} : { detail: issue.detail }),
+      });
     }
 
     return { issues, hasMore };
@@ -261,77 +270,25 @@ const handlers: Handlers = {
 
     lastIssues = analysis.issues;
 
-    // ── TEMPORARY · M9 real-Figma verification · remove after the field pass ──
-    //
-    // Reversible and additive: no production default is changed, and the analysis
-    // above is untouched — this only prints what it already computed. `analysis/`
-    // cannot reach a console, so the sandbox is the only place the evidence can
-    // surface.
-    //
-    // Every line carries the `[M9]` prefix. A continuation line without one is
-    // invisible to a console filter, which is how the M8 `DSA-CMP-001` diagnostics
-    // appeared empty for a whole round trip.
-    {
-      const variables = analyseVariable(result.snapshot, {
-        project: DEFAULT_PROJECT_SETTINGS,
-        performance: perf,
-        eligibility: result.eligibility,
-      });
-
-      // **The raw API answer, before any collection.** A reproduction driving the
-      // real `scan()` path with seven Figma-shaped variables reports them correctly,
-      // so the collector is not dropping them — which leaves only the API itself, the
-      // scope, or the file. These four lines tell those apart on one run: if the API
-      // says 7 and the census says 0 the fault is ours, and if the API says 0 it never
-      // had them to give.
-      try {
-        const rawVariables = await figma.variables.getLocalVariablesAsync();
-        const rawCollections = await figma.variables.getLocalVariableCollectionsAsync();
-        console.log(
-          `[M9] PROBE figma.variables present=${String(typeof figma.variables === 'object')}`,
-        );
-        console.log(
-          `[M9] PROBE getLocalVariablesAsync → ${String(rawVariables.length)} · getLocalVariableCollectionsAsync → ${String(rawCollections.length)}`,
-        );
-        console.log(
-          `[M9] PROBE first variable ${rawVariables[0] === undefined ? '(none)' : `${rawVariables[0].name} type=${rawVariables[0].resolvedType} remote=${String(rawVariables[0].remote)} scopes=${rawVariables[0].scopes.join('/')}`}`,
-        );
-        console.log(
-          `[M9] PROBE snapshot carried localVariables=${String(result.snapshot.localVariables.length)} variableCollections=${String(result.snapshot.variableCollections.length)}`,
-        );
-        console.log(
-          `[M9] PROBE scope=${result.snapshot.scope.kind} file="${result.snapshot.fileName}" pages=${String(result.snapshot.pages.length)}`,
-        );
-      } catch (thrown) {
-        console.log(`[M9] PROBE threw — ${thrown instanceof Error ? thrown.message : 'unknown'}`);
-      }
-
-      const counts = new Map<string, number>();
-      for (const issue of analysis.issues) {
-        counts.set(issue.ruleId, (counts.get(issue.ruleId) ?? 0) + 1);
-      }
-
-      const lines = [
-        `[M9] file "${result.snapshot.fileName}" · ${String(result.snapshot.nodes.length)} nodes · ${String(result.durationMs)} ms`,
-        `[M9] denominators ${JSON.stringify(result.snapshot.eligibleNodes)}`,
-        `[M9] bindableSlots ${String(variables.bindableSlots)} · modeAssignments ${String(variables.modeAssignments)}`,
-        `[M9] unknown ${JSON.stringify(variables.unknown)}`,
-        ...formatDiagnostics(variables.diagnostics),
-        '[M9] ── every rule, every category ─────────────',
-        ...[...counts]
-          .sort(([a], [b]) => (a < b ? -1 : 1))
-          .map(([id, n]) => `[M9] ${id} ${String(n)}`),
-        `[M9] overall ${String(analysis.summary.score.overall)} · grade ${String(analysis.summary.score.grade)} · coverage ${String(analysis.summary.score.coverage.evaluated)}/${String(analysis.summary.score.coverage.configured)}`,
-        ...analysis.summary.score.categories.map(
-          (category) =>
-            `[M9] category ${category.category} ${category.status}${category.status === 'evaluated' ? ` ${String(category.score)}` : ''}`,
-        ),
-        `[M9] total issues ${String(analysis.summary.issues.length)} · failures ${String(analysis.failures.length)}`,
-      ];
-
-      for (const line of lines) console.log(line);
-    }
-    // ── end TEMPORARY ────────────────────────────────────────────────────────
+    /**
+     * **The M9 field-verification block was removed here at v1 freeze.**
+     *
+     * It ran `analyseVariable` a *second* time on every scan — the most expensive
+     * analyser, 57.4 ms of a 181 ms analysis on the 50,000-node benchmark — purely to
+     * reach the `diagnostics` object `analyse()` had already built, because
+     * `Analyser.run` returns `readonly Issue[]` and nothing more. It then printed 60–80
+     * `[M9]` lines to a production user's console.
+     *
+     * **The diagnostics themselves are untouched.** `analysis/variable/diagnostics.ts`
+     * still computes the census, the sufficiency notes and the risky-case counts on every
+     * `analyseVariable` call, and they remain covered by their own tests. Only the
+     * duplicate sandbox invocation and the printing are gone — exactly how M8 closed its
+     * `DSA-CMP-001` diagnostics.
+     *
+     * Surfacing them again without the duplicate run would mean widening `Analyser.run`
+     * to carry per-analyser diagnostics, which is an architecture decision rather than a
+     * cleanup, and is recorded rather than taken at freeze.
+     */
 
     // The plugin console is the diagnostic channel `analysis/` cannot reach itself.
     // A category that produced nothing because it threw must not read as a category

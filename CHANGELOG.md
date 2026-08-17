@@ -6,6 +6,32 @@ A dependency being **installed** is not the same as it being **configured**. Thi
 
 ---
 
+## v1.0.0 — first public release · 17 August 2026
+
+The first release candidate. Everything below is shipped and verified; nothing is aspirational.
+
+**Scan a Figma file and get a number you can defend.** File or selection scope, chunked traversal that never blocks the editor for more than a frame, live progress, and a cancel that keeps whatever was collected rather than discarding it.
+
+**Six audit categories, thirty-one rules.** Colour, typography, spacing, Auto Layout, components and variables. Every rule declares its own severity, confidence, weight and fingerprint strategy in a generated registry, so a finding can always be traced to the rule that produced it.
+
+**A health score with its working shown.** Density-normalised per category, weighted into one overall figure and a letter grade. Four category states rather than two — evaluated, none found, not checked, couldn't evaluate — so a category nobody audited can never read as a pass, and the grade is withheld until coverage is complete.
+
+**"Do this first."** The highest-value action, taken from the recommender's own ordering, with its estimated score gain and affected layer count. It appears on both Overview and the Issues tab, because the Issues tab is where the work happens.
+
+**Issues, grouped by rule.** Severity and category filters with a persistent visible-versus-total count, free-text search, worst-first ordering, and one row per rule until you open it. A file with 6,000 findings renders 31 rows.
+
+**Issue Detail that explains itself.** What the rule detects, why it matters, the finding's own guidance verbatim, and the affected layers — fetched on demand in bounded windows rather than shipped with the scan.
+
+**Canvas navigation.** Click a layer to select and zoom to it, across pages; select a whole fetched set at once. When the canvas cannot find everything asked for, it says so.
+
+**Variable coverage, stated honestly.** Local variables plus remote variables the file already uses. A library token the file has never touched cannot be read without writing to the document, so it is reported as outside observable coverage rather than as absent.
+
+**Bounded everywhere it matters.** 50 layers per occurrence request, 25 rendered rows in the detail panel, 100 per expanded group. Measured on a 50,000-node file: 6,034 issues, 133,337 findings, a 1,982.6 KB summary payload, longest editor stall 8.7 ms.
+
+Not in v1, deliberately: persistence and suppressions, auto-fix, page scope, scan history, richer per-rule evidence, and any repository, CLI or agent surface.
+
+---
+
 ## M9 — Variables · 17 August 2026
 
 The sixth and last v1 analyser. **Coverage reaches 6 of 6, and the plugin issues a letter grade for the first time** — every scan before this was a partial audit with the grade deliberately withheld.

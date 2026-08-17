@@ -231,6 +231,22 @@ export interface OccurrencesResponse extends ResponseBase<'occurrences'> {
   readonly issues: readonly {
     readonly issueId: IssueId;
     readonly occurrences: readonly NodeRef[];
+    /**
+     * The rule's own `Issue.detail`, verbatim — `UI_SPEC.md` §8.
+     *
+     * **Here rather than on `IssueHeader`, and that is the whole point.** Carried on
+     * every header it cost the 50,000-node benchmark 1,983 KB → 2,995 KB, a 51% rise in
+     * a payload whose exclusion of `occurrences` exists precisely to keep it bounded —
+     * paying it for 6,034 issues when the panel reads one at a time.
+     *
+     * This response is already per-issue, already on demand, and already awaited when
+     * the panel opens, so the sentence arrives with the layers it describes at no
+     * measurable cost and with no second round trip.
+     *
+     * Optional: absent when the rule wrote nothing. Not uniformly an imperative —
+     * `DSA-TYP-003` is evidence only — so a consumer renders it as written.
+     */
+    readonly detail?: string;
   }[];
   readonly hasMore: boolean;
 }
