@@ -298,19 +298,38 @@ const handlers: Handlers = {
       performance: perf,
       eligibility: result.eligibility,
     }).detached;
-    const { topCandidates, ...counts } = detached;
+    const { topCandidates, comparisons, ...counts } = detached;
     console.log(`[DSA-CMP-001 diagnostics] ${JSON.stringify(counts)}`);
-    // Printed as rows rather than one JSON blob: the point of the sample is to be read
-    // pair by pair, and a wrapped 2,000-character line is not readable.
+
+    /**
+     * **Every row carries the full prefix.** The first version indented the rows and
+     * printed the prefix only on the header, so filtering the Figma console for
+     * `DSA-CMP-001 top candidates` returned the header and nothing else — the four
+     * comparisons were printed and then hidden by the filter. A diagnostic that
+     * disappears under the filter a reader is told to use is worse than none.
+     *
+     * `comparisons`, not `topCandidates`: the positive-control fixture compares
+     * several deliberately different frames against the *same* component, and every
+     * one of those pairs is the evidence.
+     */
+    const n = (value: number): string => value.toFixed(3);
     console.log('[DSA-CMP-001 top candidates] score | shape | size | name | frame -> component');
-    for (const c of topCandidates) {
-      const n = (value: number): string => value.toFixed(3);
+    for (const c of comparisons) {
       console.log(
-        `  ${n(c.score)} | ${n(c.shape)} | ${n(c.size)} | ${n(c.name)} | ` +
-          `"${c.frameName}" -> "${c.componentName}"  [${c.bucket}]  ` +
+        `[DSA-CMP-001 top candidates] ${n(c.score)} | ${n(c.shape)} | ${n(c.size)} | ` +
+          `${n(c.name)} | "${c.frameName}" -> "${c.componentName}" | bucket ${c.bucket} | ` +
           `tokens ${JSON.stringify(c.frameTokens)} vs ${JSON.stringify(c.componentTokens)}`,
       );
     }
+    if (comparisons.length === 0) {
+      console.log(
+        `[DSA-CMP-001 top candidates] none — ${String(counts.compared)} comparisons were made`,
+      );
+    }
+    // Kept so the two views can be compared if they ever disagree.
+    console.log(
+      `[DSA-CMP-001 top candidates] (best-per-frame rows: ${String(topCandidates.length)})`,
+    );
 
     for (const failure of analysis.failures) {
       console.error(`[analyser:${failure.analyser}] ${failure.message}`);

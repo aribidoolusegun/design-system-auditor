@@ -440,10 +440,25 @@ export interface DetachedScanStats {
    * produced a single row, hiding the four the experiment exists to compare.
    */
   readonly topCandidates: readonly DetachedCandidate[];
+  /**
+   * **Every** comparison, best-first — not deduplicated at all.
+   *
+   * `topCandidates` keeps one row per frame, which is right for reading a large file
+   * but wrong for a positive-control fixture: there, several deliberately different
+   * frames are compared against the *same* component and every one of those pairs is
+   * the evidence. This carries them all.
+   *
+   * Capped, because a real file produced 818 of them and this is a diagnostic rather
+   * than a payload.
+   */
+  readonly comparisons: readonly DetachedCandidate[];
 }
 
-/** How many pairs the diagnostics carry. Bounded, because this crosses the bridge. */
+/** One row per frame. Bounded, because this crosses the bridge. */
 const TOP_CANDIDATES = 10;
+
+/** Every pair. A larger cap, since the small-file case is the one that needs them all. */
+const MAX_COMPARISONS = 50;
 
 export interface DetachedScan {
   readonly issues: readonly Issue[];
@@ -486,6 +501,8 @@ export function detachedInstanceScan(input: ComponentInput): DetachedScan {
 
   // Best match per candidate frame, so the sample shows range rather than repetition.
   const bestPerFrame = new Map<number, DetachedCandidate>();
+  // And every pair, undeduplicated, for the positive-control case.
+  const everyComparison: DetachedCandidate[] = [];
   const issues: Issue[] = [];
 
   for (const { index, node } of input.nodes) {
@@ -513,21 +530,22 @@ export function detachedInstanceScan(input: ComponentInput): DetachedScan {
         bestName = match.name;
       }
 
+      const componentNode = input.snapshot.nodes[candidate];
+      const row: DetachedCandidate = {
+        frameName: node.name,
+        componentName: componentNode?.name ?? '?',
+        bucket: bucketKey(input.snapshot, input.children, index),
+        shape: match.shape,
+        size: match.size,
+        name: match.name,
+        score: match.score,
+        frameTokens: nameTokens(node.name),
+        componentTokens: nameTokens(componentNode?.name ?? ''),
+      };
+      everyComparison.push(row);
+
       const previous = bestPerFrame.get(index);
-      if (previous === undefined || match.score > previous.score) {
-        const componentNode = input.snapshot.nodes[candidate];
-        bestPerFrame.set(index, {
-          frameName: node.name,
-          componentName: componentNode?.name ?? '?',
-          bucket: bucketKey(input.snapshot, input.children, index),
-          shape: match.shape,
-          size: match.size,
-          name: match.name,
-          score: match.score,
-          frameTokens: nameTokens(node.name),
-          componentTokens: nameTokens(componentNode?.name ?? ''),
-        });
-      }
+      if (previous === undefined || match.score > previous.score) bestPerFrame.set(index, row);
       if (match.score >= input.similarityThreshold && (best === null || match.score > best.score)) {
         best = { index: candidate, score: match.score };
       }
@@ -568,6 +586,9 @@ export function detachedInstanceScan(input: ComponentInput): DetachedScan {
       topCandidates: [...bestPerFrame.values()]
         .sort((a, b) => b.score - a.score || (a.frameName < b.frameName ? -1 : 1))
         .slice(0, TOP_CANDIDATES),
+      comparisons: [...everyComparison]
+        .sort((a, b) => b.score - a.score || (a.frameName < b.frameName ? -1 : 1))
+        .slice(0, MAX_COMPARISONS),
     },
   };
 }

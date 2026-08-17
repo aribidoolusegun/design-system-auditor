@@ -1247,3 +1247,121 @@ describe('positive-control matrix — a known detach, five ways', () => {
     expect(new Set(cards.map((c) => c.shape))).toEqual(new Set([1, 0.5]));
   });
 });
+
+/**
+ * The diagnostics must survive a console filter — M8, 16 August 2026.
+ *
+ * The positive-control run printed the header and no rows. The rows were not missing:
+ * they were indented continuation lines carrying **no prefix**, so filtering the Figma
+ * console for `DSA-CMP-001 top candidates` matched the header alone and hid the four
+ * comparisons underneath it.
+ *
+ * Two faults, one symptom. The rows were also deduplicated per frame, which is right
+ * for reading a large file and wrong here — the control fixture compares several
+ * deliberately different frames against the *same* component, and every one of those
+ * pairs is the evidence.
+ */
+describe('every comparison is retained and individually addressable', () => {
+  /** Four frames sharing one component's bucket — the control fixture's shape. */
+  const fourAgainstOne = () => {
+    const nodes: NodeSnapshot[] = [];
+    const parents: number[] = [];
+    const push = (parent: NodeSnapshot, kids: readonly NodeSnapshot[]) => {
+      const at = nodes.length;
+      nodes.push({ ...parent, childCount: kids.length });
+      parents.push(NO_PARENT);
+      for (const kid of kids) {
+        nodes.push(kid);
+        parents.push(at);
+      }
+    };
+    const label = () => node({ name: 'Label', type: 'TEXT', width: 80, height: 16 });
+    const dot = (r = 0) =>
+      node({
+        name: 'Dot',
+        type: 'ELLIPSE',
+        width: 8,
+        height: 8,
+        fills: [{ kind: 'solid', visible: true, opacity: 1, colour: { r, g: 0, b: 0, a: 1 } }],
+      });
+
+    push(node({ name: 'Card', type: 'COMPONENT', component: component() }), [label(), dot()]);
+    push(node({ name: 'Card' }), [label(), dot()]); // exact
+    push(node({ name: 'Promo panel' }), [label(), dot()]); // renamed
+    push(node({ name: 'Card' }), [label(), dot(1)]); // content-edited
+    push(node({ name: 'Card copy' }), [label(), dot()]); // a fourth, same component
+
+    return snapshot(nodes, parents);
+  };
+
+  const stats = analyseComponent(fourAgainstOne(), {
+    project: DEFAULT_PROJECT_SETTINGS,
+    performance: DEFAULT_USER_SETTINGS.performance,
+    eligibility: runExclusionPipeline(fourAgainstOne(), DEFAULT_PROJECT_SETTINGS),
+  }).detached;
+
+  it('four comparisons produce four retained rows', () => {
+    expect(stats.compared).toBe(4);
+    expect(stats.comparisons).toHaveLength(4);
+  });
+
+  it('keeps several rows targeting the same component', () => {
+    // The dedup that hid the evidence. All four point at `Card`, and all four survive.
+    expect(stats.comparisons.every((c) => c.componentName === 'Card')).toBe(true);
+    expect(new Set(stats.comparisons.map((c) => c.componentName)).size).toBe(1);
+  });
+
+  it('carries every field a row must print', () => {
+    for (const c of stats.comparisons) {
+      expect(Number.isFinite(c.score)).toBe(true);
+      expect(Number.isFinite(c.shape)).toBe(true);
+      expect(Number.isFinite(c.size)).toBe(true);
+      expect(Number.isFinite(c.name)).toBe(true);
+      expect(c.frameName).not.toBe('');
+      expect(c.componentName).not.toBe('');
+      expect(c.bucket).toMatch(/^\d+\|/u);
+      expect(Array.isArray(c.frameTokens)).toBe(true);
+      expect(Array.isArray(c.componentTokens)).toBe(true);
+    }
+  });
+
+  it('orders rows best-first so the strongest evidence reads first', () => {
+    const scores = stats.comparisons.map((c) => c.score);
+    expect([...scores].sort((a, b) => b - a)).toEqual(scores);
+  });
+
+  it('distinguishes two frames that share a name by their scores', () => {
+    // `Card` appears twice — the exact detach and the content-edited one. They are the
+    // same string and different evidence, which is why the row carries the blend.
+    const cards = stats.comparisons.filter((c) => c.frameName === 'Card');
+    expect(cards).toHaveLength(2);
+    expect(new Set(cards.map((c) => c.shape))).toEqual(new Set([1, 0.5]));
+  });
+
+  it('stays bounded when a file produces hundreds of comparisons', () => {
+    // The real file made 818. This is a diagnostic, not a payload.
+    const nodes: NodeSnapshot[] = [];
+    const parents: number[] = [];
+    nodes.push(node({ name: 'Card', type: 'COMPONENT', childCount: 1, component: component() }));
+    parents.push(NO_PARENT);
+    nodes.push(node({ type: 'TEXT' }));
+    parents.push(0);
+    for (let i = 0; i < 120; i += 1) {
+      const at = nodes.length;
+      nodes.push(node({ name: `Card ${String(i)}`, childCount: 1 }));
+      parents.push(NO_PARENT);
+      nodes.push(node({ type: 'TEXT' }));
+      parents.push(at);
+    }
+    const file = snapshot(nodes, parents);
+    const big = analyseComponent(file, {
+      project: DEFAULT_PROJECT_SETTINGS,
+      performance: DEFAULT_USER_SETTINGS.performance,
+      eligibility: runExclusionPipeline(file, DEFAULT_PROJECT_SETTINGS),
+    }).detached;
+
+    expect(big.compared).toBe(120);
+    expect(big.comparisons.length).toBeLessThanOrEqual(50);
+    expect(big.topCandidates.length).toBeLessThanOrEqual(10);
+  });
+});
