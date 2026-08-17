@@ -278,6 +278,34 @@ const handlers: Handlers = {
         eligibility: result.eligibility,
       });
 
+      // **The raw API answer, before any collection.** A reproduction driving the
+      // real `scan()` path with seven Figma-shaped variables reports them correctly,
+      // so the collector is not dropping them — which leaves only the API itself, the
+      // scope, or the file. These four lines tell those apart on one run: if the API
+      // says 7 and the census says 0 the fault is ours, and if the API says 0 it never
+      // had them to give.
+      try {
+        const rawVariables = await figma.variables.getLocalVariablesAsync();
+        const rawCollections = await figma.variables.getLocalVariableCollectionsAsync();
+        console.log(
+          `[M9] PROBE figma.variables present=${String(typeof figma.variables === 'object')}`,
+        );
+        console.log(
+          `[M9] PROBE getLocalVariablesAsync → ${String(rawVariables.length)} · getLocalVariableCollectionsAsync → ${String(rawCollections.length)}`,
+        );
+        console.log(
+          `[M9] PROBE first variable ${rawVariables[0] === undefined ? '(none)' : `${rawVariables[0].name} type=${rawVariables[0].resolvedType} remote=${String(rawVariables[0].remote)} scopes=${rawVariables[0].scopes.join('/')}`}`,
+        );
+        console.log(
+          `[M9] PROBE snapshot carried localVariables=${String(result.snapshot.localVariables.length)} variableCollections=${String(result.snapshot.variableCollections.length)}`,
+        );
+        console.log(
+          `[M9] PROBE scope=${result.snapshot.scope.kind} file="${result.snapshot.fileName}" pages=${String(result.snapshot.pages.length)}`,
+        );
+      } catch (thrown) {
+        console.log(`[M9] PROBE threw — ${thrown instanceof Error ? thrown.message : 'unknown'}`);
+      }
+
       const counts = new Map<string, number>();
       for (const issue of analysis.issues) {
         counts.set(issue.ruleId, (counts.get(issue.ruleId) ?? 0) + 1);
