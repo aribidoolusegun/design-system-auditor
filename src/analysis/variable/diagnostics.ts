@@ -310,7 +310,9 @@ export function diagnose(
       unresolvedRemote: coverage?.unresolvedRemote ?? -1,
     },
     var005WithTextStyle,
-    notes: sufficiency(census(input.catalogue, snapshot), input),
+    // `noScopeMetadata` is what `risky.scopeBlockedSlots` reports, and it is the
+    // observable half of D3 — see the note in `sufficiency`.
+    notes: sufficiency(census(input.catalogue, snapshot), input, result.unknown.noScopeMetadata),
   };
 }
 
@@ -322,7 +324,11 @@ export function diagnose(
  * file and says what would have to be added — so absence is diagnosed rather than
  * recorded as success.
  */
-function sufficiency(stats: CatalogueCensus, input: VariableInput): readonly string[] {
+function sufficiency(
+  stats: CatalogueCensus,
+  input: VariableInput,
+  scopeBlockedSlots: number,
+): readonly string[] {
   const notes: string[] = [];
   const slotsFor = (fields: readonly SlotField[]): number =>
     input.slots.filter((slot) => fields.includes(slot.field) && slot.state === 'auditable').length;
@@ -352,7 +358,23 @@ function sufficiency(stats: CatalogueCensus, input: VariableInput): readonly str
   if (stats.aliases === 0) notes.push('ALIASES UNTESTED — no variable aliases another');
   if (stats.equalValuedGroups === 0) notes.push('D1 UNTESTED — no two tokens share a value');
   if (stats.remote === 0) notes.push('REMOTE UNTESTED — no subscribed-library variable is used');
-  if (stats.withoutScopes === 0) notes.push('D3 refusal path untested — every token has scopes');
+
+  // **Corrected 17 August 2026, from field evidence.** This condition previously read
+  // `stats.withoutScopes === 0` — "every token has scopes" — which measured whether a
+  // variable's `scopes` array was *unreadable*. `Variable.scopes` is a non-optional
+  // `Array<VariableScope>` in the Plugin API, so on any real Figma file that count is
+  // always zero and the warning was unconditional. The control run proved it: `scopes
+  // readable 7`, `scopeBlockedSlots 123`, and the warning still printed.
+  //
+  // D3's claim is not "unreadable scopes are handled" — it is **"a candidate matching
+  // by value is refused because its scope forbids this slot"**, which is exactly what
+  // `noScopeMetadata` counts. 123 slots had a value-matching token withheld on scope,
+  // so the decision was exercised 123 times while the diagnostic called it untested.
+  //
+  // Diagnostics only. No rule, threshold, weight, `D` or scoring change.
+  if (scopeBlockedSlots === 0) {
+    notes.push('D3 UNTESTED — no candidate was refused on scope; add a scope-mismatched token');
+  }
 
   return notes;
 }

@@ -1354,7 +1354,10 @@ describe('field diagnostics — absence must be diagnosed, never assumed to be a
   it('stays quiet when the file exercises everything', () => {
     const file = snapshot(
       [
-        node({ fills: [paint(1)], autoLayout: autoLayout() }),
+        // `paddingTop: 24` is the scope-refusal control: `size/icon` holds 24 but is
+        // scoped to width and height, so it is the only value match and it is refused.
+        // Without it the file exercises no D3 decision at all.
+        node({ fills: [paint(1)], autoLayout: autoLayout({ paddingTop: 24 }) }),
         node({
           type: 'TEXT',
           text: text({ fontWeight: 500 }),
@@ -1398,6 +1401,12 @@ describe('field diagnostics — absence must be diagnosed, never assumed to be a
           }),
           scopeless({ id: 'V:x', name: 'legacy/thing', valuesByMode: { light: 99 } }),
           variable({
+            id: 'V:icon',
+            name: 'size/icon',
+            scopes: ['WIDTH_HEIGHT'],
+            valuesByMode: { light: 24 },
+          }),
+          variable({
             id: 'V:rem',
             name: 'lib/tone',
             resolvedType: 'COLOR',
@@ -1410,6 +1419,64 @@ describe('field diagnostics — absence must be diagnosed, never assumed to be a
     );
 
     expect(run(file).diagnostics.notes).toEqual([]);
+  });
+
+  /**
+   * **D3 sufficiency, corrected from field evidence — 17 August 2026.**
+   *
+   * The condition used to read `withoutScopes === 0` — "every token has scopes" —
+   * which measured whether a variable's `scopes` array was *unreadable*.
+   * `Variable.scopes` is a non-optional array in the Plugin API, so that count is
+   * always zero on a real file and the warning was unconditional. The control run
+   * proved it: `scopes readable 7`, `scopeBlockedSlots 123`, warning still printed.
+   *
+   * What D3 actually claims is that a value-matching candidate gets **refused on
+   * scope**, and that is what `scopeBlockedSlots` counts.
+   */
+  it('treats D3 as exercised when a candidate was refused on scope', () => {
+    const withRefusal = snapshot([node({ autoLayout: autoLayout() })], {
+      localVariables: [
+        // Holds 8, but scoped to width and height — the only value match for the gap,
+        // and it must be refused.
+        variable({
+          id: 'V:icon',
+          name: 'size/icon',
+          scopes: ['WIDTH_HEIGHT'],
+          valuesByMode: { light: 8 },
+        }),
+      ],
+    });
+
+    const result = run(withRefusal);
+    expect(result.diagnostics.risky.scopeBlockedSlots).toBeGreaterThan(0);
+    expect(result.diagnostics.notes.join(' ')).not.toContain('D3 UNTESTED');
+    // And the refusal is real: no finding recommended the wrong token.
+    expect(result.issues.filter((issue) => issue.ruleId === 'DSA-VAR-003')).toHaveLength(0);
+  });
+
+  it('reports D3 untested when nothing was refused on scope', () => {
+    // Every token is admissible here, so no scope decision was ever taken.
+    const noRefusal = snapshot([node({ autoLayout: autoLayout() })], {
+      localVariables: [
+        variable({ id: 'V:8', name: 'space/sm', scopes: ['GAP'], valuesByMode: { light: 8 } }),
+      ],
+    });
+
+    const result = run(noRefusal);
+    expect(result.diagnostics.risky.scopeBlockedSlots).toBe(0);
+    expect(result.diagnostics.notes.join(' ')).toContain('D3 UNTESTED');
+  });
+
+  /** An unreadable-scopes token can no longer stand in for a scope decision. */
+  it('does not count a scopeless token as exercising D3 on its own', () => {
+    const file = snapshot([node({ autoLayout: autoLayout() })], {
+      // Value 99 matches nothing, so no candidate is ever refused.
+      localVariables: [scopeless({ id: 'V:x', name: 'legacy', valuesByMode: { light: 99 } })],
+    });
+
+    const result = run(file);
+    expect(result.diagnostics.census.withoutScopes).toBe(1);
+    expect(result.diagnostics.notes.join(' ')).toContain('D3 UNTESTED');
   });
 
   it('counts the audit’s risky cases rather than asserting them', () => {

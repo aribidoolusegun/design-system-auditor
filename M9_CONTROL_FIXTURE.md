@@ -23,23 +23,29 @@ Scan A tells us what the rules do in the wild. Scan B tells us whether they are 
 
 ## 1. Every sufficiency condition, mapped
 
-Thirteen conditions. **Eleven are locally satisfiable, one needs a published library, one is unsatisfiable on any Figma file.**
+Thirteen conditions. **Twelve are locally satisfiable, one needs a published library.**
 
-| #   | Warning                                                   | How it clears                                                  | Where              |
-| --- | --------------------------------------------------------- | -------------------------------------------------------------- | ------------------ |
-| 1   | `VAR-001 CANNOT FIRE — no COLOR variables`                | ≥1 `COLOR` variable                                            | §2 vars 1–4        |
-| 2   | `VAR-003/004 CANNOT FIRE — no FLOAT variables`            | ≥1 `FLOAT` variable                                            | §2 vars 5–9, 11–13 |
-| 3   | `VAR-005 CANNOT FIRE — no FLOAT or STRING tokens`         | cleared by 2                                                   | —                  |
-| 4   | `NO RULE CAN FIRE — every variable has unreadable scopes` | any variable read successfully                                 | automatic          |
-| 5   | `VAR-001/002 have no auditable colour slots`              | a visible solid fill or stroke, **no paint style, no binding** | Frame A            |
-| 6   | `VAR-003 has no auditable spacing slots`                  | an Auto Layout frame with unbound gap/padding                  | Frame A            |
-| 7   | `VAR-004 has no auditable radius slots`                   | a node with an unbound corner radius                           | Frame A            |
-| 8   | `VAR-005 has no auditable text slots`                     | a TEXT node with unbound size/weight/family/style              | Frame A            |
-| 9   | `D4 UNTESTED — no variable differs between modes`         | one variable with different values in two modes                | var 3, 4           |
-| 10  | `ALIASES UNTESTED`                                        | one variable aliasing another                                  | var 2              |
-| 11  | `D1 UNTESTED — no two tokens share a value`               | two same-type tokens with the same value                       | vars 5 + 6         |
-| 12  | `REMOTE UNTESTED`                                         | **needs a published team library**                             | §5                 |
-| 13  | `D3 refusal path untested — every token has scopes`       | **unsatisfiable — see §6**                                     | —                  |
+> **Amended 17 August 2026 — condition 13 was measuring the wrong thing, and the control run proved it.**
+>
+> §6 below argued this warning was unsatisfiable. It was — but the fault was the check, not the fixture. The real file reported `scopes readable 7` **and `scopeBlockedSlots 123`**, so the D3 decision had been taken 123 times while the diagnostic called it untested.
+>
+> The condition now keys on `risky.scopeBlockedSlots`, which counts slots where a value-matching candidate was **refused because its scope forbids that field** — the claim D3 actually makes. It clears locally, via variable 9 and Frame E. §6 is superseded and kept for the record.
+
+| #   | Warning                                                                                                      | How it clears                                                  | Where              |
+| --- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- | ------------------ |
+| 1   | `VAR-001 CANNOT FIRE — no COLOR variables`                                                                   | ≥1 `COLOR` variable                                            | §2 vars 1–4        |
+| 2   | `VAR-003/004 CANNOT FIRE — no FLOAT variables`                                                               | ≥1 `FLOAT` variable                                            | §2 vars 5–9, 11–13 |
+| 3   | `VAR-005 CANNOT FIRE — no FLOAT or STRING tokens`                                                            | cleared by 2                                                   | —                  |
+| 4   | `NO RULE CAN FIRE — every variable has unreadable scopes`                                                    | any variable read successfully                                 | automatic          |
+| 5   | `VAR-001/002 have no auditable colour slots`                                                                 | a visible solid fill or stroke, **no paint style, no binding** | Frame A            |
+| 6   | `VAR-003 has no auditable spacing slots`                                                                     | an Auto Layout frame with unbound gap/padding                  | Frame A            |
+| 7   | `VAR-004 has no auditable radius slots`                                                                      | a node with an unbound corner radius                           | Frame A            |
+| 8   | `VAR-005 has no auditable text slots`                                                                        | a TEXT node with unbound size/weight/family/style              | Frame A            |
+| 9   | `D4 UNTESTED — no variable differs between modes`                                                            | one variable with different values in two modes                | var 3, 4           |
+| 10  | `ALIASES UNTESTED`                                                                                           | one variable aliasing another                                  | var 2              |
+| 11  | `D1 UNTESTED — no two tokens share a value`                                                                  | two same-type tokens with the same value                       | vars 5 + 6         |
+| 12  | `REMOTE UNTESTED`                                                                                            | **needs a published team library**                             | §5                 |
+| 13  | ~~`D3 refusal path untested — every token has scopes`~~<br>`D3 UNTESTED — no candidate was refused on scope` | a value-matching token whose scope forbids the slot            | Frame E, var 9     |
 
 **"Auditable" is stricter than "present."** A slot counts only if it is unbound, readable, **and not governed by a style**. A frame wearing a paint style contributes no colour slot at all — it is classified `unknown` and routed to `DSA-COL-004`. Conditions 5–8 will keep printing if the controls wear styles.
 
@@ -174,11 +180,11 @@ A pill: **width 120, height 40, corner radius 20** on all four, raw.
 [M9] scopes readable 13 · unreadable 0
 [M9] aliases 1 · multi-mode 2 · equal-valued groups ≥1
 [M9] ── sufficiency ──
+[M9] D4 UNTESTED — no variable differs between modes
 [M9] REMOTE UNTESTED — no subscribed-library variable is used
-[M9] D3 refusal path untested — every token has scopes
 ```
 
-**Exactly two warnings should survive**, and both are explained below. Anything else surviving means a control did not land — check that frame before reading any count.
+**Only the expected limitations should survive**, and both are explained below. Anything else surviving means a control did not land — check that frame before reading any count.
 
 Risky-case counters that must all be **non-zero**: `multiModeMatches`, `nodesWithModeOverride`, `aliasWinners`, `ambiguousMatches`, `scopeBlockedSlots`, `partialCornerNodes`, `fontWeightSlots`, `styleGovernedPaints`. (`partialTextNodes` only if Frame F proved constructible.)
 
@@ -210,11 +216,13 @@ It will be reported as **VAR-002**, not VAR-001 — correctly, because the plugi
 
 ---
 
-## 6. Condition 13 cannot be satisfied, and the check is wrong
+## 6. ~~Condition 13 cannot be satisfied~~ — superseded 17 August 2026
 
 > `D3 refusal path untested — every token has scopes`
 
-**This warning will print on every Figma file that has ever existed.** `@figma/plugin-typings` declares:
+> **Superseded.** The diagnosis below was right about the _check_ and wrong about the conclusion: the condition now keys on `risky.scopeBlockedSlots`, and clears locally. Kept because the reasoning is what found the defect.
+
+**The old warning printed on every Figma file that has ever existed.** `@figma/plugin-typings` declares:
 
 ```ts
 interface Variable {
@@ -224,11 +232,11 @@ interface Variable {
 
 The collector's `scopes` is `undefined` only when the property is missing or unreadable — a pre-M9 snapshot, or a malformed object. A live Figma variable always carries an array, so `census.withoutScopes` is always `0`.
 
-**No fixture can clear it. Do not try.**
+**No fixture could clear the old check.** The corrected one clears via variable 9 and Frame E.
 
 Two consequences worth recording, neither of which I am acting on:
 
-1. **The check is measuring the wrong thing.** The valuable half of D3 is not "what happens when scopes are unreadable" but "does a scope-mismatched candidate get refused" — and that _is_ observable, as `risky.scopeBlockedSlots`, which Frame E drives above zero. The sufficiency line should key on that instead. **A one-line diagnostics change, deliberately not made** — you said stop implementation changes, and it is not worth a code change mid-verification.
+1. **The check is measuring the wrong thing.** The valuable half of D3 is not "what happens when scopes are unreadable" but "does a scope-mismatched candidate get refused" — and that _is_ observable, as `risky.scopeBlockedSlots`, which Frame E drives above zero. The sufficiency line should key on that instead. **Now made** — `sufficiency()` keys on `scopeBlockedSlots`, pinned by three tests. Diagnostics only.
 2. **The refusal path may be reachable another way.** `scopePermits` returns `false` for an _empty_ scopes array as well as an absent one. If Figma's UI lets you deselect every scope on a variable, that is the genuine refusal control. **Worth thirty seconds to try** on variable 9; if the picker forbids it, the path is unreachable in production and the guard is purely defensive.
 
 ---
