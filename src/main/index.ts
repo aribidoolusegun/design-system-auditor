@@ -318,7 +318,8 @@ const handlers: Handlers = {
       console.log(
         `[DSA-CMP-001 top candidates] ${n(c.score)} | ${n(c.shape)} | ${n(c.size)} | ` +
           `${n(c.name)} | "${c.frameName}" -> "${c.componentName}" | bucket ${c.bucket} | ` +
-          `tokens ${JSON.stringify(c.frameTokens)} vs ${JSON.stringify(c.componentTokens)}`,
+          `tokens ${JSON.stringify(c.frameTokens)} vs ${JSON.stringify(c.componentTokens)} | ` +
+          `children [${c.childScores.map(n).join(', ')}]`,
       );
     }
     if (comparisons.length === 0) {

@@ -98,6 +98,7 @@ export function analyseComponent(
 export {
   bucketBy,
   bucketKey,
+  childScores,
   looksLikeACopy,
   namePrefix,
   similarity,

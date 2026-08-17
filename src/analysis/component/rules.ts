@@ -29,6 +29,7 @@ import type { ChildIndex } from '../layout/index';
 import {
   bucketBy,
   bucketKey,
+  childScores,
   looksLikeACopy,
   namePrefix,
   nameTokens,
@@ -406,6 +407,15 @@ export interface DetachedCandidate {
   /** What the names reduce to before comparison. An empty overlap is visible here. */
   readonly frameTokens: readonly string[];
   readonly componentTokens: readonly string[];
+  /**
+   * The per-child scores behind `shape` — which comparison failed, and by how much.
+   *
+   * A single `shape` number cannot say whether one child diverged completely or every
+   * child diverged slightly, and those call for opposite conclusions. The control
+   * experiment needed exactly this distinction: `shape 0.000` turned out to be *both*
+   * children scoring zero on a one-word text edit, not one child being wrong.
+   */
+  readonly childScores: readonly number[];
 }
 
 export interface DetachedScanStats {
@@ -541,6 +551,7 @@ export function detachedInstanceScan(input: ComponentInput): DetachedScan {
         score: match.score,
         frameTokens: nameTokens(node.name),
         componentTokens: nameTokens(componentNode?.name ?? ''),
+        childScores: childScores(input.snapshot, input.children, index, candidate),
       };
       everyComparison.push(row);
 

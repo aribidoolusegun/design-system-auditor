@@ -127,17 +127,89 @@ function contentKey(node: NodeSnapshot | undefined): string {
 }
 
 /**
+ * How alike two individual children are — **graded**, not all-or-nothing.
+ *
+ * The M8 control experiment made the old design's failure exact. `contentKey` folded
+ * type, geometry, fill, styles and size into one string and compared it for equality,
+ * so a child scored `1` or `0` and nothing between. Editing a card's text nudged both
+ * children's widths — the frame resized, `size` fell to 0.981 — and *both* keys
+ * changed, collapsing `shape` from 1.000 to **0.000**. An ordinary content edit looked
+ * exactly like a completely different component.
+ *
+ * **Geometry stays a gate, deliberately.** If both children carry a geometry hash and
+ * the hashes differ, they are different artwork and the child scores zero however well
+ * everything else lines up. Grading that term instead would re-admit the icon false
+ * positives `DSA-CMP-002` was fixed for — a magnifying glass and an envelope agree on
+ * type, fill and size, and differ only in the paths.
+ *
+ * Everything else degrades: a recolour, a restyle or a resize costs part of the score
+ * rather than all of it.
+ */
+function childSimilarity(a: NodeSnapshot | undefined, b: NodeSnapshot | undefined): number {
+  if (a === undefined || b === undefined) return 0;
+  // A different kind of node is a different child, not a similar one.
+  if (a.type !== b.type) return 0;
+
+  // Different artwork is a different child. See above.
+  if (a.geometryHash !== undefined && b.geometryHash !== undefined) {
+    if (a.geometryHash !== b.geometryHash) return 0;
+  }
+
+  const fillKey = (node: NodeSnapshot) =>
+    node.styles.fill ??
+    node.fills
+      .filter((paint) => paint.visible)
+      .map((paint) =>
+        paint.colour === undefined
+          ? paint.kind
+          : `${n3(paint.colour.r)},${n3(paint.colour.g)},${n3(paint.colour.b)},${n3(paint.colour.a)}`,
+      )
+      .join('/');
+
+  const terms = [
+    fillKey(a) === fillKey(b) ? 1 : 0,
+    (a.styles.stroke ?? '') === (b.styles.stroke ?? '') ? 1 : 0,
+    (a.styles.text ?? '') === (b.styles.text ?? '') ? 1 : 0,
+    // Reuses the same proportional decay the frame-level size term uses, so a small
+    // resize costs a little and a large one costs a lot.
+    sizeScore(a, b),
+  ];
+
+  return terms.reduce((sum, term) => sum + term, 0) / terms.length;
+}
+
+/**
  * How alike two components' children are as *content*, position by position.
  *
  * `RULES.md` calls CMP-002's signature "child type sequence, depth, resolved styles".
  * This is that, plus the geometry hash — because without geometry the signature cannot
  * tell two icons apart, and a real design system is mostly icons.
+ *
+ * Positions beyond the shorter list score zero, so a missing or extra child costs its
+ * whole share.
  */
 function shapeScore(snapshot: FileSnapshot, children: ChildIndex, a: number, b: number): number {
-  const keysOf = (index: number) =>
-    (children[index] ?? []).map((child) => contentKey(snapshot.nodes[child]));
+  return childScores(snapshot, children, a, b).reduce(
+    (sum, score, _i, all) => sum + score / all.length,
+    0,
+  );
+}
 
-  return sequenceScore(keysOf(a), keysOf(b));
+/** The per-child scores behind {@link shapeScore} — the diagnostic view of it. */
+export function childScores(
+  snapshot: FileSnapshot,
+  children: ChildIndex,
+  a: number,
+  b: number,
+): readonly number[] {
+  const left = children[a] ?? [];
+  const right = children[b] ?? [];
+  const longest = Math.max(left.length, right.length);
+  if (longest === 0) return [];
+
+  return Array.from({ length: longest }, (_, i) =>
+    childSimilarity(snapshot.nodes[left[i] ?? -1], snapshot.nodes[right[i] ?? -1]),
+  );
 }
 
 /**
@@ -226,8 +298,26 @@ export interface Similarity {
   readonly discriminable: boolean;
   /** Bare child *type* sequence — what `DSA-CMP-004` means by "comparable structure". */
   readonly structure: number;
-  /** Child content: type, geometry, styles and size. CMP-002's signature. */
+  /**
+   * Child content, **graded** — `DSA-CMP-001`'s question.
+   *
+   * "Did this frame come from that component, allowing for the edits someone made
+   * after detaching it?" A recolour or a resize should cost part of the score.
+   */
   readonly shape: number;
+  /**
+   * Child content, **exact** — `DSA-CMP-002`'s question, and deliberately different.
+   *
+   * "Are these two components the same component?" That is not a graded question: a
+   * badge and a chip built the same way and styled differently are two components, not
+   * one drifting copy.
+   *
+   * Separating the two was forced by measurement. Grading the shared metric for
+   * CMP-001's benefit took CMP-002 from 3 findings to 13 on the benchmark, re-admitting
+   * exactly the near-duplicates its own field validation had cleared. The rules were
+   * always asking different questions; one number could not answer both.
+   */
+  readonly shapeExact: number;
   readonly size: number;
   readonly name: number;
 }
@@ -252,6 +342,7 @@ export function similarity(
     return {
       score: 0,
       structural: 0,
+      shapeExact: 0,
       discriminable: false,
       structure: 0,
       shape: 0,
@@ -265,6 +356,11 @@ export function similarity(
 
   const structure = sequenceScore(typesOf(a), typesOf(b));
   const shape = shapeScore(snapshot, children, a, b);
+  // The pre-M8 exact comparison, kept for `DSA-CMP-002`. See `shapeExact`.
+  const exact = sequenceScore(
+    (children[a] ?? []).map((child) => contentKey(snapshot.nodes[child])),
+    (children[b] ?? []).map((child) => contentKey(snapshot.nodes[child])),
+  );
   const size = sizeScore(left, right);
   const name = nameScore(left.name, right.name);
 
@@ -275,7 +371,8 @@ export function similarity(
 
   return {
     score: shape * 0.5 + size * 0.25 + name * 0.25,
-    structural: discriminable ? shape * 0.7 + size * 0.3 : 0,
+    structural: discriminable ? exact * 0.7 + size * 0.3 : 0,
+    shapeExact: exact,
     discriminable,
     structure,
     shape,

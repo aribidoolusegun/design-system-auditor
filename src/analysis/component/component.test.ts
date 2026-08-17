@@ -17,6 +17,7 @@ import { detachedInstanceScan } from './rules';
 import {
   bucketBy,
   bucketKey,
+  childScores,
   looksLikeACopy,
   namePrefix,
   similarity,
@@ -595,6 +596,7 @@ describe('the similarity metric under degenerate input', () => {
     expect(match).toEqual({
       score: 0,
       structural: 0,
+      shapeExact: 0,
       discriminable: false,
       structure: 0,
       shape: 0,
@@ -622,7 +624,11 @@ describe('the similarity metric under degenerate input', () => {
     const match = similarity(file, childIndex(file), 0, 2);
 
     expect(match.structure).toBe(1);
-    expect(match.shape).toBe(0);
+    // `shape` is graded since the M8 fix, so a fill difference costs part of the child
+    // score rather than all of it. `DSA-CMP-002` reads `shapeExact`, which still says
+    // zero — a badge and a chip are two components, not one drifting copy.
+    expect(match.shape).toBeLessThan(1);
+    expect(match.shapeExact).toBe(0);
     expect(match.structural).toBeLessThan(
       DEFAULT_PROJECT_SETTINGS.detection.thresholds.componentSimilarity,
     );
@@ -1208,18 +1214,15 @@ describe('positive-control matrix — a known detach, five ways', () => {
     expect(reported.has(idOf('renamed'))).toBe(false);
   });
 
-  it('3 · a content edit is MISSED — the shape metric is brittle, and this is why', () => {
-    // The headline prediction, and not the one I expected to write. Recolouring ONE
-    // child of a two-child component drops `shape` to 0.5 and the score to exactly
-    // 0.750 — the same ceiling a renamed detach hits, reached by a different route.
+  it('3 · a content edit is detected — the M8 shape fix, in one case', () => {
+    // This used to be a miss, and the real Figma control was worse than the model:
+    // editing one word of text scored `shape 0.000`, because the frame resized and
+    // *both* children's keys changed at once. An ordinary edit was indistinguishable
+    // from a completely different component.
     //
-    // `shape` is a position-wise sequence match, so on a two-child component one
-    // differing child costs half of it. That also explains the verification file,
-    // whose best candidate had shape 0.5 and could never have cleared 0.85 whatever
-    // the name term did.
-    //
-    // Recorded as observed, not asserted as desired.
-    expect(reported.has(idOf('content'))).toBe(false);
+    // Grading each child instead of comparing one concatenated key fixes it — a
+    // recolour or a resize now costs part of that child's score rather than all of it.
+    expect(reported.has(idOf('content'))).toBe(true);
   });
 
   it('4 · a structure edit never reaches comparison', () => {
@@ -1244,7 +1247,8 @@ describe('positive-control matrix — a known detach, five ways', () => {
     // (1.000 against 0.500), not by name, and the console table must be read that way.
     const cards = stats.topCandidates.filter((c) => c.frameName === 'Card');
     expect(cards).toHaveLength(2);
-    expect(new Set(cards.map((c) => c.shape))).toEqual(new Set([1, 0.5]));
+    // 1.000 for the exact detach, 0.875 for the content edit — graded, not collapsed.
+    expect(new Set(cards.map((c) => c.shape))).toEqual(new Set([1, 0.875]));
   });
 });
 
@@ -1335,7 +1339,8 @@ describe('every comparison is retained and individually addressable', () => {
     // same string and different evidence, which is why the row carries the blend.
     const cards = stats.comparisons.filter((c) => c.frameName === 'Card');
     expect(cards).toHaveLength(2);
-    expect(new Set(cards.map((c) => c.shape))).toEqual(new Set([1, 0.5]));
+    // 1.000 for the exact detach, 0.875 for the content edit — graded, not collapsed.
+    expect(new Set(cards.map((c) => c.shape))).toEqual(new Set([1, 0.875]));
   });
 
   it('stays bounded when a file produces hundreds of comparisons', () => {
@@ -1363,5 +1368,142 @@ describe('every comparison is retained and individually addressable', () => {
     expect(big.compared).toBe(120);
     expect(big.comparisons.length).toBeLessThanOrEqual(50);
     expect(big.topCandidates.length).toBeLessThanOrEqual(10);
+  });
+});
+
+/**
+ * The real-Figma control cases, locked — M8 shape fix, 16 August 2026.
+ *
+ * Measured in Figma before the fix:
+ *
+ * ```
+ *   Card         -> Card   score 1.000  shape 1.000  size 1.000  name 1.000
+ *   JARD         -> Card   score 0.750  shape 1.000  size 1.000  name 0.000
+ *   Promo Panel  -> Card   score 0.750  shape 1.000  size 1.000  name 0.000
+ *   Card (edited)-> Card   score 0.495  shape 0.000  size 0.981  name 1.000
+ * ```
+ *
+ * The fourth row is the defect. Editing one word of text resized the frame slightly
+ * (`size 0.981`) and, because `contentKey` folded every attribute into one string
+ * compared for equality, **both** children's keys changed at once and `shape`
+ * collapsed to zero. A one-word edit scored lower than a completely renamed clone.
+ *
+ * These pin all four, plus the two properties the fix must not break: an unrelated
+ * frame is still rejected, and two icons differing only in artwork are still not
+ * duplicates.
+ */
+describe('the Figma control cases survive the shape fix', () => {
+  const text = (name: string, width: number) =>
+    node({ name, type: 'TEXT', width, height: 16, text: null });
+
+  /** Component plus one candidate, sized so the frame resize is modelled faithfully. */
+  const control = (frameName: string, editedWidth: number | null) => {
+    const nodes = [
+      node({
+        name: 'Card',
+        type: 'COMPONENT',
+        width: 120,
+        height: 40,
+        childCount: 2,
+        component: component(),
+      }),
+      text('Title', 80),
+      text('Body', 60),
+      node({
+        name: frameName,
+        childCount: 2,
+        // The measured frame-level size term was 0.981 on the edited case.
+        width: editedWidth === null ? 120 : 118,
+        height: 40,
+      }),
+      text('Title', editedWidth ?? 80),
+      text('Body', 60),
+    ];
+    const file = snapshot(nodes, [NO_PARENT, 0, 0, NO_PARENT, 3, 3]);
+    return { file, match: similarity(file, childIndex(file), 3, 0) };
+  };
+
+  it('exact detach — unchanged at 1.000', () => {
+    const { match } = control('Card', null);
+    expect(match.shape).toBe(1);
+    expect(match.name).toBe(1);
+    expect(match.score).toBe(1);
+  });
+
+  it('renamed detach — still 0.750, still missed', () => {
+    // Untouched by this change: `shape` and `size` were already perfect, and the name
+    // weight was explicitly out of scope.
+    for (const name of ['JARD', 'Promo Panel']) {
+      const { file, match } = control(name, null);
+      expect(match.shape).toBe(1);
+      expect(match.name).toBe(0);
+      expect(match.score).toBe(0.75);
+      expect(of(file, 'DSA-CMP-001')).toHaveLength(0);
+    }
+  });
+
+  it('content-edited detach — shape no longer collapses to zero', () => {
+    // The fix. One narrower text child and a slightly narrower frame used to score
+    // `shape 0.000`; each child is now graded, so the divergence is proportionate.
+    const { file, match } = control('Card', 68);
+
+    expect(match.shape).toBeGreaterThan(0.8);
+    expect(match.size).toBeGreaterThan(0.95);
+    expect(match.score).toBeGreaterThan(0.85);
+    expect(of(file, 'DSA-CMP-001')).toHaveLength(1);
+  });
+
+  it('the per-child scores say which child diverged', () => {
+    // The instrumentation that made the diagnosis possible: one number per child, so
+    // "one child is wrong" and "every child is slightly off" are distinguishable.
+    const { file } = control('Card', 68);
+    const scores = childScores(file, childIndex(file), 3, 0);
+
+    expect(scores).toHaveLength(2);
+    expect(scores[1]).toBe(1); // the untouched child
+    expect(scores[0]).toBeLessThan(1); // the edited one
+    expect(scores[0]).toBeGreaterThan(0.5); // but not collapsed
+  });
+
+  it('an unrelated frame is still rejected — precision holds', () => {
+    const nodes = [
+      node({
+        name: 'Card',
+        type: 'COMPONENT',
+        width: 120,
+        height: 40,
+        childCount: 2,
+        component: component(),
+      }),
+      text('Title', 80),
+      text('Body', 60),
+      node({ name: 'Sidebar', width: 300, height: 600, childCount: 2 }),
+      text('Nav', 200),
+      text('Footer', 180),
+    ];
+    const file = snapshot(nodes, [NO_PARENT, 0, 0, NO_PARENT, 3, 3]);
+    expect(of(file, 'DSA-CMP-001')).toHaveLength(0);
+  });
+
+  it('two icons differing only in artwork are still not duplicates', () => {
+    // The CMP-002 fix must survive. Geometry stayed a **gate** inside the per-child
+    // score for exactly this reason — grading it would have let a magnifying glass and
+    // an envelope agree on type, fill and size and slip back over the threshold.
+    const icon = (name: string, hash: string) => [
+      node({
+        name,
+        type: 'COMPONENT',
+        width: 24,
+        height: 24,
+        childCount: 1,
+        component: component(),
+      }),
+      node({ name: 'Vector', type: 'VECTOR', width: 20, height: 20, geometryHash: hash }),
+    ];
+    const nodes = [...icon('Icons/Search', 'aaaa'), ...icon('Icons/Email', 'bbbb')];
+    const file = snapshot(nodes, [NO_PARENT, 0, NO_PARENT, 2]);
+
+    expect(similarity(file, childIndex(file), 0, 2).shape).toBe(0);
+    expect(of(file, 'DSA-CMP-002')).toHaveLength(0);
   });
 });
